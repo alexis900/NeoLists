@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_tasks">Tasks</string>
+    <string name="tab_lists">Lists</string>
+    <string name="tab_spaces">Spaces</string>
+</resources>

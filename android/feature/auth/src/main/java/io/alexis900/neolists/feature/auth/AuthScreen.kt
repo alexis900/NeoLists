@@ -1,5 +1,6 @@
 package io.alexis900.neolists.feature.auth
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,6 +41,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.alexis900.neolists.core.domain.AuthRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +56,7 @@ data class AuthUiState(
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val authRepository: AuthRepository
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AuthUiState())
@@ -74,7 +78,12 @@ class AuthViewModel @Inject constructor(
             }
             _uiState.value = result.fold(
                 onSuccess = { AuthUiState(isLoading = false) },
-                onFailure = { AuthUiState(isLoading = false, error = it.message ?: "Authentication failed") }
+                onFailure = {
+                    AuthUiState(
+                        isLoading = false,
+                        error = it.message ?: context.getString(R.string.auth_failed)
+                    )
+                }
             )
         }
     }
@@ -107,7 +116,7 @@ fun AuthScreen(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Personal & shared everyday organization",
+            text = stringResource(R.string.auth_tagline),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -118,12 +127,12 @@ fun AuthScreen(
                 selected = !isRegister,
                 onClick = { isRegister = false },
                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
-            ) { Text("Sign in") }
+            ) { Text(stringResource(R.string.auth_sign_in)) }
             SegmentedButton(
                 selected = isRegister,
                 onClick = { isRegister = true },
                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-            ) { Text("Create account") }
+            ) { Text(stringResource(R.string.auth_create_account)) }
         }
 
         Spacer(Modifier.height(16.dp))
@@ -137,7 +146,7 @@ fun AuthScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Server",
+                        text = stringResource(R.string.auth_server),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -148,7 +157,7 @@ fun AuthScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                TextButton(onClick = onChangeServer) { Text("Change") }
+                TextButton(onClick = onChangeServer) { Text(stringResource(R.string.auth_change)) }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -157,7 +166,7 @@ fun AuthScreen(
             OutlinedTextField(
                 value = displayName,
                 onValueChange = { displayName = it },
-                label = { Text("Your name") },
+                label = { Text(stringResource(R.string.auth_your_name)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -167,7 +176,7 @@ fun AuthScreen(
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
-            label = { Text("Email") },
+            label = { Text(stringResource(R.string.auth_email)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             modifier = Modifier.fillMaxWidth()
@@ -177,7 +186,7 @@ fun AuthScreen(
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("Password (min 8 chars)") },
+            label = { Text(stringResource(R.string.auth_password)) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -217,7 +226,11 @@ fun AuthScreen(
                     )
                 }
             } else {
-                Text(if (isRegister) "Create account" else "Sign in")
+                Text(
+                    stringResource(
+                        if (isRegister) R.string.auth_create_account else R.string.auth_sign_in
+                    )
+                )
             }
         }
     }

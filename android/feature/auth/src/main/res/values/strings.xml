@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_tagline">Personal &amp; shared everyday organization</string>
+    <string name="auth_sign_in">Sign in</string>
+    <string name="auth_create_account">Create account</string>
+    <string name="auth_server">Server</string>
+    <string name="auth_change">Change</string>
+    <string name="auth_your_name">Your name</string>
+    <string name="auth_email">Email</string>
+    <string name="auth_password">Password (min 8 chars)</string>
+    <string name="auth_failed">Authentication failed</string>
+
+    <string name="setup_title">Connect to your server</string>
+    <string name="setup_body">NeoList stores your data on your own backend. Enter its address to get started.</string>
+    <string name="setup_server_url">Server URL</string>
+    <string name="setup_examples">LAN examples: http://10.0.1.10:8082 · Emulator: http://10.0.2.2:8080</string>
+    <string name="setup_save">Save and continue</string>
+    <string name="setup_saving">Saving…</string>
+    <string name="setup_cancel">Cancel</string>
+    <string name="setup_invalid_url">That server address is not valid</string>
+</resources>

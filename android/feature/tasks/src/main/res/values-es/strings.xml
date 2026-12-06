@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_title">Tareas</string>
+    <string name="tasks_new_task_cd">Nueva tarea</string>
+    <string name="tasks_filter_open">Abiertas</string>
+    <string name="tasks_filter_completed">Incluir completadas</string>
+    <string name="tasks_empty">Nada pendiente — pulsa + para añadir una tarea</string>
+    <string name="tasks_pending_sync">Pendiente de sincronizar</string>
+    <string name="tasks_delete_cd">Eliminar tarea</string>
+    <string name="task_new">Nueva tarea</string>
+    <string name="task_title_label">¿Qué hay que hacer?</string>
+    <string name="task_notes_label">Notas (opcional)</string>
+    <string name="task_add">Añadir tarea</string>
+</resources>

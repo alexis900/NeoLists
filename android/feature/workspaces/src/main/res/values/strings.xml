@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spaces_title">Spaces</string>
+    <string name="spaces_new_shared">" New shared space"</string>
+    <string name="spaces_join_code">" Join with code"</string>
+    <string name="spaces_sync_notices">Sync notices</string>
+    <string name="spaces_dismiss">Dismiss</string>
+    <string name="spaces_invite">Invite</string>
+    <string name="spaces_account">Account: %1$s (%2$s)</string>
+    <string name="spaces_server">Server: %1$s</string>
+    <string name="spaces_app">App: %1$s · commit %2$s</string>
+    <string name="spaces_server_version">Server version: %1$s</string>
+    <string name="spaces_loading">loading…</string>
+    <string name="spaces_sync_now">Sync now</string>
+    <string name="spaces_sign_out">Sign out</string>
+    <string name="spaces_create_title">Create shared space</string>
+    <string name="spaces_space_name">Space name (e.g. Home)</string>
+    <string name="spaces_create">Create</string>
+    <string name="spaces_cancel">Cancel</string>
+    <string name="spaces_join_title">Join shared space</string>
+    <string name="spaces_invite_code">Invite code (nlt_inv_...)</string>
+    <string name="spaces_join">Join</string>
+    <string name="spaces_share_title">Share invite code</string>
+    <string name="spaces_share_body">Send this single-use code to your partner:</string>
+    <string name="spaces_copy_close">Copy &amp; close</string>
+    <string name="spaces_close">Close</string>
+    <string name="spaces_server_version_unavailable">Server version unavailable</string>
+    <string name="spaces_failed_create">Failed to create space</string>
+    <string name="spaces_failed_invite">Failed to create invite</string>
+    <string name="spaces_joined">Joined %1$s</string>
+    <string name="spaces_invalid_invite">Invalid invite code</string>
+
+    <string name="role_owner">owner</string>
+    <string name="role_admin">admin</string>
+    <string name="role_member">member</string>
+    <string name="role_viewer">viewer</string>
+</resources>

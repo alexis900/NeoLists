@@ -1,5 +1,6 @@
 package io.alexis900.neolists.feature.auth
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -32,6 +34,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.alexis900.neolists.core.domain.AuthRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +50,7 @@ data class ServerSetupUiState(
 
 @HiltViewModel
 class ServerSetupViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val authRepository: AuthRepository
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(ServerSetupUiState())
@@ -60,7 +64,7 @@ class ServerSetupViewModel @Inject constructor(
                 onSuccess = { _uiState.value = ServerSetupUiState(savedUrl = it) },
                 onFailure = {
                     _uiState.value = ServerSetupUiState(
-                        error = it.message ?: "That server address is not valid"
+                        error = it.message ?: context.getString(R.string.setup_invalid_url)
                     )
                 }
             )
@@ -92,12 +96,12 @@ fun ServerSetupScreen(
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = "Connect to your server",
+            text = stringResource(R.string.setup_title),
             style = MaterialTheme.typography.headlineMedium
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "NeoList stores your data on your own backend. Enter its address to get started.",
+            text = stringResource(R.string.setup_body),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -106,12 +110,12 @@ fun ServerSetupScreen(
         OutlinedTextField(
             value = url,
             onValueChange = { url = it },
-            label = { Text("Server URL") },
+            label = { Text(stringResource(R.string.setup_server_url)) },
             placeholder = { Text("http://10.0.1.10:8082") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             supportingText = {
-                Text("LAN examples: http://10.0.1.10:8082 · Emulator: http://10.0.2.2:8080")
+                Text(stringResource(R.string.setup_examples))
             },
             modifier = Modifier.fillMaxWidth()
         )
@@ -141,7 +145,11 @@ fun ServerSetupScreen(
                 .fillMaxWidth()
                 .height(48.dp)
         ) {
-            Text(if (state.saving) "Saving…" else "Save and continue")
+            Text(
+                stringResource(
+                    if (state.saving) R.string.setup_saving else R.string.setup_save
+                )
+            )
         }
 
         if (canCancel) {
@@ -150,7 +158,7 @@ fun ServerSetupScreen(
                 onClick = onCancel,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.setup_cancel))
             }
         }
     }

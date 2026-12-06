@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_synced">Sincronizado</string>
+    <string name="sync_syncing">Sincronizando</string>
+    <string name="sync_pending">Pendiente (%1$d)</string>
+    <string name="sync_offline">Sin conexión (%1$d)</string>
+    <string name="sync_sign_in">Iniciar sesión</string>
+    <string name="sync_issue">Problema de sincronización</string>
+    <string name="all_spaces">Todos</string>
+</resources>

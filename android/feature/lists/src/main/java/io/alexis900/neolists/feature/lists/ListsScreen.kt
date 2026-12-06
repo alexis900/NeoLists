@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -192,7 +193,7 @@ fun ListsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Lists") },
+                title = { Text(stringResource(R.string.lists_title)) },
                 actions = {
                     SyncStatusPill(
                         summary = state.syncSummary,
@@ -205,7 +206,10 @@ fun ListsScreen(
         floatingActionButton = {
             if (state.workspaces.isNotEmpty()) {
                 FloatingActionButton(onClick = { showNewListDialog = true }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "New list")
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.lists_new_cd)
+                    )
                 }
             }
         }
@@ -223,7 +227,7 @@ fun ListsScreen(
             if (state.lists.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "No lists yet — create a shopping or household list",
+                        text = stringResource(R.string.lists_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -265,7 +269,11 @@ fun ListsScreen(
                                             SpaceKindBadge(kind = ws.kind, spaceName = ws.name)
                                         }
                                         Text(
-                                            text = "${list.openItemCount} open / ${list.totalItemCount}",
+                                            text = stringResource(
+                                                R.string.lists_count,
+                                                list.openItemCount,
+                                                list.totalItemCount
+                                            ),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -274,7 +282,7 @@ fun ListsScreen(
                                 IconButton(onClick = { viewModel.deleteList(list.id) }) {
                                     Icon(
                                         Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Delete list",
+                                        contentDescription = stringResource(R.string.lists_delete_cd),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -325,7 +333,10 @@ private fun ListDetailView(
                 title = { Text(list.title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.lists_back_cd)
+                        )
                     }
                 },
                 actions = {
@@ -353,14 +364,14 @@ private fun ListDetailView(
                 OutlinedTextField(
                     value = newLabel,
                     onValueChange = { newLabel = it },
-                    label = { Text("Add item") },
+                    label = { Text(stringResource(R.string.list_add_item)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
                     value = newQty,
                     onValueChange = { newQty = it },
-                    label = { Text("Qty") },
+                    label = { Text(stringResource(R.string.list_qty)) },
                     singleLine = true,
                     modifier = Modifier.width(84.dp)
                 )
@@ -372,7 +383,7 @@ private fun ListDetailView(
                     },
                     enabled = newLabel.isNotBlank()
                 ) {
-                    Text("Add")
+                    Text(stringResource(R.string.list_add))
                 }
             }
 
@@ -392,8 +403,11 @@ private fun ListDetailView(
                     item(key = "checked_header") {
                         TextButton(onClick = { showChecked = !showChecked }) {
                             Text(
-                                if (showChecked) "Hide checked (${checkedItems.size})"
-                                else "Show checked (${checkedItems.size})"
+                                stringResource(
+                                    if (showChecked) R.string.list_hide_checked
+                                    else R.string.list_show_checked,
+                                    checkedItems.size
+                                )
                             )
                         }
                     }
@@ -445,7 +459,7 @@ private fun ListItemRow(
             IconButton(onClick = onDelete) {
                 Icon(
                     Icons.Rounded.DeleteOutline,
-                    contentDescription = "Delete item",
+                    contentDescription = stringResource(R.string.list_delete_item_cd),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -466,7 +480,7 @@ private fun NewListDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New list") },
+        title = { Text(stringResource(R.string.list_new)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -482,18 +496,18 @@ private fun NewListDialog(
                     FilterChip(
                         selected = kind == ListKind.SHOPPING,
                         onClick = { kind = ListKind.SHOPPING },
-                        label = { Text("Shopping") }
+                        label = { Text(stringResource(R.string.list_kind_shopping)) }
                     )
                     FilterChip(
                         selected = kind == ListKind.CHECKLIST,
                         onClick = { kind = ListKind.CHECKLIST },
-                        label = { Text("Checklist") }
+                        label = { Text(stringResource(R.string.list_kind_checklist)) }
                     )
                 }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("List name") },
+                    label = { Text(stringResource(R.string.list_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -503,10 +517,10 @@ private fun NewListDialog(
             Button(
                 onClick = { onCreate(selectedWsId, title, kind) },
                 enabled = title.isNotBlank()
-            ) { Text("Create") }
+            ) { Text(stringResource(R.string.list_create)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.list_cancel)) }
         }
     )
 }

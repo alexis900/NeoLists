@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -144,20 +145,35 @@ private fun HomeScaffold() {
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Rounded.Checklist, contentDescription = "Tasks") },
-                    label = { Text("Tasks") }
+                    icon = {
+                        Icon(
+                            Icons.Rounded.Checklist,
+                            contentDescription = stringResource(R.string.tab_tasks)
+                        )
+                    },
+                    label = { Text(stringResource(R.string.tab_tasks)) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Rounded.FormatListBulleted, contentDescription = "Lists") },
-                    label = { Text("Lists") }
+                    icon = {
+                        Icon(
+                            Icons.Rounded.FormatListBulleted,
+                            contentDescription = stringResource(R.string.tab_lists)
+                        )
+                    },
+                    label = { Text(stringResource(R.string.tab_lists)) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Rounded.GroupWork, contentDescription = "Spaces") },
-                    label = { Text("Spaces") }
+                    icon = {
+                        Icon(
+                            Icons.Rounded.GroupWork,
+                            contentDescription = stringResource(R.string.tab_spaces)
+                        )
+                    },
+                    label = { Text(stringResource(R.string.tab_spaces)) }
                 )
             }
         }

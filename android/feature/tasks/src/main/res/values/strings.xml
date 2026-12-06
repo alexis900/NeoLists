@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_title">Tasks</string>
+    <string name="tasks_new_task_cd">New task</string>
+    <string name="tasks_filter_open">Open</string>
+    <string name="tasks_filter_completed">Include completed</string>
+    <string name="tasks_empty">Nothing to do yet — tap + to add a task</string>
+    <string name="tasks_pending_sync">Pending sync</string>
+    <string name="tasks_delete_cd">Delete task</string>
+    <string name="task_new">New task</string>
+    <string name="task_title_label">What needs to get done?</string>
+    <string name="task_notes_label">Notes (optional)</string>
+    <string name="task_add">Add task</string>
+</resources>

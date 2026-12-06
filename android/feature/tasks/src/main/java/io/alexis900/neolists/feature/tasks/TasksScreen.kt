@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -176,7 +177,7 @@ fun TasksScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Tasks") },
+                title = { Text(stringResource(R.string.tasks_title)) },
                 actions = {
                     SyncStatusPill(
                         summary = state.syncSummary,
@@ -189,7 +190,10 @@ fun TasksScreen(
         floatingActionButton = {
             if (state.workspaces.isNotEmpty()) {
                 FloatingActionButton(onClick = { showCreateSheet = true }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "New task")
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.tasks_new_task_cd)
+                    )
                 }
             }
         }
@@ -211,12 +215,12 @@ fun TasksScreen(
                 FilterChip(
                     selected = !state.showCompleted,
                     onClick = { if (state.showCompleted) viewModel.toggleShowCompleted() },
-                    label = { Text("Open") }
+                    label = { Text(stringResource(R.string.tasks_filter_open)) }
                 )
                 FilterChip(
                     selected = state.showCompleted,
                     onClick = { if (!state.showCompleted) viewModel.toggleShowCompleted() },
-                    label = { Text("Include completed") }
+                    label = { Text(stringResource(R.string.tasks_filter_completed)) }
                 )
             }
 
@@ -226,7 +230,7 @@ fun TasksScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Nothing to do yet — tap + to add a task",
+                        text = stringResource(R.string.tasks_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -313,7 +317,7 @@ private fun TaskCard(
                     }
                     if (task.localSyncState != LocalSyncState.SYNCED) {
                         Text(
-                            text = "Pending sync",
+                            text = stringResource(R.string.tasks_pending_sync),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -327,7 +331,7 @@ private fun TaskCard(
             IconButton(onClick = onDelete) {
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "Delete task",
+                    contentDescription = stringResource(R.string.tasks_delete_cd),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -354,7 +358,10 @@ private fun QuickCreateTaskSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("New task", style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.task_new),
+                style = MaterialTheme.typography.titleMedium
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 workspaces.forEach { ws ->
                     FilterChip(
@@ -367,14 +374,14 @@ private fun QuickCreateTaskSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("What needs to get done?") },
+                label = { Text(stringResource(R.string.task_title_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
-                label = { Text("Notes (optional)") },
+                label = { Text(stringResource(R.string.task_notes_label)) },
                 modifier = Modifier.fillMaxWidth()
             )
             Button(
@@ -382,7 +389,7 @@ private fun QuickCreateTaskSheet(
                 enabled = title.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Add task")
+                Text(stringResource(R.string.task_add))
             }
             Spacer(Modifier.height(16.dp))
         }

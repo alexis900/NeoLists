@@ -29,8 +29,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.alexis900.neolists.core.designsystem.R
 import io.alexis900.neolists.core.model.SyncSummary
 import io.alexis900.neolists.core.model.Workspace
 import io.alexis900.neolists.core.model.WorkspaceKind
@@ -43,32 +45,32 @@ fun SyncStatusPill(
 ) {
     val (label, icon, containerColor) = when (summary) {
         SyncSummary.Synced -> Triple(
-            "Synced",
+            stringResource(R.string.sync_synced),
             Icons.Rounded.CloudDone,
             MaterialTheme.colorScheme.secondaryContainer
         )
         SyncSummary.Syncing -> Triple(
-            "Syncing",
+            stringResource(R.string.sync_syncing),
             Icons.Rounded.Sync,
             MaterialTheme.colorScheme.primaryContainer
         )
         is SyncSummary.Pending -> Triple(
-            "Pending (${summary.count})",
+            stringResource(R.string.sync_pending, summary.count),
             Icons.Rounded.Sync,
             MaterialTheme.colorScheme.tertiaryContainer
         )
         is SyncSummary.Offline -> Triple(
-            "Offline (${summary.pendingCount})",
+            stringResource(R.string.sync_offline, summary.pendingCount),
             Icons.Rounded.CloudOff,
             MaterialTheme.colorScheme.surfaceVariant
         )
         SyncSummary.AuthExpired -> Triple(
-            "Sign in",
+            stringResource(R.string.sync_sign_in),
             Icons.Rounded.ErrorOutline,
             MaterialTheme.colorScheme.errorContainer
         )
         is SyncSummary.AttentionNeeded -> Triple(
-            "Sync issue",
+            stringResource(R.string.sync_issue),
             Icons.Rounded.ErrorOutline,
             MaterialTheme.colorScheme.errorContainer
         )
@@ -110,7 +112,7 @@ fun WorkspaceSwitcherRow(
         FilterChip(
             selected = selectedWorkspaceId == null,
             onClick = { onSelectWorkspace(null) },
-            label = { Text("All") }
+            label = { Text(stringResource(R.string.all_spaces)) }
         )
         workspaces.forEach { ws ->
             FilterChip(

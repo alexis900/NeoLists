@@ -1,5 +1,6 @@
 package io.alexis900.neolists.feature.workspaces
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -42,6 +44,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.alexis900.neolists.core.designsystem.components.SpaceKindBadge
 import io.alexis900.neolists.core.designsystem.components.SyncStatusPill
 import io.alexis900.neolists.core.domain.AuthRepository
@@ -55,6 +58,7 @@ import io.alexis900.neolists.core.model.SyncSummary
 import io.alexis900.neolists.core.model.UserSession
 import io.alexis900.neolists.core.model.Workspace
 import io.alexis900.neolists.core.model.WorkspaceKind
+import io.alexis900.neolists.core.model.WorkspaceRole
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -76,6 +80,7 @@ data class WorkspacesUiState(
 
 @HiltViewModel
 class WorkspacesViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val authRepository: AuthRepository,
     private val workspaceRepository: WorkspaceRepository,
     private val syncRepository: SyncRepository,
@@ -121,7 +126,8 @@ class WorkspacesViewModel @Inject constructor(
                     serverInfoError.value = null
                 },
                 onFailure = {
-                    serverInfoError.value = it.message ?: "Server version unavailable"
+                    serverInfoError.value =
+                        it.message ?: context.getString(R.string.spaces_server_version_unavailable)
                 }
             )
         }
@@ -130,7 +136,7 @@ class WorkspacesViewModel @Inject constructor(
     fun createSharedSpace(name: String) {
         viewModelScope.launch {
             workspaceRepository.createSharedWorkspace(name).onFailure {
-                message.value = it.message ?: "Failed to create space"
+                message.value = it.message ?: context.getString(R.string.spaces_failed_create)
             }
         }
     }
@@ -139,7 +145,9 @@ class WorkspacesViewModel @Inject constructor(
         viewModelScope.launch {
             workspaceRepository.createInvitation(workspaceId, null).fold(
                 onSuccess = { createdInvite.value = it },
-                onFailure = { message.value = it.message ?: "Failed to create invite" }
+                onFailure = {
+                    message.value = it.message ?: context.getString(R.string.spaces_failed_invite)
+                }
             )
         }
     }
@@ -151,8 +159,10 @@ class WorkspacesViewModel @Inject constructor(
     fun acceptInvite(code: String) {
         viewModelScope.launch {
             workspaceRepository.acceptInvitation(code).fold(
-                onSuccess = { message.value = "Joined ${it.name}" },
-                onFailure = { message.value = it.message ?: "Invalid invite code" }
+                onSuccess = { message.value = context.getString(R.string.spaces_joined, it.name) },
+                onFailure = {
+                    message.value = it.message ?: context.getString(R.string.spaces_invalid_invite)
+                }
             )
         }
     }
@@ -185,7 +195,7 @@ fun WorkspacesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Spaces") },
+                title = { Text(stringResource(R.string.spaces_title)) },
                 actions = {
                     SyncStatusPill(
                         summary = state.syncSummary,
@@ -207,11 +217,11 @@ fun WorkspacesScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { showCreateDialog = true }) {
                         Icon(Icons.Rounded.Add, contentDescription = null)
-                        Text(" New shared space")
+                        Text(stringResource(R.string.spaces_new_shared))
                     }
                     OutlinedButton(onClick = { showJoinDialog = true }) {
                         Icon(Icons.Rounded.GroupAdd, contentDescription = null)
-                        Text(" Join with code")
+                        Text(stringResource(R.string.spaces_join_code))
                     }
                 }
             }
@@ -230,7 +240,10 @@ fun WorkspacesScreen(
 
             if (state.conflicts.isNotEmpty()) {
                 item {
-                    Text("Sync notices", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        stringResource(R.string.spaces_sync_notices),
+                        style = MaterialTheme.typography.titleSmall
+                    )
                 }
                 items(state.conflicts, key = { it.id }) { conflict ->
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
@@ -247,7 +260,7 @@ fun WorkspacesScreen(
                                 )
                             }
                             TextButton(onClick = { viewModel.dismissConflict(conflict.id) }) {
-                                Text("Dismiss")
+                                Text(stringResource(R.string.spaces_dismiss))
                             }
                         }
                     }
@@ -265,11 +278,17 @@ fun WorkspacesScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(ws.name, style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(4.dp))
-                            SpaceKindBadge(kind = ws.kind, spaceName = ws.myRole.wire)
+                            val roleLabel = when (ws.myRole) {
+                                WorkspaceRole.OWNER -> stringResource(R.string.role_owner)
+                                WorkspaceRole.ADMIN -> stringResource(R.string.role_admin)
+                                WorkspaceRole.MEMBER -> stringResource(R.string.role_member)
+                                WorkspaceRole.VIEWER -> stringResource(R.string.role_viewer)
+                            }
+                            SpaceKindBadge(kind = ws.kind, spaceName = roleLabel)
                         }
                         if (ws.kind == WorkspaceKind.SHARED && ws.myRole.canManageInvitations) {
                             OutlinedButton(onClick = { viewModel.generateInvite(ws.id) }) {
-                                Text("Invite")
+                                Text(stringResource(R.string.spaces_invite))
                             }
                         }
                     }
@@ -286,31 +305,43 @@ fun WorkspacesScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Account: ${state.session?.displayName.orEmpty()} (${state.session?.email.orEmpty()})",
+                            text = stringResource(
+                                R.string.spaces_account,
+                                state.session?.displayName.orEmpty(),
+                                state.session?.email.orEmpty()
+                            ),
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            text = "Server: ${state.session?.serverUrl.orEmpty()}",
+                            text = stringResource(
+                                R.string.spaces_server,
+                                state.session?.serverUrl.orEmpty()
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "App: $appVersion · commit $appCommit",
+                            text = stringResource(R.string.spaces_app, appVersion, appCommit),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "Server version: ${
+                            text = stringResource(
+                                R.string.spaces_server_version,
                                 state.serverInfo?.let { "${it.service} ${it.version}" }
                                     ?: state.serverInfoError
-                                    ?: "loading…"
-                            }",
+                                    ?: stringResource(R.string.spaces_loading)
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = viewModel::syncNow) { Text("Sync now") }
-                            TextButton(onClick = viewModel::logout) { Text("Sign out") }
+                            OutlinedButton(onClick = viewModel::syncNow) {
+                                Text(stringResource(R.string.spaces_sync_now))
+                            }
+                            TextButton(onClick = viewModel::logout) {
+                                Text(stringResource(R.string.spaces_sign_out))
+                            }
                         }
                     }
                 }
@@ -322,12 +353,12 @@ fun WorkspacesScreen(
         var name by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
-            title = { Text("Create shared space") },
+            title = { Text(stringResource(R.string.spaces_create_title)) },
             text = {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Space name (e.g. Home)") },
+                    label = { Text(stringResource(R.string.spaces_space_name)) },
                     singleLine = true
                 )
             },
@@ -338,10 +369,12 @@ fun WorkspacesScreen(
                         showCreateDialog = false
                     },
                     enabled = name.isNotBlank()
-                ) { Text("Create") }
+                ) { Text(stringResource(R.string.spaces_create)) }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showCreateDialog = false }) {
+                    Text(stringResource(R.string.spaces_cancel))
+                }
             }
         )
     }
@@ -350,12 +383,12 @@ fun WorkspacesScreen(
         var code by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showJoinDialog = false },
-            title = { Text("Join shared space") },
+            title = { Text(stringResource(R.string.spaces_join_title)) },
             text = {
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = it },
-                    label = { Text("Invite code (nlt_inv_...)") },
+                    label = { Text(stringResource(R.string.spaces_invite_code)) },
                     singleLine = true
                 )
             },
@@ -366,10 +399,12 @@ fun WorkspacesScreen(
                         showJoinDialog = false
                     },
                     enabled = code.isNotBlank()
-                ) { Text("Join") }
+                ) { Text(stringResource(R.string.spaces_join)) }
             },
             dismissButton = {
-                TextButton(onClick = { showJoinDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showJoinDialog = false }) {
+                    Text(stringResource(R.string.spaces_cancel))
+                }
             }
         )
     }
@@ -378,11 +413,11 @@ fun WorkspacesScreen(
     if (invite != null) {
         AlertDialog(
             onDismissRequest = viewModel::dismissInvite,
-            title = { Text("Share invite code") },
+            title = { Text(stringResource(R.string.spaces_share_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Send this single-use code to your partner:",
+                        text = stringResource(R.string.spaces_share_body),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
@@ -395,10 +430,12 @@ fun WorkspacesScreen(
                 Button(onClick = {
                     clipboard.setText(AnnotatedString(invite.inviteCode))
                     viewModel.dismissInvite()
-                }) { Text("Copy & close") }
+                }) { Text(stringResource(R.string.spaces_copy_close)) }
             },
             dismissButton = {
-                TextButton(onClick = viewModel::dismissInvite) { Text("Close") }
+                TextButton(onClick = viewModel::dismissInvite) {
+                    Text(stringResource(R.string.spaces_close))
+                }
             }
         )
     }

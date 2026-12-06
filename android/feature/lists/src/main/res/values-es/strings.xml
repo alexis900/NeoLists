@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lists_title">Listas</string>
+    <string name="lists_new_cd">Nueva lista</string>
+    <string name="lists_empty">Aún no hay listas — crea una lista de la compra o del hogar</string>
+    <string name="lists_count">%1$d abiertos / %2$d</string>
+    <string name="lists_delete_cd">Eliminar lista</string>
+    <string name="lists_back_cd">Atrás</string>
+    <string name="list_add_item">Añadir artículo</string>
+    <string name="list_qty">Cant.</string>
+    <string name="list_add">Añadir</string>
+    <string name="list_hide_checked">Ocultar marcados (%1$d)</string>
+    <string name="list_show_checked">Mostrar marcados (%1$d)</string>
+    <string name="list_delete_item_cd">Eliminar artículo</string>
+    <string name="list_new">Nueva lista</string>
+    <string name="list_kind_shopping">Compra</string>
+    <string name="list_kind_checklist">Checklist</string>
+    <string name="list_name">Nombre de la lista</string>
+    <string name="list_create">Crear</string>
+    <string name="list_cancel">Cancelar</string>
+</resources>

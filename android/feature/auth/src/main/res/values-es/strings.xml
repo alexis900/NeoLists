@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_tagline">Organización personal y compartida para el día a día</string>
+    <string name="auth_sign_in">Iniciar sesión</string>
+    <string name="auth_create_account">Crear cuenta</string>
+    <string name="auth_server">Servidor</string>
+    <string name="auth_change">Cambiar</string>
+    <string name="auth_your_name">Tu nombre</string>
+    <string name="auth_email">Correo electrónico</string>
+    <string name="auth_password">Contraseña (mín. 8 caracteres)</string>
+    <string name="auth_failed">Error de autenticación</string>
+
+    <string name="setup_title">Conecta con tu servidor</string>
+    <string name="setup_body">NeoList guarda tus datos en tu propio servidor. Introduce su dirección para empezar.</string>
+    <string name="setup_server_url">URL del servidor</string>
+    <string name="setup_examples">Ejemplos en LAN: http://10.0.1.10:8082 · Emulador: http://10.0.2.2:8080</string>
+    <string name="setup_save">Guardar y continuar</string>
+    <string name="setup_saving">Guardando…</string>
+    <string name="setup_cancel">Cancelar</string>
+    <string name="setup_invalid_url">Esa dirección de servidor no es válida</string>
+</resources>
