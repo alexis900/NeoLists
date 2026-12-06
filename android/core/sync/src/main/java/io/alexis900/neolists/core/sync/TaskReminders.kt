@@ -1,0 +1,164 @@
+package io.alexis900.neolists.core.sync
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.hilt.work.HiltWorker
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.qualifiers.ApplicationContext
+import io.alexis900.neolists.core.database.TaskDao
+import io.alexis900.neolists.core.model.TaskStatus
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Schedules a single local reminder per task with a due date. The work is lost-proof:
+ * WorkManager persists it across reboots, and the worker re-reads the task so a
+ * completed, deleted or re-dated task never produces a stale notification.
+ */
+@Singleton
+class TaskReminderScheduler @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    fun schedule(taskId: String, dueAtMillis: Long?) {
+        val workManager = WorkManager.getInstance(context)
+        val name = workName(taskId)
+        if (dueAtMillis == null) {
+            workManager.cancelUniqueWork(name)
+            return
+        }
+        val delay = dueAtMillis - System.currentTimeMillis()
+        if (delay <= 0L) {
+            workManager.cancelUniqueWork(name)
+            return
+        }
+        val request = OneTimeWorkRequestBuilder<TaskReminderWorker>()
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .setInputData(
+                workDataOf(
+                    TaskReminderWorker.KEY_TASK_ID to taskId,
+                    TaskReminderWorker.KEY_DUE_AT to dueAtMillis
+                )
+            )
+            .build()
+        workManager.enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, request)
+    }
+
+    fun cancel(taskId: String) {
+        WorkManager.getInstance(context).cancelUniqueWork(workName(taskId))
+        TaskNotifications.cancel(context, taskId)
+    }
+
+    /** Keeps the reminder in sync with a task that already lives in the local database. */
+    fun refresh(taskId: String, dueAtMillis: Long?, status: String, deletedAtMillis: Long?) {
+        if (deletedAtMillis == null && status == TaskStatus.OPEN.wire && dueAtMillis != null) {
+            schedule(taskId, dueAtMillis)
+        } else {
+            cancel(taskId)
+        }
+    }
+
+    private fun workName(taskId: String) = "neolist_task_reminder_$taskId"
+}
+
+@HiltWorker
+class TaskReminderWorker @AssistedInject constructor(
+    @Assisted appContext: Context,
+    @Assisted params: WorkerParameters,
+    private val taskDao: TaskDao
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val taskId = inputData.getString(KEY_TASK_ID) ?: return Result.success()
+        val expectedDueAt = inputData.getLong(KEY_DUE_AT, Long.MIN_VALUE)
+        val task = taskDao.getById(taskId) ?: return Result.success()
+        if (task.deletedAtMillis != null || task.status != TaskStatus.OPEN.wire) {
+            return Result.success()
+        }
+        if (task.dueAtMillis == null || task.dueAtMillis != expectedDueAt) {
+            return Result.success()
+        }
+        TaskNotifications.notifyDue(applicationContext, task.id, task.title, task.notes)
+        return Result.success()
+    }
+
+    companion object {
+        const val KEY_TASK_ID = "task_id"
+        const val KEY_DUE_AT = "due_at"
+    }
+}
+
+object TaskNotifications {
+    private const val CHANNEL_ID = "neolist_task_reminders"
+
+    fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            context.getString(R.string.notification_channel_tasks),
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = context.getString(R.string.notification_channel_tasks_desc)
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun notifyDue(context: Context, taskId: String, title: String, notes: String) {
+        ensureChannel(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        val body = notes.ifBlank { context.getString(R.string.notification_due_text) }
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
+            launch.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                notificationId(taskId),
+                launch,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.setContentIntent(pendingIntent)
+        }
+
+        NotificationManagerCompat.from(context).notify(notificationId(taskId), builder.build())
+    }
+
+    fun cancel(context: Context, taskId: String) {
+        NotificationManagerCompat.from(context).cancel(notificationId(taskId))
+    }
+
+    private fun notificationId(taskId: String): Int = taskId.hashCode()
+}

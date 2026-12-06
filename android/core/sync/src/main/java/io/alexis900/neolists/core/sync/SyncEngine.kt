@@ -66,7 +66,8 @@ class SyncEngine @Inject constructor(
     private val taskDao: TaskDao,
     private val listDao: ListDao,
     private val outboxDao: SyncOutboxDao,
-    private val syncStateDao: SyncStateDao
+    private val syncStateDao: SyncStateDao,
+    private val reminderScheduler: TaskReminderScheduler
 ) {
     private val syncMutex = Mutex()
     private val isSyncing = MutableStateFlow(false)
@@ -241,7 +242,12 @@ class SyncEngine @Inject constructor(
                 val tasksToUpsert = pull.changes.tasks
                     .filter { !outboxDao.hasPendingForEntity(it.id) }
                     .map { it.toEntity() }
-                if (tasksToUpsert.isNotEmpty()) taskDao.upsertAll(tasksToUpsert)
+                if (tasksToUpsert.isNotEmpty()) {
+                    taskDao.upsertAll(tasksToUpsert)
+                    tasksToUpsert.forEach {
+                        reminderScheduler.refresh(it.id, it.dueAtMillis, it.status, it.deletedAtMillis)
+                    }
+                }
 
                 val listsToUpsert = pull.changes.lists
                     .filter { !outboxDao.hasPendingForEntity(it.id) }
@@ -302,7 +308,9 @@ class SyncEngine @Inject constructor(
         when (entityType) {
             "task" -> {
                 val dto = json.decodeFromJsonElement<TaskDto>(serverEntity)
-                taskDao.upsert(dto.toEntity())
+                val entity = dto.toEntity()
+                taskDao.upsert(entity)
+                reminderScheduler.refresh(entity.id, entity.dueAtMillis, entity.status, entity.deletedAtMillis)
             }
             "list" -> {
                 val dto = json.decodeFromJsonElement<TaskListDto>(serverEntity)

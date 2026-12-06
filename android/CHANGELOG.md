@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.2.7
+
+### Added
+
+- Fecha límite opcional en las tareas (selector de fecha; se muestra como
+  "Vence hoy", "Vence mañana", vencida, etc.).
+- Recordatorio local por tarea con WorkManager a las 09:00 del día elegido.
+  El worker relee la tarea, así que una tarea completada, borrada o con otra
+  fecha no genera avisos obsoletos. La app pide `POST_NOTIFICATIONS` la primera
+  vez que se guarda una tarea con fecha.
+
+## 0.2.6
+
+### Changed
+
+- El servidor por defecto pasa a `https://neolist.home.arpa`, que usa el DNS
+  local y el certificado de la CA interna. Requiere instalar **MyHomeCA** en
+  el almacén de CAs de usuario del dispositivo; `https://10.0.1.10/neolist`
+  sigue disponible como fallback sin DNS.
+
+### Fixed
+
+- `normalizeServerUrl` ya no acepta `http://` como dirección válida: las barras
+  finales se recortan después de detectar el esquema.
+- `core:model` declara la dependencia `junit` que ya usaban sus tests.
+
 ## 0.2.5
 
 ### Fixed

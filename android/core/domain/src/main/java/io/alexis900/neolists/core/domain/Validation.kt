@@ -4,7 +4,7 @@ import java.net.URI
 
 object Validation {
     fun normalizeServerUrl(raw: String): Result<String> {
-        val trimmed = raw.trim().trimEnd('/')
+        val trimmed = raw.trim()
         if (trimmed.isEmpty()) {
             return Result.failure(IllegalArgumentException("Server URL is required"))
         }
@@ -15,7 +15,7 @@ object Validation {
             val scheme = if (isLocalHost(host)) "http" else "https"
             "$scheme://$trimmed"
         }
-        val normalized = "$withScheme/"
+        val normalized = "${withScheme.trimEnd('/')}/"
         val host = runCatching { URI(normalized).host }.getOrNull()
         if (host.isNullOrBlank()) {
             return Result.failure(IllegalArgumentException("Enter a valid server URL"))

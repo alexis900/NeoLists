@@ -65,7 +65,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Pre-filled on first launch; users can change it from the server setup screen. */
-private const val DEFAULT_SERVER_URL = "https://10.0.1.10/neolist"
+private const val DEFAULT_SERVER_URL = "https://neolist.home.arpa"
 
 
 sealed interface AppRootState {

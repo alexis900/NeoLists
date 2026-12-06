@@ -11,4 +11,12 @@
     <string name="task_title_label">¿Qué hay que hacer?</string>
     <string name="task_notes_label">Notas (opcional)</string>
     <string name="task_add">Añadir tarea</string>
+    <string name="task_due_label">Fecha límite</string>
+    <string name="task_due_clear">Quitar fecha</string>
+    <string name="task_due_confirm">Aceptar</string>
+    <string name="task_due_cancel">Cancelar</string>
+    <string name="task_due_today">Vence hoy</string>
+    <string name="task_due_tomorrow">Vence mañana</string>
+    <string name="task_due_on">Vence el %1$s</string>
+    <string name="task_due_overdue">Vencida · %1$s</string>
 </resources>

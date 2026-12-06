@@ -15,7 +15,7 @@
     <string name="setup_title">Connect to your server</string>
     <string name="setup_body">NeoList stores your data on your own backend. Enter its address to get started.</string>
     <string name="setup_server_url">Server URL</string>
-    <string name="setup_examples">LAN examples: http://10.0.1.10:8082 · Emulator: http://10.0.2.2:8080</string>
+    <string name="setup_examples">LAN: https://neolist.home.arpa · Emulator: http://10.0.2.2:8080</string>
     <string name="setup_save">Save and continue</string>
     <string name="setup_saving">Saving…</string>
     <string name="setup_cancel">Cancel</string>

@@ -111,7 +111,7 @@ fun ServerSetupScreen(
             value = url,
             onValueChange = { url = it },
             label = { Text(stringResource(R.string.setup_server_url)) },
-            placeholder = { Text("http://10.0.1.10:8082") },
+            placeholder = { Text("https://neolist.home.arpa") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             supportingText = {

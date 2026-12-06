@@ -11,4 +11,12 @@
     <string name="task_title_label">What needs to get done?</string>
     <string name="task_notes_label">Notes (optional)</string>
     <string name="task_add">Add task</string>
+    <string name="task_due_label">Due date</string>
+    <string name="task_due_clear">Clear date</string>
+    <string name="task_due_confirm">Set</string>
+    <string name="task_due_cancel">Cancel</string>
+    <string name="task_due_today">Due today</string>
+    <string name="task_due_tomorrow">Due tomorrow</string>
+    <string name="task_due_on">Due %1$s</string>
+    <string name="task_due_overdue">Overdue · %1$s</string>
 </resources>

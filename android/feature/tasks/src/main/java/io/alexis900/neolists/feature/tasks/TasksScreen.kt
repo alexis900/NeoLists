@@ -1,5 +1,10 @@
 package io.alexis900.neolists.feature.tasks
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,16 +16,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -28,10 +37,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,9 +51,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,6 +69,8 @@ import io.alexis900.neolists.core.domain.SyncRepository
 import io.alexis900.neolists.core.domain.TaskRepository
 import io.alexis900.neolists.core.domain.WorkspaceRepository
 import io.alexis900.neolists.core.model.LocalSyncState
+import io.alexis900.neolists.core.model.DueDateStatus
+import io.alexis900.neolists.core.model.DueDates
 import io.alexis900.neolists.core.model.SyncSummary
 import io.alexis900.neolists.core.model.Task
 import io.alexis900.neolists.core.model.TaskPriority
@@ -70,6 +86,11 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import javax.inject.Inject
 
 data class TasksUiState(
@@ -140,13 +161,20 @@ class TasksViewModel @Inject constructor(
         showCompleted.value = !showCompleted.value
     }
 
-    fun createTask(workspaceId: String, title: String, notes: String, priority: TaskPriority) {
+    fun createTask(
+        workspaceId: String,
+        title: String,
+        notes: String,
+        priority: TaskPriority,
+        dueAtMillis: Long?
+    ) {
         viewModelScope.launch {
             taskRepository.createTask(
                 workspaceId = workspaceId,
                 title = title,
                 notes = notes,
-                priority = priority
+                priority = priority,
+                dueAtMillis = dueAtMillis
             )
         }
     }
@@ -171,6 +199,21 @@ fun TasksScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateSheet by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    val requestNotificationsIfNeeded = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     val wsMap = remember(state.workspaces) { state.workspaces.associateBy { it.id } }
 
@@ -264,8 +307,9 @@ fun TasksScreen(
             workspaces = state.workspaces,
             initialWorkspaceId = defaultWs,
             onDismiss = { showCreateSheet = false },
-            onCreate = { wsId, title, notes, priority ->
-                viewModel.createTask(wsId, title, notes, priority)
+            onCreate = { wsId, title, notes, priority, dueAt ->
+                if (dueAt != null) requestNotificationsIfNeeded()
+                viewModel.createTask(wsId, title, notes, priority, dueAt)
                 showCreateSheet = false
             }
         )
@@ -307,6 +351,11 @@ private fun TaskCard(
                         maxLines = 2
                     )
                 }
+                val dueAtMillis = task.dueAtMillis
+                if (dueAtMillis != null) {
+                    Spacer(Modifier.height(4.dp))
+                    DueDateLabel(dueAtMillis = dueAtMillis)
+                }
                 Spacer(Modifier.height(4.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -339,17 +388,58 @@ private fun TaskCard(
     }
 }
 
+@Composable
+private fun DueDateLabel(dueAtMillis: Long) {
+    val zone = remember { ZoneId.systemDefault() }
+    val status = DueDates.status(dueAtMillis, System.currentTimeMillis(), zone)
+    val dateText = remember(dueAtMillis, zone) {
+        Instant.ofEpochMilli(dueAtMillis)
+            .atZone(zone)
+            .toLocalDate()
+            .format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
+    }
+    val (text, emphasize) = when (status) {
+        DueDateStatus.OVERDUE -> stringResource(R.string.task_due_overdue, dateText) to true
+        DueDateStatus.TODAY -> stringResource(R.string.task_due_today) to true
+        DueDateStatus.TOMORROW -> stringResource(R.string.task_due_tomorrow) to false
+        DueDateStatus.LATER -> stringResource(R.string.task_due_on, dateText) to false
+    }
+    val color = if (emphasize) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = Icons.Rounded.DateRange,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = color
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QuickCreateTaskSheet(
     workspaces: List<Workspace>,
     initialWorkspaceId: String,
     onDismiss: () -> Unit,
-    onCreate: (workspaceId: String, title: String, notes: String, priority: TaskPriority) -> Unit
+    onCreate: (workspaceId: String, title: String, notes: String, priority: TaskPriority, dueAtMillis: Long?) -> Unit
 ) {
     var selectedWsId by remember { mutableStateOf(initialWorkspaceId) }
     var title by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    var dueAtMillis by remember { mutableStateOf<Long?>(null) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    val zone = remember { ZoneId.systemDefault() }
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -384,8 +474,25 @@ private fun QuickCreateTaskSheet(
                 label = { Text(stringResource(R.string.task_notes_label)) },
                 modifier = Modifier.fillMaxWidth()
             )
+            OutlinedButton(
+                onClick = { showDatePicker = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.DateRange, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    dueAtMillis?.let {
+                        Instant.ofEpochMilli(it).atZone(zone).toLocalDate().format(dateFormatter)
+                    } ?: stringResource(R.string.task_due_label)
+                )
+            }
+            if (dueAtMillis != null) {
+                TextButton(onClick = { dueAtMillis = null }) {
+                    Text(stringResource(R.string.task_due_clear))
+                }
+            }
             Button(
-                onClick = { onCreate(selectedWsId, title, notes, TaskPriority.NONE) },
+                onClick = { onCreate(selectedWsId, title, notes, TaskPriority.NONE, dueAtMillis) },
                 enabled = title.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -394,4 +501,50 @@ private fun QuickCreateTaskSheet(
             Spacer(Modifier.height(16.dp))
         }
     }
+
+    if (showDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = dueAtMillis?.let { dueAtToPickerMillis(it, zone) }
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { selected ->
+                            dueAtMillis = pickerDateToLocalNineAm(selected, zone)
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text(stringResource(R.string.task_due_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(stringResource(R.string.task_due_cancel))
+                }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+}
+
+/** Reminders fire at this local hour on the selected day. */
+private const val DUE_HOUR = 9
+
+/** Converts a stored instant to the UTC midnight millis that Material's DatePicker expects. */
+private fun dueAtToPickerMillis(dueAtMillis: Long, zone: ZoneId): Long =
+    Instant.ofEpochMilli(dueAtMillis)
+        .atZone(zone)
+        .toLocalDate()
+        .atStartOfDay(ZoneOffset.UTC)
+        .toInstant()
+        .toEpochMilli()
+
+/** Converts the DatePicker's UTC-midnight selection to DUE_HOUR local time. */
+private fun pickerDateToLocalNineAm(pickerMillis: Long, zone: ZoneId): Long {
+    val date = Instant.ofEpochMilli(pickerMillis).atZone(ZoneOffset.UTC).toLocalDate()
+    return date.atTime(DUE_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
 }

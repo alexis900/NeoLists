@@ -43,9 +43,24 @@ La pestaña **Ajustes** agrupa perfil, preferencias, seguridad y datos de la app
 - **Perfil**: cuenta, imagen de perfil de NeoID, servidor y estado de NeoID.
 - **Aplicación**: versión, commit, versión del servidor, sincronización y logout.
 
-El servidor por defecto es `https://10.0.1.10/neolist`, servido por el Caddy
-global con la CA interna; no necesita DNS. También existe
-`https://neolist.home.arpa` cuando el DNS local resuelve el nombre.
+El servidor por defecto es `https://neolist.home.arpa`, que necesita el DNS
+local (`ns1`, 10.0.1.250) y la CA interna **MyHomeCA** instalada en el
+almacén de CAs de usuario del móvil. Sin DNS, el fallback es
+`https://10.0.1.10/neolist`, servido por el Caddy global con la misma CA.
+
+## Tareas y recordatorios
+
+Las tareas admiten una **fecha límite** opcional (se guarda a las 09:00 local
+del día elegido) y la UI muestra "Vence hoy", "Vence mañana", la fecha o
+"Vencida". Cada tarea con fecha programa un recordatorio local con
+`WorkManager` en `core:sync/TaskReminders.kt`:
+
+- El worker relee la tarea antes de notificar: si se completó, se borró o
+  cambió de fecha, no avisa.
+- Al completar o borrar se cancela el trabajo y la notificación.
+- En Android 13+ se pide `POST_NOTIFICATIONS` la primera vez que se guarda una
+  tarea con fecha; si se deniega, la tarea se guarda igual y solo se pierden
+  los avisos.
 
 ## Bloqueo de la app
 

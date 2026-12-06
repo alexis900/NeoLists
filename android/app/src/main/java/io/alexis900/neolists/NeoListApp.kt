@@ -5,6 +5,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import dagger.hilt.android.HiltAndroidApp
 import io.alexis900.neolists.core.domain.SyncRepository
+import io.alexis900.neolists.core.sync.TaskNotifications
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -23,5 +24,6 @@ class NeoListApp : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         syncRepository.scheduleBackgroundSync()
+        TaskNotifications.ensureChannel(this)
     }
 }

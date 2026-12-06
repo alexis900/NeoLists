@@ -55,7 +55,7 @@ Authorization is enforced in `neolist-domain` before any data access (defense in
    - **Important distinction:** Expired session (`401` when refresh token expires after 30+ days offline) does **not** wipe Room — the user re-authenticates into the *same* `user_id` so offline edits are preserved! Switching to a *different* `user_id` warns and clears the previous user's Room data.
 4. **Network Transport:**
    - Enforce HTTPS in production builds (`android:usesCleartextTraffic="false"` in release manifest; allow local HTTP only in `debug` build type for homelab/emulator testing via `network_security_config.xml`).
-   - Optional user-configurable server URL + optional certificate pinning / custom CA support for homelab self-hosting.
+   - Optional user-configurable server URL. Release builds keep cleartext forbidden but trust **user-installed CAs** so the internal homelab CA (`MyHomeCA`) works; that widens the trust store to any CA the device user installs, an accepted trade-off until per-host trust anchors or pinning are implemented.
 
 ---
 

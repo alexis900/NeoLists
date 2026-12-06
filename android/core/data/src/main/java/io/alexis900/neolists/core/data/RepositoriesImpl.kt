@@ -60,6 +60,7 @@ import io.alexis900.neolists.core.network.UpdatePreferencesRequestDto
 import io.alexis900.neolists.core.network.WorkspaceSummaryDto
 import io.alexis900.neolists.core.sync.SyncEngine
 import io.alexis900.neolists.core.sync.SyncScheduler
+import io.alexis900.neolists.core.sync.TaskReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -408,7 +409,8 @@ class TaskRepositoryImpl @Inject constructor(
     private val taskDao: TaskDao,
     private val outboxDao: SyncOutboxDao,
     private val sessionStore: SessionStore,
-    private val syncScheduler: SyncScheduler
+    private val syncScheduler: SyncScheduler,
+    private val reminderScheduler: TaskReminderScheduler
 ) : TaskRepository {
     override fun observeTasks(workspaceId: String?): Flow<List<Task>> =
         taskDao.observeTasks(workspaceId).map { list -> list.map { it.toDomain() } }
@@ -474,6 +476,7 @@ class TaskRepositoryImpl @Inject constructor(
             )
         }
         syncScheduler.enqueueImmediateSync()
+        if (dueAtMillis != null) reminderScheduler.schedule(id, dueAtMillis)
         id
     }
 
@@ -518,6 +521,9 @@ class TaskRepositoryImpl @Inject constructor(
             )
         }
         syncScheduler.enqueueImmediateSync()
+        taskDao.getById(taskId)?.let { task ->
+            reminderScheduler.refresh(task.id, task.dueAtMillis, task.status, task.deletedAtMillis)
+        }
     }
 
     override suspend fun updateTask(
@@ -572,6 +578,9 @@ class TaskRepositoryImpl @Inject constructor(
             )
         }
         syncScheduler.enqueueImmediateSync()
+        taskDao.getById(taskId)?.let { task ->
+            reminderScheduler.refresh(task.id, task.dueAtMillis, task.status, task.deletedAtMillis)
+        }
     }
 
     override suspend fun deleteTask(taskId: String): Result<Unit> = runCatching {
@@ -606,6 +615,7 @@ class TaskRepositoryImpl @Inject constructor(
             }
         }
         syncScheduler.enqueueImmediateSync()
+        reminderScheduler.cancel(taskId)
     }
 }
 
