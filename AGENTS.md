@@ -57,6 +57,16 @@ No CI is configured; run the checks locally.
 - All routes are registered in `neolist-api/src/lib.rs::build_router`; handlers live in `src/routes/`. Error responses are `{"error":{"code","message"}}`.
 - IDs are UUIDv7, generated on the client so offline creation works without remapping. Timestamps are UTC. `uuid` is pinned to `=1.16.0` in the workspace manifest.
 
+## NeoID / OIDC
+
+NeoID login is optional and configured through `NEOLIST_NEODID_ISSUER`, `NEOLIST_NEODID_CLIENT_ID`, `NEOLIST_NEODID_REDIRECT_URI`, `NEOLIST_NEODID_SCOPES` and `NEOLIST_NEODID_INSECURE_TLS` (the last one is only for self-signed homelab issuers). Leave the issuer unset to keep local-password-only behaviour.
+
+- The Android app runs Authorization Code + PKCE in a Custom Tab. The redirect is the loopback `http://127.0.0.1:53682/callback`, which the app listens on; NeoID only allows HTTPS or loopback redirects, not custom schemes.
+- The app sends the code and verifier to `POST /v1/auth/neoid/exchange`. The backend exchanges it at NeoID, verifies the ID token (RS256 via JWKS, issuer, audience and nonce) and provisions/links `auth_identities(provider = 'oidc_neoid', provider_subject = '<issuer>|<sub>')`. Verified emails may link to an existing local account.
+- The NeoID client is a public client (`client_id = neolist`) with `require_pkce = true` and the exact loopback redirect registered.
+- `GET /v1/auth/me` returns the linked providers; Spaces shows "NeoID: connected" when `oidc_neoid` is present.
+- NeoList still issues its own 15-minute access JWT and 30-day rotating refresh token. NeoID tokens are used only during the exchange and are not stored, so a NeoID login does not extend the app session beyond the normal `refresh_token_ttl_days`.
+
 ## Android notes
 
 - Offline-first invariant: a local mutation must write its Room row and insert into `sync_operations` inside one `@Transaction`; pull must not overwrite entities that still have pending outbox operations.
@@ -67,6 +77,7 @@ No CI is configured; run the checks locally.
 - When a library module's public types extend a dependency (e.g. `NeoListDatabase : RoomDatabase`, `DynamicBaseUrlInterceptor : okhttp3.Interceptor`), expose that dependency with `api`, not `implementation`, or downstream modules fail to compile.
 - The app disables WorkManager's default startup initializer on purpose so `NeoListApp`'s `Configuration.Provider` supplies `HiltWorkerFactory`. Do not remove that manifest block or `SyncWorker` cannot be instantiated and the outbox stays pending forever.
 - The server configuration screen stores the chosen URL in DataStore and is prefilled with `http://10.0.1.10:8082`; debug builds allow cleartext LAN traffic, release builds are HTTPS-only.
+- UI strings live in each module's `res/values/strings.xml`, with Spanish translations in `res/values-es/` and a per-app `locales_config.xml`. Add new user-facing text as a resource, not a literal in Compose.
 
 ## Current state
 
