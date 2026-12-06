@@ -40,10 +40,19 @@ class DynamicBaseUrlInterceptor @Inject constructor() : Interceptor {
         if (targetBase == null) {
             return chain.proceed(original)
         }
+        // Keep reverse-proxy subpaths such as https://host/neolist/.
+        val basePath = targetBase.encodedPath.trimEnd('/')
         val rebuilt = original.url.newBuilder()
             .scheme(targetBase.scheme)
             .host(targetBase.host)
             .port(targetBase.port)
+            .encodedPath(
+                if (basePath.isEmpty()) {
+                    original.url.encodedPath
+                } else {
+                    "$basePath${original.url.encodedPath}"
+                }
+            )
             .build()
         return chain.proceed(original.newBuilder().url(rebuilt).build())
     }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.5
+
+### Fixed
+
+- El interceptor de red conserva la ruta base del servidor, de modo que
+  `https://10.0.1.10/neolist` funciona detrás del Caddy global.
+
 ## 0.2.4
 
 ### Changed
