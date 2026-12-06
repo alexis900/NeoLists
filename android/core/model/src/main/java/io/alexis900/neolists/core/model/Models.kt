@@ -90,6 +90,7 @@ data class UserSession(
     val email: String?,
     val displayName: String,
     val avatarColor: String,
+    val avatarUrl: String? = null,
     val deviceId: String,
     val isExpired: Boolean = false
 )

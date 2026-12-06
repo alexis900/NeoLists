@@ -1,0 +1,72 @@
+# Changelog
+
+## 0.2.3
+
+### Added
+
+- `GET /v1/auth/avatar`: el backend descarga la imagen de NeoID y la sirve al
+  cliente autenticado, de modo que el móvil no necesita resolver el issuer ni
+  confiar en su CA interna.
+
+### Fixed
+
+- La imagen de perfil de NeoID carga en builds **debug**: además del proxy, la
+  configuración de red de debug confía en las CA instaladas por el usuario.
+
+## 0.2.2
+
+### Added
+
+- La imagen de perfil de NeoID se muestra en **Ajustes → Perfil**. El backend
+  guarda el claim `picture` del `id_token` al iniciar sesión y lo expone como
+  `avatar_url`; si no hay imagen, se usan las iniciales.
+- Migración `0004_user_avatar_url.sql` y `avatar_url` en el perfil de usuario.
+
+## 0.2.1
+
+### Security
+
+- La sesión guardada queda ligada a la biometría del dispositivo: se cifra con
+  AES-256-GCM y la clave AES se envuelve con una clave RSA-OAEP de Android
+  Keystore que exige autenticación biométrica (`AUTH_BIOMETRIC_STRONG`) por uso.
+  Sin `BiometricPrompt.CryptoObject` no se puede descifrar, aunque se copie el
+  fichero de preferencias.
+- El diálogo de desbloqueo usa `CryptoObject` y valida la huella o la cara; ya
+  no se admite PIN/patrón porque la clave de Keystore no lo autoriza.
+- La clave se invalida si cambian las inscripciones biométricas; la app borra la
+  sesión y pide iniciar sesión de nuevo.
+- La sesión anterior (solo Tink) se migra al nuevo formato al arrancar si el
+  bloqueo biométrico está activo.
+
+### Changed
+
+- **Bloquear ahora** y el re-bloqueo por timeout vacían la sesión en memoria:
+  la app vuelve a la pantalla de desbloqueo y no reabre los datos sin huella.
+- El tiempo de espera solo cuenta desde una sesión desbloqueada, para que la
+  propia pantalla de bloqueo no reinicie el temporizador.
+
+### Fixed
+
+- **Cerrar sesión** desde la pantalla de desbloqueo revoca la sesión del
+  servidor y de NeoID aunque la sesión local siga cifrada, usando el device id y
+  la URL guardados.
+- Al cerrar sesión se elimina también la clave biométrica de Keystore.
+
+## 0.2.0
+
+### Added
+
+- Pestaña **Ajustes** con perfil, preferencias, seguridad y datos de la app.
+- Tema sistema/claro/oscuro sincronizado con el backend (`/v1/preferences`).
+- Bloqueo de la app con huella, cara o PIN/patrón del dispositivo.
+- Bloqueo tras volver del segundo plano, con timeout configurable
+  (inmediato, 30 s, 1 min o 5 min).
+- Botón **Bloquear ahora**.
+- `FLAG_SECURE` para ocultar la app en capturas y en la vista de recientes.
+- Fallback a PIN/patrón en Android 11+.
+- Firma de release mediante variables de entorno.
+- Login OIDC con NeoID y passkeys gestionadas por NeoID.
+- Cerrar sesión en NeoList revoca también la sesión de NeoID usando el
+  `id_token` guardado por el backend por dispositivo (best effort).
+- La configuración biométrica (huella/PIN y timeout) es local al dispositivo;
+  el tema es la preferencia que se sincroniza.

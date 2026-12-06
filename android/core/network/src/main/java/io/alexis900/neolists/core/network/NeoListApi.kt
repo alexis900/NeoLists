@@ -4,6 +4,7 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -23,8 +24,17 @@ interface NeoListApi {
     @GET("v1/auth/me")
     suspend fun authMethods(): AuthMethodsDto
 
+    @GET("v1/auth/avatar")
+    suspend fun avatar(): okhttp3.ResponseBody
+
     @GET("v1/auth/neoid/config")
     suspend fun neoidConfig(): NeoIdConfigDto
+
+    @GET("v1/preferences")
+    suspend fun preferences(): PreferencesDto
+
+    @PUT("v1/preferences")
+    suspend fun updatePreferences(@Body body: UpdatePreferencesRequestDto): PreferencesDto
 
     @POST("v1/auth/neoid/exchange")
     suspend fun neoidExchange(@Body body: NeoIdExchangeRequestDto): AuthResponseDto

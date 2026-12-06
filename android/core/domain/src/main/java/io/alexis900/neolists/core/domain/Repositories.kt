@@ -40,6 +40,9 @@ interface AuthRepository {
 
     suspend fun linkedAuthProviders(): Result<List<String>>
 
+    /** NeoID profile image proxied by the server, or null when there is none. */
+    suspend fun loadAvatar(): Result<ByteArray?>
+
     /**
      * Runs the OIDC Authorization Code + PKCE flow. [launchBrowser] receives the
      * authorization URL and must open it in a Custom Tab/External browser.
@@ -50,6 +53,15 @@ interface AuthRepository {
     ): Result<UserSession>
 
     suspend fun logout()
+}
+
+interface PreferencesRepository {
+    val themeFlow: Flow<String>
+
+    suspend fun setTheme(theme: String): Result<Unit>
+
+    /** Pulls the account preferences from the server. */
+    suspend fun refresh(): Result<Unit>
 }
 
 interface WorkspaceRepository {

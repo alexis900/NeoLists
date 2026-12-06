@@ -3,4 +3,17 @@
     <string name="tab_tasks">Tasks</string>
     <string name="tab_lists">Lists</string>
     <string name="tab_spaces">Spaces</string>
+    <string name="tab_settings">Settings</string>
+    <string name="biometric_lock_title">Unlock NeoList</string>
+    <string name="biometric_lock_subtitle">Use your fingerprint or face recognition.</string>
+    <string name="biometric_lock_cancel">Cancel</string>
+    <string name="biometric_lock_failed">Could not verify. Try again.</string>
+    <string name="biometric_lock_retry">Retry</string>
+    <string name="biometric_lock_waiting">Waiting for biometrics…</string>
+    <string name="biometric_lock_unavailable">Fingerprint or face are not available on this device.</string>
+    <string name="biometric_lock_sign_out">Sign out</string>
+    <string name="biometric_session_invalidated">Biometrics changed. Sign in again.</string>
+    <string name="biometric_enable_title">Enable biometric lock</string>
+    <string name="biometric_enable_subtitle">Confirm with your fingerprint or face.</string>
+    <string name="biometric_enable_failed">Could not enable the biometric lock.</string>
 </resources>

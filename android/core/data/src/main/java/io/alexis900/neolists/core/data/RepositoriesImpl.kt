@@ -22,6 +22,7 @@ import io.alexis900.neolists.core.database.WorkspaceDao
 import io.alexis900.neolists.core.database.WorkspaceEntity
 import io.alexis900.neolists.core.domain.AuthRepository
 import io.alexis900.neolists.core.domain.ListRepository
+import io.alexis900.neolists.core.domain.PreferencesRepository
 import io.alexis900.neolists.core.domain.ServerInfoRepository
 import io.alexis900.neolists.core.domain.SyncRepository
 import io.alexis900.neolists.core.domain.TaskRepository
@@ -46,6 +47,7 @@ import io.alexis900.neolists.core.model.WorkspaceMember
 import io.alexis900.neolists.core.model.WorkspaceRole
 import io.alexis900.neolists.core.network.AcceptInvitationRequestDto
 import io.alexis900.neolists.core.network.CreateInvitationRequestDto
+import io.alexis900.neolists.core.network.AvatarClient
 import io.alexis900.neolists.core.network.CreateWorkspaceRequestDto
 import io.alexis900.neolists.core.network.DevicePayloadDto
 import io.alexis900.neolists.core.network.DynamicBaseUrlInterceptor
@@ -54,6 +56,7 @@ import io.alexis900.neolists.core.network.LogoutRequestDto
 import io.alexis900.neolists.core.network.NeoIdExchangeRequestDto
 import io.alexis900.neolists.core.network.NeoListApi
 import io.alexis900.neolists.core.network.RegisterRequestDto
+import io.alexis900.neolists.core.network.UpdatePreferencesRequestDto
 import io.alexis900.neolists.core.network.WorkspaceSummaryDto
 import io.alexis900.neolists.core.sync.SyncEngine
 import io.alexis900.neolists.core.sync.SyncScheduler
@@ -85,6 +88,7 @@ class AuthRepositoryImpl @Inject constructor(
     private val api: NeoListApi,
     private val sessionStore: SessionStore,
     private val dynamicBaseUrl: DynamicBaseUrlInterceptor,
+    private val avatarClient: AvatarClient,
     private val db: NeoListDatabase,
     private val syncEngine: SyncEngine,
     private val syncScheduler: SyncScheduler
@@ -126,6 +130,7 @@ class AuthRepositoryImpl @Inject constructor(
             email = resp.user.email,
             displayName = resp.user.displayName,
             avatarColor = resp.user.avatarColor,
+            avatarUrl = resp.user.avatarUrl,
             deviceId = deviceId,
             accessToken = resp.tokens.accessToken,
             refreshToken = resp.tokens.refreshToken,
@@ -164,6 +169,7 @@ class AuthRepositoryImpl @Inject constructor(
             email = resp.user.email,
             displayName = resp.user.displayName,
             avatarColor = resp.user.avatarColor,
+            avatarUrl = resp.user.avatarUrl,
             deviceId = deviceId,
             accessToken = resp.tokens.accessToken,
             refreshToken = resp.tokens.refreshToken,
@@ -183,6 +189,10 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun linkedAuthProviders(): Result<List<String>> = runCatching {
         api.authMethods().providers
+    }
+
+    override suspend fun loadAvatar(): Result<ByteArray?> = runCatching {
+        avatarClient.load()
     }
 
     override suspend fun loginWithNeoId(
@@ -263,6 +273,7 @@ class AuthRepositoryImpl @Inject constructor(
                 email = resp.user.email,
                 displayName = resp.user.displayName,
                 avatarColor = resp.user.avatarColor,
+                avatarUrl = resp.user.avatarUrl,
                 deviceId = deviceId,
                 accessToken = resp.tokens.accessToken,
                 refreshToken = resp.tokens.refreshToken,
@@ -278,16 +289,39 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override suspend fun logout() {
+        // The lock screen can sign out while the session is still encrypted, so
+        // fall back to the persisted device id and server URL to revoke it.
         val session = sessionStore.getStoredSession()
-        if (session != null) {
-            runCatching { api.logout(LogoutRequestDto(session.deviceId)) }
-        }
+        val deviceId = session?.deviceId ?: sessionStore.getOrCreateDeviceId()
+        val serverUrl = session?.serverUrl ?: sessionStore.getServerUrl()
+        if (!serverUrl.isNullOrBlank()) dynamicBaseUrl.setBaseUrl(serverUrl)
+        runCatching { api.logout(LogoutRequestDto(deviceId)) }
         sessionStore.clearSession()
         withContext(Dispatchers.IO) { db.clearAllTables() }
     }
 
     private fun deviceDisplayName(): String =
         "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(90).ifEmpty { "Android" }
+}
+
+@Singleton
+class PreferencesRepositoryImpl @Inject constructor(
+    private val api: NeoListApi,
+    private val sessionStore: SessionStore
+) : PreferencesRepository {
+    override val themeFlow: Flow<String> = sessionStore.themeFlow
+
+    override suspend fun setTheme(theme: String): Result<Unit> = runCatching {
+        sessionStore.setTheme(theme)
+        api.updatePreferences(UpdatePreferencesRequestDto(theme))
+        Unit
+    }
+
+    override suspend fun refresh(): Result<Unit> = runCatching {
+        val remote = api.preferences()
+        sessionStore.setTheme(remote.theme)
+        Unit
+    }
 }
 
 @Singleton
@@ -872,6 +906,9 @@ class ServerInfoRepositoryImpl @Inject constructor(
 abstract class DataModule {
     @Binds
     abstract fun bindAuthRepository(impl: AuthRepositoryImpl): AuthRepository
+
+    @Binds
+    abstract fun bindPreferencesRepository(impl: PreferencesRepositoryImpl): PreferencesRepository
 
     @Binds
     abstract fun bindServerInfoRepository(impl: ServerInfoRepositoryImpl): ServerInfoRepository

@@ -19,6 +19,16 @@ data class NeoIdConfigDto(
 )
 
 @Serializable
+data class PreferencesDto(
+    val theme: String = "system"
+)
+
+@Serializable
+data class UpdatePreferencesRequestDto(
+    val theme: String
+)
+
+@Serializable
 data class NeoIdExchangeRequestDto(
     val code: String,
     @SerialName("code_verifier") val codeVerifier: String,
@@ -73,7 +83,8 @@ data class UserProfileDto(
     val id: String,
     val email: String? = null,
     @SerialName("display_name") val displayName: String,
-    @SerialName("avatar_color") val avatarColor: String = "emerald"
+    @SerialName("avatar_color") val avatarColor: String = "emerald",
+    @SerialName("avatar_url") val avatarUrl: String? = null
 )
 
 @Serializable

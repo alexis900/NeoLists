@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_profile">Profile</string>
+    <string name="settings_security">Security</string>
+    <string name="settings_app">Application</string>
+    <string name="settings_preferences">Preferences</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_local_only">Only on this device</string>
     <string name="spaces_title">Spaces</string>
     <string name="spaces_new_shared">" New shared space"</string>
     <string name="spaces_join_code">" Join with code"</string>
@@ -31,6 +41,18 @@
     <string name="spaces_failed_invite">Failed to create invite</string>
     <string name="spaces_joined">Joined %1$s</string>
     <string name="spaces_invalid_invite">Invalid invite code</string>
+    <string name="spaces_biometric_title">Fingerprint or biometrics</string>
+    <string name="spaces_biometric_body">Ask for your fingerprint or face when opening NeoList.</string>
+    <string name="spaces_biometric_add">Add fingerprint or biometrics</string>
+    <string name="spaces_biometric_disable">Disable fingerprint or biometrics</string>
+    <string name="spaces_biometric_lock_now">Lock now</string>
+    <string name="spaces_biometric_timeout">Lock after: %1$s</string>
+    <string name="spaces_biometric_immediate">Immediately</string>
+    <string name="spaces_biometric_30s">30 seconds</string>
+    <string name="spaces_biometric_60s">1 minute</string>
+    <string name="spaces_biometric_300s">5 minutes</string>
+    <string name="spaces_biometric_enroll">Set up in system settings</string>
+    <string name="spaces_biometric_unavailable">This device has no fingerprint or face configured.</string>
 
     <string name="role_owner">owner</string>
     <string name="role_admin">admin</string>

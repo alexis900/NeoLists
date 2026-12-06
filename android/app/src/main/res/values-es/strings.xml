@@ -3,4 +3,17 @@
     <string name="tab_tasks">Tareas</string>
     <string name="tab_lists">Listas</string>
     <string name="tab_spaces">Espacios</string>
+    <string name="tab_settings">Ajustes</string>
+    <string name="biometric_lock_title">Desbloquear NeoList</string>
+    <string name="biometric_lock_subtitle">Usa tu huella o reconocimiento facial.</string>
+    <string name="biometric_lock_cancel">Cancelar</string>
+    <string name="biometric_lock_failed">No se pudo verificar. Inténtalo de nuevo.</string>
+    <string name="biometric_lock_retry">Reintentar</string>
+    <string name="biometric_lock_waiting">Esperando biometría…</string>
+    <string name="biometric_lock_unavailable">La huella o cara no están disponibles en este dispositivo.</string>
+    <string name="biometric_lock_sign_out">Cerrar sesión</string>
+    <string name="biometric_session_invalidated">La biometría ha cambiado. Inicia sesión de nuevo.</string>
+    <string name="biometric_enable_title">Activar bloqueo biométrico</string>
+    <string name="biometric_enable_subtitle">Confirma con tu huella o cara.</string>
+    <string name="biometric_enable_failed">No se pudo activar el bloqueo biométrico.</string>
 </resources>

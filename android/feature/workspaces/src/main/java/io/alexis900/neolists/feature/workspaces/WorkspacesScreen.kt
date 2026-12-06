@@ -76,7 +76,8 @@ data class WorkspacesUiState(
     val message: String? = null,
     val serverInfo: ServerInfo? = null,
     val serverInfoError: String? = null,
-    val authProviders: List<String> = emptyList()
+    val authProviders: List<String> = emptyList(),
+    val avatar: ByteArray? = null
 )
 
 @HiltViewModel
@@ -92,6 +93,7 @@ class WorkspacesViewModel @Inject constructor(
     private val serverInfo = MutableStateFlow<ServerInfo?>(null)
     private val serverInfoError = MutableStateFlow<String?>(null)
     private val authProviders = MutableStateFlow<List<String>>(emptyList())
+    private val avatarBytes = MutableStateFlow<ByteArray?>(null)
 
     val uiState: StateFlow<WorkspacesUiState> = combine(
         authRepository.sessionFlow,
@@ -102,7 +104,8 @@ class WorkspacesViewModel @Inject constructor(
         message,
         serverInfo,
         serverInfoError,
-        authProviders
+        authProviders,
+        avatarBytes
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         WorkspacesUiState(
@@ -114,13 +117,23 @@ class WorkspacesViewModel @Inject constructor(
             message = values[5] as String?,
             serverInfo = values[6] as ServerInfo?,
             serverInfoError = values[7] as String?,
-            authProviders = values[8] as List<String>
+            authProviders = values[8] as List<String>,
+            avatar = values[9] as ByteArray?
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkspacesUiState())
 
     init {
         refreshServerInfo()
         refreshAuthProviders()
+        viewModelScope.launch {
+            authRepository.sessionFlow.collect { session ->
+                if (session == null) {
+                    avatarBytes.value = null
+                } else if (avatarBytes.value == null) {
+                    avatarBytes.value = authRepository.loadAvatar().getOrNull()
+                }
+            }
+        }
     }
 
     fun refreshAuthProviders() {
@@ -196,8 +209,6 @@ class WorkspacesViewModel @Inject constructor(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkspacesScreen(
-    appVersion: String,
-    appCommit: String,
     viewModel: WorkspacesViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -308,70 +319,6 @@ fun WorkspacesScreen(
                 }
             }
 
-            item {
-                Spacer(Modifier.height(12.dp))
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.spaces_account,
-                                state.session?.displayName.orEmpty(),
-                                state.session?.email.orEmpty()
-                            ),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        val neoidLinked = state.authProviders.contains("oidc_neoid")
-                        Text(
-                            text = stringResource(
-                                if (neoidLinked) R.string.spaces_neoid_connected
-                                else R.string.spaces_neoid_not_connected
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (neoidLinked) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.spaces_server,
-                                state.session?.serverUrl.orEmpty()
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = stringResource(R.string.spaces_app, appVersion, appCommit),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.spaces_server_version,
-                                state.serverInfo?.let { "${it.service} ${it.version}" }
-                                    ?: state.serverInfoError
-                                    ?: stringResource(R.string.spaces_loading)
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = viewModel::syncNow) {
-                                Text(stringResource(R.string.spaces_sync_now))
-                            }
-                            TextButton(onClick = viewModel::logout) {
-                                Text(stringResource(R.string.spaces_sign_out))
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 

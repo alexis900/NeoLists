@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_profile">Perfil</string>
+    <string name="settings_security">Seguridad</string>
+    <string name="settings_app">Aplicación</string>
+    <string name="settings_preferences">Preferencias</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_theme_system">Sistema</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_dark">Oscuro</string>
+    <string name="settings_local_only">Solo en este dispositivo</string>
     <string name="spaces_title">Espacios</string>
     <string name="spaces_new_shared">" Nuevo espacio"</string>
     <string name="spaces_join_code">" Unirse"</string>
@@ -31,6 +41,18 @@
     <string name="spaces_failed_invite">No se pudo crear la invitación</string>
     <string name="spaces_joined">Te has unido a %1$s</string>
     <string name="spaces_invalid_invite">Código de invitación no válido</string>
+    <string name="spaces_biometric_title">Huella dactilar o biometría</string>
+    <string name="spaces_biometric_body">Pide tu huella o cara al abrir NeoList.</string>
+    <string name="spaces_biometric_add">Añadir huella dactilar o biometría</string>
+    <string name="spaces_biometric_disable">Desactivar huella dactilar o biometría</string>
+    <string name="spaces_biometric_lock_now">Bloquear ahora</string>
+    <string name="spaces_biometric_timeout">Bloquear tras: %1$s</string>
+    <string name="spaces_biometric_immediate">Inmediatamente</string>
+    <string name="spaces_biometric_30s">30 segundos</string>
+    <string name="spaces_biometric_60s">1 minuto</string>
+    <string name="spaces_biometric_300s">5 minutos</string>
+    <string name="spaces_biometric_enroll">Configurar en el sistema</string>
+    <string name="spaces_biometric_unavailable">Este dispositivo no tiene huella o cara configurada.</string>
 
     <string name="role_owner">propietario</string>
     <string name="role_admin">administrador</string>

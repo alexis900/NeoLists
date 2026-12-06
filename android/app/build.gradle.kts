@@ -34,6 +34,12 @@ fun resolveGitCommit(): String {
     }.getOrDefault("unknown")
 }
 
+val releaseKeystore = providers.environmentVariable("NEOLIST_KEYSTORE").orNull
+val releaseStorePassword = providers.environmentVariable("NEOLIST_KEYSTORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("NEOLIST_KEY_ALIAS").orNull ?: "neolist"
+val releaseKeyPassword = providers.environmentVariable("NEOLIST_KEY_PASSWORD").orNull
+    ?: releaseStorePassword
+
 android {
     namespace = "io.alexis900.neolists"
     compileSdk = 34
@@ -42,9 +48,20 @@ android {
         applicationId = "io.alexis900.neolists"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 5
+        versionName = "0.2.3"
         buildConfigField("String", "GIT_COMMIT", "\"${resolveGitCommit()}\"")
+    }
+
+    signingConfigs {
+        if (!releaseKeystore.isNullOrBlank() && !releaseStorePassword.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -55,6 +72,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
@@ -88,6 +106,8 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.hilt.navigation.compose)
