@@ -43,6 +43,10 @@ La pestaña **Ajustes** agrupa perfil, preferencias, seguridad y datos de la app
 - **Perfil**: cuenta, imagen de perfil de NeoID, servidor y estado de NeoID.
 - **Aplicación**: versión, commit, versión del servidor, sincronización y logout.
 
+El servidor por defecto es `https://10.0.1.10/neolist`, servido por el Caddy
+global con la CA interna; no necesita DNS. También existe
+`https://neolist.home.arpa` cuando el DNS local resuelve el nombre.
+
 ## Bloqueo de la app
 
 La sección **Ajustes → Seguridad** permite:

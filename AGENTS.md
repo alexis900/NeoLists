@@ -76,7 +76,7 @@ NeoID login is optional and configured through `NEOLIST_NEODID_ISSUER`, `NEOLIST
 - The Neo Material 3 theme uses a fixed palette; dynamic color is off by default. The Activity also needs the XML `Theme.NeoList` (NoActionBar) and the root `Surface`; without them the platform ActionBar and window background leak through with the wrong colors.
 - When a library module's public types extend a dependency (e.g. `NeoListDatabase : RoomDatabase`, `DynamicBaseUrlInterceptor : okhttp3.Interceptor`), expose that dependency with `api`, not `implementation`, or downstream modules fail to compile.
 - The app disables WorkManager's default startup initializer on purpose so `NeoListApp`'s `Configuration.Provider` supplies `HiltWorkerFactory`. Do not remove that manifest block or `SyncWorker` cannot be instantiated and the outbox stays pending forever.
-- The server configuration screen stores the chosen URL in DataStore and is prefilled with `http://10.0.1.10:8082`; debug builds allow cleartext LAN traffic, release builds are HTTPS-only.
+- The server configuration screen stores the chosen URL in DataStore and is prefilled with `https://10.0.1.10/neolist` (the global Caddy path, no DNS needed); debug builds allow cleartext LAN traffic, release builds are HTTPS-only and trust user-installed CAs for the homelab CA.
 - UI strings live in each module's `res/values/strings.xml`, with Spanish translations in `res/values-es/` and a per-app `locales_config.xml`. Add new user-facing text as a resource, not a literal in Compose.
 
 ## Current state

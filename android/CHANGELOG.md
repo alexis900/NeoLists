@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.4
+
+### Changed
+
+- El build release confía también en las CA instaladas por el usuario para
+  aceptar la CA interna del homelab; el servidor por defecto pasa a
+  `https://10.0.1.10/neolist`, servido por el Caddy global junto a NeoID.
+
 ## 0.2.3
 
 ### Added
