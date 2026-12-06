@@ -1,0 +1,27 @@
+# NeoList Independent Backend Configuration Example
+
+[server]
+bind_addr = "0.0.0.0:8080"
+max_sync_batch_size = 100
+tombstone_retention_days = 90
+
+[database]
+url = "postgres://neolist:neolist_dev_change_me@localhost:5432/neolist"
+max_connections = 10
+
+[auth]
+# "open" | "invite_only"
+registration_mode = "open"
+access_token_ttl_seconds = 900
+refresh_token_ttl_days = 30
+# Path to Ed25519 signing key or secret (override via NEOLIST_JWT_SIGNING_KEY env var)
+jwt_issuer = "neolist"
+
+[auth.local_password]
+enabled = true
+
+[auth.oidc_neoid]
+# Optional future integration (disabled by default; NeoList is independent of NeoID)
+enabled = false
+# issuer_url = "https://id.example.org"
+# client_id = "neolist"

@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: neolist
+      POSTGRES_USER: neolist
+      POSTGRES_PASSWORD: neolist_dev_change_me
+    volumes:
+      - neolist_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U neolist -d neolist"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  neolist-server:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${NEOLIST_PORT:-8080}:8080"
+    environment:
+      NEOLIST_BIND_ADDR: 0.0.0.0:8080
+      NEOLIST_DATABASE_URL: postgres://neolist:neolist_dev_change_me@postgres:5432/neolist
+      NEOLIST_JWT_SECRET: ${NEOLIST_JWT_SECRET:-change-this-jwt-secret-before-production-32bytes}
+      NEOLIST_REGISTRATION_MODE: ${NEOLIST_REGISTRATION_MODE:-open}
+
+volumes:
+  neolist_pg_data:

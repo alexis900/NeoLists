@@ -1,0 +1,220 @@
+package io.alexis900.neolists.core.database
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+data class ListItemCountTuple(
+    val listId: String,
+    val totalCount: Int,
+    val openCount: Int
+)
+
+@Dao
+interface WorkspaceDao {
+    @Query(
+        """
+        SELECT * FROM workspaces
+        WHERE deletedAtMillis IS NULL
+        ORDER BY (kind = 'personal') DESC, createdAtMillis ASC
+        """
+    )
+    fun observeWorkspaces(): Flow<List<WorkspaceEntity>>
+
+    @Query(
+        """
+        SELECT * FROM workspace_members
+        WHERE workspaceId = :workspaceId AND status = 'active' AND deletedAtMillis IS NULL
+        ORDER BY displayName ASC
+        """
+    )
+    fun observeMembers(workspaceId: String): Flow<List<WorkspaceMemberEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWorkspaces(items: List<WorkspaceEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMembers(items: List<WorkspaceMemberEntity>)
+
+    @Query("SELECT * FROM workspaces WHERE id = :id LIMIT 1")
+    suspend fun getWorkspaceById(id: String): WorkspaceEntity?
+
+    @Query("DELETE FROM tasks WHERE workspaceId = :workspaceId")
+    suspend fun deleteTasksByWorkspace(workspaceId: String)
+
+    @Query("DELETE FROM list_items WHERE workspaceId = :workspaceId")
+    suspend fun deleteListItemsByWorkspace(workspaceId: String)
+
+    @Query("DELETE FROM lists WHERE workspaceId = :workspaceId")
+    suspend fun deleteListsByWorkspace(workspaceId: String)
+
+    @Query("DELETE FROM workspace_members WHERE workspaceId = :workspaceId")
+    suspend fun deleteMembersByWorkspace(workspaceId: String)
+
+    @Query("DELETE FROM sync_operations WHERE workspaceId = :workspaceId")
+    suspend fun deleteOutboxByWorkspace(workspaceId: String)
+
+    @Query("DELETE FROM workspaces WHERE id = :workspaceId")
+    suspend fun deleteWorkspaceRow(workspaceId: String)
+
+    @Transaction
+    suspend fun purgeWorkspace(workspaceId: String) {
+        deleteOutboxByWorkspace(workspaceId)
+        deleteListItemsByWorkspace(workspaceId)
+        deleteListsByWorkspace(workspaceId)
+        deleteTasksByWorkspace(workspaceId)
+        deleteMembersByWorkspace(workspaceId)
+        deleteWorkspaceRow(workspaceId)
+    }
+}
+
+@Dao
+interface TaskDao {
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE deletedAtMillis IS NULL
+          AND (:workspaceId IS NULL OR workspaceId = :workspaceId)
+        ORDER BY (status = 'completed') ASC, position ASC, updatedAtMillis DESC
+        """
+    )
+    fun observeTasks(workspaceId: String?): Flow<List<TaskEntity>>
+
+    @Query("SELECT * FROM tasks WHERE id = :taskId LIMIT 1")
+    suspend fun getById(taskId: String): TaskEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(task: TaskEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(tasks: List<TaskEntity>)
+
+    @Query("DELETE FROM tasks WHERE id = :taskId")
+    suspend fun hardDelete(taskId: String)
+}
+
+@Dao
+interface ListDao {
+    @Query(
+        """
+        SELECT * FROM lists
+        WHERE deletedAtMillis IS NULL AND archivedAtMillis IS NULL
+          AND (:workspaceId IS NULL OR workspaceId = :workspaceId)
+        ORDER BY updatedAtMillis DESC
+        """
+    )
+    fun observeLists(workspaceId: String?): Flow<List<TaskListEntity>>
+
+    @Query("SELECT * FROM lists WHERE id = :listId AND deletedAtMillis IS NULL LIMIT 1")
+    fun observeList(listId: String): Flow<TaskListEntity?>
+
+    @Query("SELECT * FROM lists WHERE id = :listId LIMIT 1")
+    suspend fun getListById(listId: String): TaskListEntity?
+
+    @Query(
+        """
+        SELECT listId, COUNT(*) AS totalCount,
+               SUM(CASE WHEN isChecked = 0 THEN 1 ELSE 0 END) AS openCount
+        FROM list_items
+        WHERE deletedAtMillis IS NULL
+        GROUP BY listId
+        """
+    )
+    fun observeListItemCounts(): Flow<List<ListItemCountTuple>>
+
+    @Query(
+        """
+        SELECT * FROM list_items
+        WHERE listId = :listId AND deletedAtMillis IS NULL
+        ORDER BY isChecked ASC, position ASC, createdAtMillis ASC
+        """
+    )
+    fun observeListItems(listId: String): Flow<List<ListItemEntity>>
+
+    @Query("SELECT * FROM list_items WHERE id = :itemId LIMIT 1")
+    suspend fun getListItemById(itemId: String): ListItemEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertList(list: TaskListEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLists(lists: List<TaskListEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertItem(item: ListItemEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertItems(items: List<ListItemEntity>)
+
+    @Query("DELETE FROM lists WHERE id = :listId")
+    suspend fun hardDeleteList(listId: String)
+
+    @Query("DELETE FROM list_items WHERE id = :itemId")
+    suspend fun hardDeleteItem(itemId: String)
+}
+
+@Dao
+interface SyncOutboxDao {
+    @Query("SELECT * FROM sync_operations WHERE status = 'pending' ORDER BY createdAtMillis ASC LIMIT :limit")
+    suspend fun getPendingBatch(limit: Int): List<SyncOperationEntity>
+
+    @Query("SELECT COUNT(*) FROM sync_operations WHERE status = 'pending'")
+    fun observePendingCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM sync_operations WHERE status = 'failed_permanent'")
+    fun observePermanentFailureCount(): Flow<Int>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM sync_operations WHERE entityId = :entityId AND status = 'pending')")
+    suspend fun hasPendingForEntity(entityId: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(op: SyncOperationEntity)
+
+    @Query("DELETE FROM sync_operations WHERE operationId = :operationId")
+    suspend fun deleteById(operationId: String)
+
+    @Query("DELETE FROM sync_operations WHERE entityId = :entityId AND status = 'pending'")
+    suspend fun deletePendingForEntity(entityId: String)
+
+    @Query(
+        """
+        UPDATE sync_operations
+        SET status = 'failed_permanent', lastError = :error, retryCount = retryCount + 1
+        WHERE operationId = :operationId
+        """
+    )
+    suspend fun markPermanentFailure(operationId: String, error: String)
+
+    @Query(
+        """
+        UPDATE sync_operations
+        SET retryCount = retryCount + 1, lastError = :error
+        WHERE operationId = :operationId
+        """
+    )
+    suspend fun incrementRetry(operationId: String, error: String)
+}
+
+@Dao
+interface SyncStateDao {
+    @Query("SELECT * FROM sync_state WHERE `key` = 'global' LIMIT 1")
+    suspend fun getGlobal(): SyncStateEntity?
+
+    @Query("SELECT * FROM sync_state WHERE `key` = 'global' LIMIT 1")
+    fun observeGlobal(): Flow<SyncStateEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(state: SyncStateEntity)
+
+    @Query("SELECT * FROM sync_conflicts ORDER BY createdAtMillis DESC")
+    fun observeConflicts(): Flow<List<SyncConflictEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertConflict(conflict: SyncConflictEntity)
+
+    @Query("DELETE FROM sync_conflicts WHERE id = :conflictId")
+    suspend fun deleteConflict(conflictId: String)
+}

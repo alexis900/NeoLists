@@ -1,0 +1,24 @@
+# Android / Gradle
+*.apk
+*.aab
+*.ap_
+*.dex
+.gradle/
+android/.gradle/
+android/local.properties
+android/**/build/
+android/.idea/
+*.iml
+
+# Rust / Backend
+backend/target/
+**/*.rs.bk
+backend/.env
+backend/neolist.toml
+
+# Local / OS / IDE
+.DS_Store
+*.swp
+*.log
+.vscode/
+.idea/

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Release configuration: HTTPS only. Debug builds override this file to allow
+     plain HTTP to self-hosted servers on a local network. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

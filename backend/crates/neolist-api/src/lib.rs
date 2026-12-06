@@ -1,0 +1,88 @@
+pub mod error;
+pub mod extractors;
+pub mod routes;
+pub mod state;
+
+use axum::{
+    extract::State,
+    http::StatusCode,
+    routing::{delete, get, post},
+    Json, Router,
+};
+use serde::Serialize;
+use tower_http::{cors::CorsLayer, limit::RequestBodyLimitLayer, trace::TraceLayer};
+
+use crate::state::AppState;
+
+#[derive(Serialize)]
+struct MetaResponse {
+    service: &'static str,
+    version: &'static str,
+    auth_providers: [&'static str; 1],
+    max_sync_batch_size: usize,
+}
+
+async fn healthz() -> StatusCode {
+    StatusCode::OK
+}
+
+async fn readyz(State(state): State<AppState>) -> StatusCode {
+    match sqlx::query_scalar::<_, i32>("SELECT 1")
+        .fetch_one(&state.pool)
+        .await
+    {
+        Ok(_) => StatusCode::OK,
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}
+
+async fn meta(State(state): State<AppState>) -> Json<MetaResponse> {
+    Json(MetaResponse {
+        service: "neolist-server",
+        version: env!("CARGO_PKG_VERSION"),
+        auth_providers: ["local_password"],
+        max_sync_batch_size: state.config.max_sync_batch_size,
+    })
+}
+
+pub fn build_router(state: AppState) -> Router {
+    let v1 = Router::new()
+        .route("/meta", get(meta))
+        .route("/auth/register", post(routes::auth::register))
+        .route("/auth/login", post(routes::auth::login))
+        .route("/auth/refresh", post(routes::auth::refresh))
+        .route("/auth/logout", post(routes::auth::logout))
+        .route("/devices", get(routes::auth::list_devices))
+        .route("/devices/{device_id}", delete(routes::auth::delete_device))
+        .route(
+            "/workspaces",
+            get(routes::workspaces::list_workspaces).post(routes::workspaces::create_workspace),
+        )
+        .route(
+            "/workspaces/{workspace_id}/members",
+            get(routes::workspaces::list_members),
+        )
+        .route(
+            "/workspaces/{workspace_id}/members/{user_id}",
+            delete(routes::workspaces::delete_member),
+        )
+        .route(
+            "/workspaces/{workspace_id}/invitations",
+            post(routes::workspaces::create_workspace_invitation),
+        )
+        .route(
+            "/invitations/accept",
+            post(routes::workspaces::accept_workspace_invitation),
+        )
+        .route("/sync/push", post(routes::sync::push))
+        .route("/sync/pull", get(routes::sync::pull));
+
+    Router::new()
+        .route("/healthz", get(healthz))
+        .route("/readyz", get(readyz))
+        .nest("/v1", v1)
+        .layer(RequestBodyLimitLayer::new(1024 * 1024))
+        .layer(TraceLayer::new_for_http())
+        .layer(CorsLayer::permissive())
+        .with_state(state)
+}

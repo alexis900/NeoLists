@@ -1,0 +1,216 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::DomainError;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserProfile {
+    pub id: Uuid,
+    pub email: Option<String>,
+    pub display_name: String,
+    pub avatar_color: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkspaceKind {
+    Personal,
+    Shared,
+}
+
+impl WorkspaceKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Personal => "personal",
+            Self::Shared => "shared",
+        }
+    }
+
+    pub fn from_db(value: &str) -> Result<Self, DomainError> {
+        match value {
+            "personal" => Ok(Self::Personal),
+            "shared" => Ok(Self::Shared),
+            other => Err(DomainError::Validation(format!(
+                "invalid workspace kind: {other}"
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkspaceRole {
+    Owner,
+    Admin,
+    Member,
+    Viewer,
+}
+
+impl WorkspaceRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Admin => "admin",
+            Self::Member => "member",
+            Self::Viewer => "viewer",
+        }
+    }
+
+    pub fn from_db(value: &str) -> Result<Self, DomainError> {
+        match value {
+            "owner" => Ok(Self::Owner),
+            "admin" => Ok(Self::Admin),
+            "member" => Ok(Self::Member),
+            "viewer" => Ok(Self::Viewer),
+            other => Err(DomainError::Validation(format!(
+                "invalid workspace role: {other}"
+            ))),
+        }
+    }
+
+    pub fn can_write_items(self) -> bool {
+        matches!(self, Self::Owner | Self::Admin | Self::Member)
+    }
+
+    pub fn can_manage_invitations(self, kind: WorkspaceKind) -> bool {
+        kind == WorkspaceKind::Shared && matches!(self, Self::Owner | Self::Admin)
+    }
+
+    pub fn can_remove_member(self, target_role: WorkspaceRole, is_self: bool) -> bool {
+        if is_self {
+            return self != Self::Owner;
+        }
+        match self {
+            Self::Owner => target_role != Self::Owner,
+            Self::Admin => matches!(target_role, Self::Member | Self::Viewer),
+            Self::Member | Self::Viewer => false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemberStatus {
+    Active,
+    Removed,
+    Left,
+}
+
+impl MemberStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Removed => "removed",
+            Self::Left => "left",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Workspace {
+    pub id: Uuid,
+    pub kind: WorkspaceKind,
+    pub name: String,
+    pub icon_key: String,
+    pub owner_user_id: Uuid,
+    pub version: i64,
+    pub server_seq: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub deleted_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceMember {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub user_id: Uuid,
+    pub display_name: String,
+    pub avatar_color: String,
+    pub role: WorkspaceRole,
+    pub status: String,
+    pub joined_at: DateTime<Utc>,
+    pub version: i64,
+    pub server_seq: i64,
+    pub updated_at: DateTime<Utc>,
+    pub deleted_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InvitationStatus {
+    Pending,
+    Accepted,
+    Revoked,
+    Expired,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Invitation {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub invited_by_user_id: Uuid,
+    pub invited_email: Option<String>,
+    pub role: WorkspaceRole,
+    pub status: InvitationStatus,
+    pub expires_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+}
+
+pub fn normalize_email(raw: &str) -> Result<String, DomainError> {
+    let trimmed = raw.trim().to_lowercase();
+    if trimmed.is_empty() || !trimmed.contains('@') || trimmed.len() > 254 {
+        return Err(DomainError::Validation("invalid email address".into()));
+    }
+    Ok(trimmed)
+}
+
+pub fn validate_display_name(raw: &str) -> Result<String, DomainError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 80 {
+        return Err(DomainError::Validation(
+            "display_name must be between 1 and 80 characters".into(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+pub fn validate_workspace_name(raw: &str) -> Result<String, DomainError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 80 {
+        return Err(DomainError::Validation(
+            "workspace name must be between 1 and 80 characters".into(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn personal_workspace_forbids_invitations() {
+        assert!(!WorkspaceRole::Owner.can_manage_invitations(WorkspaceKind::Personal));
+        assert!(WorkspaceRole::Owner.can_manage_invitations(WorkspaceKind::Shared));
+        assert!(WorkspaceRole::Admin.can_manage_invitations(WorkspaceKind::Shared));
+        assert!(!WorkspaceRole::Member.can_manage_invitations(WorkspaceKind::Shared));
+        assert!(!WorkspaceRole::Viewer.can_manage_invitations(WorkspaceKind::Shared));
+    }
+
+    #[test]
+    fn role_write_and_removal_matrix() {
+        assert!(WorkspaceRole::Owner.can_write_items());
+        assert!(WorkspaceRole::Admin.can_write_items());
+        assert!(WorkspaceRole::Member.can_write_items());
+        assert!(!WorkspaceRole::Viewer.can_write_items());
+
+        assert!(WorkspaceRole::Owner.can_remove_member(WorkspaceRole::Admin, false));
+        assert!(!WorkspaceRole::Owner.can_remove_member(WorkspaceRole::Owner, true));
+        assert!(WorkspaceRole::Admin.can_remove_member(WorkspaceRole::Member, false));
+        assert!(!WorkspaceRole::Admin.can_remove_member(WorkspaceRole::Admin, false));
+        assert!(WorkspaceRole::Member.can_remove_member(WorkspaceRole::Member, true));
+        assert!(!WorkspaceRole::Member.can_remove_member(WorkspaceRole::Member, false));
+    }
+}

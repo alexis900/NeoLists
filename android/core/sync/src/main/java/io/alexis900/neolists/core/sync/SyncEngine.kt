@@ -1,0 +1,429 @@
+package io.alexis900.neolists.core.sync
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.hilt.work.HiltWorker
+import androidx.room.withTransaction
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.qualifiers.ApplicationContext
+import io.alexis900.neolists.core.auth.SessionStore
+import io.alexis900.neolists.core.database.ListDao
+import io.alexis900.neolists.core.database.ListItemEntity
+import io.alexis900.neolists.core.database.NeoListDatabase
+import io.alexis900.neolists.core.database.SyncConflictEntity
+import io.alexis900.neolists.core.database.SyncOutboxDao
+import io.alexis900.neolists.core.database.SyncStateDao
+import io.alexis900.neolists.core.database.SyncStateEntity
+import io.alexis900.neolists.core.database.TaskDao
+import io.alexis900.neolists.core.database.TaskEntity
+import io.alexis900.neolists.core.database.TaskListEntity
+import io.alexis900.neolists.core.database.WorkspaceDao
+import io.alexis900.neolists.core.database.WorkspaceEntity
+import io.alexis900.neolists.core.database.WorkspaceMemberEntity
+import io.alexis900.neolists.core.model.LocalSyncState
+import io.alexis900.neolists.core.model.SyncSummary
+import io.alexis900.neolists.core.model.UuidV7
+import io.alexis900.neolists.core.network.ListItemDto
+import io.alexis900.neolists.core.network.NeoListApi
+import io.alexis900.neolists.core.network.SyncOperationInputDto
+import io.alexis900.neolists.core.network.SyncPushRequestDto
+import io.alexis900.neolists.core.network.TaskDto
+import io.alexis900.neolists.core.network.TaskListDto
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class SyncEngine @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val db: NeoListDatabase,
+    private val api: NeoListApi,
+    private val json: Json,
+    private val sessionStore: SessionStore,
+    private val workspaceDao: WorkspaceDao,
+    private val taskDao: TaskDao,
+    private val listDao: ListDao,
+    private val outboxDao: SyncOutboxDao,
+    private val syncStateDao: SyncStateDao
+) {
+    private val syncMutex = Mutex()
+    private val isSyncing = MutableStateFlow(false)
+    private val lastError = MutableStateFlow<String?>(null)
+
+    val syncSummaryFlow: Flow<SyncSummary> = combine(
+        isSyncing,
+        outboxDao.observePendingCount(),
+        outboxDao.observePermanentFailureCount(),
+        sessionStore.sessionFlow,
+        lastError
+    ) { syncing, pending, permanentFailures, session, error ->
+        when {
+            session?.isExpired == true -> SyncSummary.AuthExpired
+            syncing -> SyncSummary.Syncing
+            permanentFailures > 0 -> SyncSummary.AttentionNeeded("$permanentFailures change(s) rejected by server")
+            error != null && pending > 0 && !isOnline() -> SyncSummary.Offline(pending)
+            error != null -> SyncSummary.AttentionNeeded(error)
+            pending > 0 && !isOnline() -> SyncSummary.Offline(pending)
+            pending > 0 -> SyncSummary.Pending(pending)
+            else -> SyncSummary.Synced
+        }
+    }
+
+    suspend fun syncNow(): Result<Unit> = syncMutex.withLock {
+        val session = sessionStore.getStoredSession() ?: return Result.success(Unit)
+        if (session.isExpired) return Result.failure(IllegalStateException("Session expired"))
+
+        isSyncing.value = true
+        lastError.value = null
+        try {
+            pushPendingBatches(session.deviceId)
+            pullAllDeltas(session.userId)
+            Result.success(Unit)
+        } catch (t: Throwable) {
+            lastError.value = t.message ?: "Sync failed"
+            Result.failure(t)
+        } finally {
+            isSyncing.value = false
+        }
+    }
+
+    private suspend fun pushPendingBatches(deviceId: String) {
+        while (true) {
+            val batch = outboxDao.getPendingBatch(50)
+            if (batch.isEmpty()) break
+
+            val req = SyncPushRequestDto(
+                deviceId = deviceId,
+                operations = batch.map { op ->
+                    SyncOperationInputDto(
+                        operationId = op.operationId,
+                        workspaceId = op.workspaceId,
+                        entityType = op.entityType,
+                        entityId = op.entityId,
+                        opType = op.opType,
+                        baseVersion = op.baseVersion,
+                        payload = json.decodeFromString<JsonObject>(op.payloadJson)
+                    )
+                }
+            )
+
+            val response = api.syncPush(req)
+            val opMap = batch.associateBy { it.operationId }
+
+            db.withTransaction {
+                for (res in response.results) {
+                    val op = opMap[res.operationId] ?: continue
+                    when (res.status) {
+                        "applied" -> {
+                            outboxDao.deleteById(op.operationId)
+                            markEntityVersionSynced(op.entityType, op.entityId, res.entityVersion)
+                        }
+                        "conflict_resolved" -> {
+                            outboxDao.deleteById(op.operationId)
+                            val conflict = res.conflict
+                            if (conflict != null) {
+                                applyConflictServerEntity(op.entityType, conflict.serverEntity)
+                                syncStateDao.insertConflict(
+                                    SyncConflictEntity(
+                                        id = UuidV7.generate(),
+                                        workspaceId = op.workspaceId,
+                                        entityType = op.entityType,
+                                        entityId = op.entityId,
+                                        reason = conflict.reason,
+                                        createdAtMillis = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                        }
+                        "rejected" -> {
+                            val msg = res.errorMessage ?: res.errorCode ?: "Rejected"
+                            outboxDao.markPermanentFailure(op.operationId, msg)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun pullAllDeltas(currentUserId: String) {
+        var cursor = syncStateDao.getGlobal()?.lastServerSeq ?: 0L
+        do {
+            val pull = api.syncPull(cursor = cursor, limit = 200)
+            if (pull.fullResyncRequired) {
+                db.withTransaction {
+                    syncStateDao.upsert(SyncStateEntity(lastServerSeq = 0L, lastSyncedAtMillis = null))
+                }
+                cursor = 0L
+                continue
+            }
+
+            // Refresh workspace role map cleanly if new workspaces arrived
+            val roleByWs = if (pull.changes.workspaces.isNotEmpty() || cursor == 0L) {
+                runCatching { api.listWorkspaces().workspaces.associateBy { it.id } }
+                    .getOrDefault(emptyMap())
+            } else {
+                emptyMap()
+            }
+
+            db.withTransaction {
+                for (revokedId in pull.revokedWorkspaceIds) {
+                    workspaceDao.purgeWorkspace(revokedId)
+                }
+
+                for (ws in pull.changes.workspaces) {
+                    if (outboxDao.hasPendingForEntity(ws.id)) continue
+                    val summary = roleByWs[ws.id]
+                    val existing = workspaceDao.getWorkspaceById(ws.id)
+                    workspaceDao.upsertWorkspaces(
+                        listOf(
+                            WorkspaceEntity(
+                                id = ws.id,
+                                kind = ws.kind,
+                                name = ws.name,
+                                iconKey = ws.iconKey,
+                                ownerUserId = ws.ownerUserId,
+                                myRole = summary?.myRole
+                                    ?: existing?.myRole
+                                    ?: if (ws.ownerUserId == currentUserId) "owner" else "member",
+                                version = ws.version,
+                                serverSeq = ws.serverSeq,
+                                createdAtMillis = parseIsoMillis(ws.createdAt),
+                                updatedAtMillis = parseIsoMillis(ws.updatedAt),
+                                deletedAtMillis = ws.deletedAt?.let(::parseIsoMillis),
+                                localSyncState = LocalSyncState.SYNCED.name
+                            )
+                        )
+                    )
+                }
+
+                if (pull.changes.workspaceMembers.isNotEmpty()) {
+                    workspaceDao.upsertMembers(
+                        pull.changes.workspaceMembers.map { m ->
+                            WorkspaceMemberEntity(
+                                id = m.id,
+                                workspaceId = m.workspaceId,
+                                userId = m.userId,
+                                displayName = m.displayName,
+                                avatarColor = m.avatarColor,
+                                role = m.role,
+                                status = m.status,
+                                version = m.version,
+                                serverSeq = m.serverSeq,
+                                updatedAtMillis = parseIsoMillis(m.updatedAt),
+                                deletedAtMillis = m.deletedAt?.let(::parseIsoMillis)
+                            )
+                        }
+                    )
+                }
+
+                val tasksToUpsert = pull.changes.tasks
+                    .filter { !outboxDao.hasPendingForEntity(it.id) }
+                    .map { it.toEntity() }
+                if (tasksToUpsert.isNotEmpty()) taskDao.upsertAll(tasksToUpsert)
+
+                val listsToUpsert = pull.changes.lists
+                    .filter { !outboxDao.hasPendingForEntity(it.id) }
+                    .map { it.toEntity() }
+                if (listsToUpsert.isNotEmpty()) listDao.upsertLists(listsToUpsert)
+
+                val itemsToUpsert = pull.changes.listItems
+                    .filter { !outboxDao.hasPendingForEntity(it.id) }
+                    .map { it.toEntity() }
+                if (itemsToUpsert.isNotEmpty()) listDao.upsertItems(itemsToUpsert)
+
+                syncStateDao.upsert(
+                    SyncStateEntity(
+                        lastServerSeq = pull.nextCursor,
+                        lastSyncedAtMillis = System.currentTimeMillis()
+                    )
+                )
+            }
+            cursor = pull.nextCursor
+        } while (pull.hasMore)
+    }
+
+    private suspend fun markEntityVersionSynced(
+        entityType: String,
+        entityId: String,
+        newVersion: Long?
+    ) {
+        if (outboxDao.hasPendingForEntity(entityId)) return
+        when (entityType) {
+            "task" -> taskDao.getById(entityId)?.let { row ->
+                taskDao.upsert(
+                    row.copy(
+                        version = newVersion ?: row.version,
+                        localSyncState = LocalSyncState.SYNCED.name
+                    )
+                )
+            }
+            "list" -> listDao.getListById(entityId)?.let { row ->
+                listDao.upsertList(
+                    row.copy(
+                        version = newVersion ?: row.version,
+                        localSyncState = LocalSyncState.SYNCED.name
+                    )
+                )
+            }
+            "list_item" -> listDao.getListItemById(entityId)?.let { row ->
+                listDao.upsertItem(
+                    row.copy(
+                        version = newVersion ?: row.version,
+                        localSyncState = LocalSyncState.SYNCED.name
+                    )
+                )
+            }
+        }
+    }
+
+    private suspend fun applyConflictServerEntity(entityType: String, serverEntity: JsonObject) {
+        when (entityType) {
+            "task" -> {
+                val dto = json.decodeFromJsonElement<TaskDto>(serverEntity)
+                taskDao.upsert(dto.toEntity())
+            }
+            "list" -> {
+                val dto = json.decodeFromJsonElement<TaskListDto>(serverEntity)
+                listDao.upsertList(dto.toEntity())
+            }
+            "list_item" -> {
+                val dto = json.decodeFromJsonElement<ListItemDto>(serverEntity)
+                listDao.upsertItem(dto.toEntity())
+            }
+        }
+    }
+
+    private fun isOnline(): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+}
+
+@HiltWorker
+class SyncWorker @AssistedInject constructor(
+    @Assisted appContext: Context,
+    @Assisted params: WorkerParameters,
+    private val syncEngine: SyncEngine
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result =
+        syncEngine.syncNow().fold(
+            onSuccess = { Result.success() },
+            onFailure = {
+                if (runAttemptCount < 5) Result.retry() else Result.failure()
+            }
+        )
+}
+
+@Singleton
+class SyncScheduler @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    private val connectedConstraints = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
+
+    fun enqueueImmediateSync() {
+        val req = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setConstraints(connectedConstraints)
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork("neolist_immediate_sync", ExistingWorkPolicy.REPLACE, req)
+    }
+
+    fun schedulePeriodicSync() {
+        val req = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(connectedConstraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context)
+            .enqueueUniquePeriodicWork("neolist_periodic_sync", ExistingPeriodicWorkPolicy.KEEP, req)
+    }
+}
+
+private fun TaskDto.toEntity(): TaskEntity = TaskEntity(
+    id = id,
+    workspaceId = workspaceId,
+    createdByUserId = createdByUserId,
+    assignedToUserId = assignedToUserId,
+    updatedByUserId = updatedByUserId,
+    title = title,
+    notes = notes,
+    status = status,
+    priority = priority,
+    dueAtMillis = dueAt?.let(::parseIsoMillis),
+    completedAtMillis = completedAt?.let(::parseIsoMillis),
+    completedByUserId = completedByUserId,
+    position = position,
+    version = version,
+    serverSeq = serverSeq,
+    createdAtMillis = parseIsoMillis(createdAt),
+    updatedAtMillis = parseIsoMillis(updatedAt),
+    deletedAtMillis = deletedAt?.let(::parseIsoMillis),
+    localSyncState = LocalSyncState.SYNCED.name
+)
+
+private fun TaskListDto.toEntity(): TaskListEntity = TaskListEntity(
+    id = id,
+    workspaceId = workspaceId,
+    createdByUserId = createdByUserId,
+    updatedByUserId = updatedByUserId,
+    title = title,
+    kind = kind,
+    colorKey = colorKey,
+    archivedAtMillis = archivedAt?.let(::parseIsoMillis),
+    version = version,
+    serverSeq = serverSeq,
+    createdAtMillis = parseIsoMillis(createdAt),
+    updatedAtMillis = parseIsoMillis(updatedAt),
+    deletedAtMillis = deletedAt?.let(::parseIsoMillis),
+    localSyncState = LocalSyncState.SYNCED.name
+)
+
+private fun ListItemDto.toEntity(): ListItemEntity = ListItemEntity(
+    id = id,
+    listId = listId,
+    workspaceId = workspaceId,
+    createdByUserId = createdByUserId,
+    updatedByUserId = updatedByUserId,
+    label = label,
+    quantityText = quantityText,
+    category = category,
+    isChecked = isChecked,
+    checkedAtMillis = checkedAt?.let(::parseIsoMillis),
+    checkedByUserId = checkedByUserId,
+    position = position,
+    version = version,
+    serverSeq = serverSeq,
+    createdAtMillis = parseIsoMillis(createdAt),
+    updatedAtMillis = parseIsoMillis(updatedAt),
+    deletedAtMillis = deletedAt?.let(::parseIsoMillis),
+    localSyncState = LocalSyncState.SYNCED.name
+)
+
+private fun parseIsoMillis(iso: String): Long =
+    runCatching { Instant.parse(iso).toEpochMilli() }.getOrDefault(0L)

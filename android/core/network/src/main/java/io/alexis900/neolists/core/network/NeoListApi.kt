@@ -1,0 +1,55 @@
+package io.alexis900.neolists.core.network
+
+import retrofit2.http.Body
+import retrofit2.http.DELETE
+import retrofit2.http.GET
+import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+interface NeoListApi {
+    @GET("v1/meta")
+    suspend fun serverMeta(): ServerMetaDto
+
+    @POST("v1/auth/register")
+    suspend fun register(@Body body: RegisterRequestDto): AuthResponseDto
+
+    @POST("v1/auth/login")
+    suspend fun login(@Body body: LoginRequestDto): AuthResponseDto
+
+    @POST("v1/auth/refresh")
+    suspend fun refresh(@Body body: RefreshRequestDto): TokenBundleDto
+
+    @POST("v1/auth/logout")
+    suspend fun logout(@Body body: LogoutRequestDto)
+
+    @GET("v1/workspaces")
+    suspend fun listWorkspaces(): WorkspacesResponseDto
+
+    @POST("v1/workspaces")
+    suspend fun createWorkspace(@Body body: CreateWorkspaceRequestDto): WorkspaceSummaryDto
+
+    @POST("v1/workspaces/{workspaceId}/invitations")
+    suspend fun createInvitation(
+        @Path("workspaceId") workspaceId: String,
+        @Body body: CreateInvitationRequestDto
+    ): CreateInvitationResponseDto
+
+    @POST("v1/invitations/accept")
+    suspend fun acceptInvitation(@Body body: AcceptInvitationRequestDto): WorkspaceSummaryDto
+
+    @DELETE("v1/workspaces/{workspaceId}/members/{userId}")
+    suspend fun removeMember(
+        @Path("workspaceId") workspaceId: String,
+        @Path("userId") userId: String
+    )
+
+    @POST("v1/sync/push")
+    suspend fun syncPush(@Body body: SyncPushRequestDto): SyncPushResponseDto
+
+    @GET("v1/sync/pull")
+    suspend fun syncPull(
+        @Query("cursor") cursor: Long,
+        @Query("limit") limit: Int = 200
+    ): SyncPullResponseDto
+}

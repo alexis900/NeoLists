@@ -1,0 +1,247 @@
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    Json,
+};
+use neolist_auth::{generate_opaque_token, sha256_hex};
+use neolist_domain::{normalize_email, validate_display_name, UserProfile};
+use neolist_persistence::auth_repo::{
+    create_login_session, find_local_login_by_email, list_user_devices, register_local_user,
+    revoke_device, revoke_device_sessions, rotate_refresh_session, DeviceInfo, NewDeviceInput,
+};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{
+    error::ApiError,
+    extractors::AuthUser,
+    state::{AppState, RegistrationMode},
+};
+
+#[derive(Debug, Deserialize)]
+pub struct DevicePayload {
+    pub id: Uuid,
+    pub name: String,
+    pub platform: String,
+    #[serde(default = "default_app_version")]
+    pub app_version: String,
+}
+
+fn default_app_version() -> String {
+    "0.1.0".to_string()
+}
+
+impl DevicePayload {
+    fn validate(self) -> Result<NewDeviceInput, ApiError> {
+        let name = self.name.trim().to_string();
+        if name.is_empty() || name.chars().count() > 100 {
+            return Err(ApiError::validation(
+                "device name must be between 1 and 100 characters",
+            ));
+        }
+        let platform = match self.platform.as_str() {
+            "android" | "web" | "cli" => self.platform,
+            _ => return Err(ApiError::validation("invalid device platform")),
+        };
+        Ok(NewDeviceInput {
+            id: self.id,
+            name,
+            platform,
+            app_version: self.app_version,
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RegisterRequest {
+    pub email: String,
+    pub password: String,
+    pub display_name: String,
+    pub device: DevicePayload,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LoginRequest {
+    pub email: String,
+    pub password: String,
+    pub device: DevicePayload,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RefreshRequest {
+    pub refresh_token: String,
+    pub device_id: Uuid,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LogoutRequest {
+    pub device_id: Uuid,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TokenBundle {
+    pub access_token: String,
+    pub expires_in: i64,
+    pub refresh_token: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AuthResponse {
+    pub user: UserProfile,
+    pub tokens: TokenBundle,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DevicesResponse {
+    pub devices: Vec<DeviceInfo>,
+}
+
+pub async fn register(
+    State(state): State<AppState>,
+    Json(req): Json<RegisterRequest>,
+) -> Result<(StatusCode, Json<AuthResponse>), ApiError> {
+    if state.config.registration_mode == RegistrationMode::InviteOnly {
+        return Err(ApiError::forbidden(
+            "REGISTRATION_DISABLED",
+            "public registration is disabled on this server",
+        ));
+    }
+
+    let email = normalize_email(&req.email)?;
+    let display_name = validate_display_name(&req.display_name)?;
+    let device = req.device.validate()?;
+    let password_hash = state.password_provider.hash_password(&req.password)?;
+
+    let refresh_token = generate_opaque_token("nlt_rt_");
+    let refresh_hash = sha256_hex(&refresh_token);
+
+    let session = register_local_user(
+        &state.pool,
+        &email,
+        &display_name,
+        &password_hash,
+        &device,
+        &refresh_hash,
+        state.config.refresh_token_ttl_days,
+    )
+    .await?;
+
+    let access_token = state
+        .jwt
+        .issue_access_token(session.user.id, session.device_id)?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(AuthResponse {
+            user: session.user,
+            tokens: TokenBundle {
+                access_token,
+                expires_in: state.jwt.ttl_seconds(),
+                refresh_token,
+            },
+        }),
+    ))
+}
+
+pub async fn login(
+    State(state): State<AppState>,
+    Json(req): Json<LoginRequest>,
+) -> Result<Json<AuthResponse>, ApiError> {
+    let email = normalize_email(&req.email)?;
+    let device = req.device.validate()?;
+
+    let Some(record) = find_local_login_by_email(&state.pool, &email).await? else {
+        return Err(ApiError::unauthorized(
+            "INVALID_CREDENTIALS",
+            "invalid email or password",
+        ));
+    };
+
+    state
+        .password_provider
+        .verify_password(&req.password, &record.password_hash)?;
+
+    let refresh_token = generate_opaque_token("nlt_rt_");
+    let refresh_hash = sha256_hex(&refresh_token);
+
+    create_login_session(
+        &state.pool,
+        record.user.id,
+        &device,
+        &refresh_hash,
+        state.config.refresh_token_ttl_days,
+    )
+    .await?;
+
+    let access_token = state.jwt.issue_access_token(record.user.id, device.id)?;
+
+    Ok(Json(AuthResponse {
+        user: record.user,
+        tokens: TokenBundle {
+            access_token,
+            expires_in: state.jwt.ttl_seconds(),
+            refresh_token,
+        },
+    }))
+}
+
+pub async fn refresh(
+    State(state): State<AppState>,
+    Json(req): Json<RefreshRequest>,
+) -> Result<Json<TokenBundle>, ApiError> {
+    let presented_hash = sha256_hex(&req.refresh_token);
+    let new_refresh = generate_opaque_token("nlt_rt_");
+    let new_hash = sha256_hex(&new_refresh);
+
+    let outcome = rotate_refresh_session(
+        &state.pool,
+        &presented_hash,
+        req.device_id,
+        &new_hash,
+        state.config.refresh_token_ttl_days,
+    )
+    .await?;
+
+    let access_token = state
+        .jwt
+        .issue_access_token(outcome.user_id, outcome.device_id)?;
+
+    Ok(Json(TokenBundle {
+        access_token,
+        expires_in: state.jwt.ttl_seconds(),
+        refresh_token: new_refresh,
+    }))
+}
+
+pub async fn logout(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(req): Json<LogoutRequest>,
+) -> Result<StatusCode, ApiError> {
+    revoke_device_sessions(&state.pool, auth.user_id, req.device_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn list_devices(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<Json<DevicesResponse>, ApiError> {
+    let devices = list_user_devices(&state.pool, auth.user_id).await?;
+    Ok(Json(DevicesResponse { devices }))
+}
+
+pub async fn delete_device(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(device_id): Path<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    let revoked = revoke_device(&state.pool, auth.user_id, device_id).await?;
+    if !revoked {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "device not found",
+        ));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}

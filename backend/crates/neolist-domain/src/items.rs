@@ -1,0 +1,188 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::DomainError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskStatus {
+    Open,
+    Completed,
+}
+
+impl TaskStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Completed => "completed",
+        }
+    }
+
+    pub fn from_str(s: &str) -> Result<Self, DomainError> {
+        match s {
+            "open" => Ok(Self::Open),
+            "completed" => Ok(Self::Completed),
+            other => Err(DomainError::Validation(format!(
+                "invalid task status: {other}"
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskPriority {
+    None,
+    Low,
+    Medium,
+    High,
+}
+
+impl TaskPriority {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+        }
+    }
+
+    pub fn from_str(s: &str) -> Result<Self, DomainError> {
+        match s {
+            "none" => Ok(Self::None),
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
+            "high" => Ok(Self::High),
+            other => Err(DomainError::Validation(format!(
+                "invalid task priority: {other}"
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ListKind {
+    Checklist,
+    Shopping,
+}
+
+impl ListKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Checklist => "checklist",
+            Self::Shopping => "shopping",
+        }
+    }
+
+    pub fn from_str(s: &str) -> Result<Self, DomainError> {
+        match s {
+            "checklist" => Ok(Self::Checklist),
+            "shopping" => Ok(Self::Shopping),
+            other => Err(DomainError::Validation(format!(
+                "invalid list kind: {other}"
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Task {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub created_by_user_id: Uuid,
+    pub assigned_to_user_id: Option<Uuid>,
+    pub updated_by_user_id: Uuid,
+    pub title: String,
+    pub notes: String,
+    pub status: String,
+    pub priority: String,
+    pub due_at: Option<DateTime<Utc>>,
+    pub completed_at: Option<DateTime<Utc>>,
+    pub completed_by_user_id: Option<Uuid>,
+    pub position: f64,
+    pub version: i64,
+    pub server_seq: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub deleted_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TaskList {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub created_by_user_id: Uuid,
+    pub updated_by_user_id: Uuid,
+    pub title: String,
+    pub kind: String,
+    pub color_key: String,
+    pub archived_at: Option<DateTime<Utc>>,
+    pub version: i64,
+    pub server_seq: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub deleted_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ListItem {
+    pub id: Uuid,
+    pub list_id: Uuid,
+    pub workspace_id: Uuid,
+    pub created_by_user_id: Uuid,
+    pub updated_by_user_id: Uuid,
+    pub label: String,
+    pub quantity_text: Option<String>,
+    pub category: Option<String>,
+    pub is_checked: bool,
+    pub checked_at: Option<DateTime<Utc>>,
+    pub checked_by_user_id: Option<Uuid>,
+    pub position: f64,
+    pub version: i64,
+    pub server_seq: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub deleted_at: Option<DateTime<Utc>>,
+}
+
+pub fn validate_task_title(raw: &str) -> Result<String, DomainError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 300 {
+        return Err(DomainError::Validation(
+            "task title must be between 1 and 300 characters".into(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+pub fn validate_task_notes(raw: &str) -> Result<String, DomainError> {
+    if raw.chars().count() > 10_000 {
+        return Err(DomainError::Validation(
+            "task notes must not exceed 10000 characters".into(),
+        ));
+    }
+    Ok(raw.to_string())
+}
+
+pub fn validate_list_title(raw: &str) -> Result<String, DomainError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 120 {
+        return Err(DomainError::Validation(
+            "list title must be between 1 and 120 characters".into(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+pub fn validate_list_item_label(raw: &str) -> Result<String, DomainError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 240 {
+        return Err(DomainError::Validation(
+            "list item label must be between 1 and 240 characters".into(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}

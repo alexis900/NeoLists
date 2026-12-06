@@ -1,0 +1,72 @@
+# AGENTS.md
+
+NeoList is two independent codebases with no shared generated code: an Android app (`android/`, Kotlin + Compose Material 3) and a self-hostable Rust backend (`backend/`). `docs/` is the design/contract source of truth; whenever the API changes, update backend DTOs, `docs/api-contract.md`, and the Android network DTOs together.
+
+This directory is not a git repository.
+
+## Layout
+
+- `backend/` — Rust modular monolith (Cargo workspace). Dependency direction: `neolist-api` → `neolist-domain`/`neolist-auth`/`neolist-persistence`/`neolist-sync`; `neolist-sync` → `neolist-domain` + `neolist-persistence`; `neolist-domain` is pure rules with no I/O. `neolist-server` is the only binary and owns config, pool, migrations, and startup.
+- `android/` — Gradle multi-module app, package `io.alexis900.neolists`. Modules: `core:{model,domain,data,database,network,sync,auth,designsystem}` and `feature:{auth,workspaces,tasks,lists}`. `feature:*` may depend on `core:domain`/`core:model`/`core:designsystem` but never on Room entities or Retrofit DTOs; `core:domain` is pure JVM Kotlin. DI is Hilt throughout.
+- `backend/migrations/` — executable schema; forward-only.
+
+## Commands
+
+Backend, from `backend/`:
+
+```bash
+cargo check --workspace --all-targets
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check          # cargo fmt --all to fix
+cargo run -p neolist-server         # with NEOLIST_DATABASE_URL set
+podman compose up -d postgres       # or docker compose, if installed
+```
+
+The integration test is skipped silently unless `NEOLIST_TEST_DATABASE_URL` is set, so a green `cargo test` does not prove the API works. Run it explicitly against a disposable database — it truncates every table:
+
+```bash
+cd backend
+NEOLIST_TEST_DATABASE_URL=postgres://neolist:neolist_dev_change_me@localhost:5432/neolist \
+  cargo test -p neolist-api --test api_integration
+```
+
+Android, from `android/`: no Gradle wrapper is committed and Gradle/JDK are not guaranteed on `PATH`. Use JDK 17 + Gradle 8.9 (AGP 8.5.2, Kotlin 2.0.21), then `gradle :app:assembleDebug` or `gradle test`. Unit tests exist only in `core:model`, `core:domain`, and `core:sync`; there are no instrumented tests. Dependency versions live in `gradle/libs.versions.toml` — add libraries there, not inline in module build files.
+
+This checkout's toolchain is installed at `~/.local/opt/jdk17` and `~/.gradle/wrapper/dists/gradle-8.9-bin/...`. Incremental builds are much faster on the homelab (`10.0.1.10`), which has JDK 17, SDK 34, and Gradle 8.9 installed:
+
+```bash
+rsync -az --delete --exclude build --exclude .gradle --exclude local.properties \
+  android/ 10.0.1.10:~/Proyectos/NeoLists/android/
+ssh 10.0.1.10 'cd ~/Proyectos/NeoLists/android && \
+  JAVA_HOME=~/.local/opt/jdk17 ANDROID_HOME=~/Android/Sdk \
+  ~/.local/opt/gradle-8.9/bin/gradle :app:assembleDebug'
+```
+
+The APK lands in `app/build/outputs/apk/debug/app-debug.apk`; install it with `adb install -r`.
+
+No CI is configured; run the checks locally.
+
+## Backend notes
+
+- Config precedence: `NEOLIST_*` env vars override an optional TOML file loaded via `NEOLIST_CONFIG`; defaults are development-insecure (bind `0.0.0.0:8080`, dev JWT secret). `neolist.toml` is gitignored — start from `neolist.toml.example`.
+- Migrations run automatically at startup. `sqlx::migrate!("../../migrations")` embeds them at compile time: add a new numbered file, never edit an applied migration, and rebuild after adding one.
+- SQL uses runtime-bound `sqlx::query`/`query_scalar`, not the compile-time `query!` macros, so builds do not need `DATABASE_URL`. The `sqlx` dependency still needs the `macros` feature (not just `derive`) for `sqlx::migrate!` to resolve.
+- Sync contract: push returns per-operation statuses `applied`, `conflict_resolved`, or `rejected`. The Android `SyncEngine` matches those strings; idempotency is keyed by `(workspace_id, operation_id)` and `server_seq` comes from the global `sync_global_seq`. Keep backend, docs, and Android DTOs aligned; `SyncDtoContractTest` guards the Android side.
+- All routes are registered in `neolist-api/src/lib.rs::build_router`; handlers live in `src/routes/`. Error responses are `{"error":{"code","message"}}`.
+- IDs are UUIDv7, generated on the client so offline creation works without remapping. Timestamps are UTC. `uuid` is pinned to `=1.16.0` in the workspace manifest.
+
+## Android notes
+
+- Offline-first invariant: a local mutation must write its Room row and insert into `sync_operations` inside one `@Transaction`; pull must not overwrite entities that still have pending outbox operations.
+- The Room database is version 1 with `exportSchema = false` and `fallbackToDestructiveMigration()`: changing entities without adding a migration discards local data.
+- Auth tokens and the device id are stored with Tink AEAD + Android Keystore + DataStore. Do not use `EncryptedSharedPreferences`.
+- The server URL is runtime-configurable through an OkHttp interceptor; Retrofit's `http://10.0.1.10:8080/` is only a placeholder. The release security config forbids cleartext; the debug source-set override permits plain HTTP for LAN development.
+- The Neo Material 3 theme uses a fixed palette; dynamic color is off by default. The Activity also needs the XML `Theme.NeoList` (NoActionBar) and the root `Surface`; without them the platform ActionBar and window background leak through with the wrong colors.
+- When a library module's public types extend a dependency (e.g. `NeoListDatabase : RoomDatabase`, `DynamicBaseUrlInterceptor : okhttp3.Interceptor`), expose that dependency with `api`, not `implementation`, or downstream modules fail to compile.
+- The app disables WorkManager's default startup initializer on purpose so `NeoListApp`'s `Configuration.Provider` supplies `HiltWorkerFactory`. Do not remove that manifest block or `SyncWorker` cannot be instantiated and the outbox stays pending forever.
+- The server configuration screen stores the chosen URL in DataStore and is prefilled with `http://10.0.1.10:8082`; debug builds allow cleartext LAN traffic, release builds are HTTPS-only.
+
+## Current state
+
+`README.md` still labels the project Phase 0, but milestone 1 functionality is implemented: local auth, workspaces/invitations, task and list CRUD, and push/pull sync. `PLAN.md` holds the milestones, risks, and open decisions. Test coverage is deliberately thin — add a negative/authorization case with each behavior change.
