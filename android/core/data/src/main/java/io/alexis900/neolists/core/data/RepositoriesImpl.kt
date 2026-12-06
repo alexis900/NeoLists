@@ -1,5 +1,6 @@
 package io.alexis900.neolists.core.data
 
+import android.net.Uri
 import android.os.Build
 import androidx.room.withTransaction
 import dagger.Binds
@@ -50,6 +51,7 @@ import io.alexis900.neolists.core.network.DevicePayloadDto
 import io.alexis900.neolists.core.network.DynamicBaseUrlInterceptor
 import io.alexis900.neolists.core.network.LoginRequestDto
 import io.alexis900.neolists.core.network.LogoutRequestDto
+import io.alexis900.neolists.core.network.NeoIdExchangeRequestDto
 import io.alexis900.neolists.core.network.NeoListApi
 import io.alexis900.neolists.core.network.RegisterRequestDto
 import io.alexis900.neolists.core.network.WorkspaceSummaryDto
@@ -60,12 +62,21 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URI
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.time.Instant
+import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -162,6 +173,108 @@ class AuthRepositoryImpl @Inject constructor(
         syncScheduler.schedulePeriodicSync()
         syncEngine.syncNow()
         stored.toDomain()
+    }
+
+    override suspend fun isNeoIdEnabled(serverUrl: String): Result<Boolean> = runCatching {
+        val baseUrl = Validation.normalizeServerUrl(serverUrl).getOrThrow()
+        dynamicBaseUrl.setBaseUrl(baseUrl)
+        api.neoidConfig().enabled
+    }
+
+    override suspend fun linkedAuthProviders(): Result<List<String>> = runCatching {
+        api.authMethods().providers
+    }
+
+    override suspend fun loginWithNeoId(
+        serverUrl: String,
+        launchBrowser: (String) -> Unit
+    ): Result<UserSession> = runCatching {
+        val baseUrl = Validation.normalizeServerUrl(serverUrl).getOrThrow()
+        dynamicBaseUrl.setBaseUrl(baseUrl)
+
+        val config = api.neoidConfig()
+        if (!config.enabled) error("NeoID is not enabled on this server")
+        val issuer = config.issuer?.takeIf { it.isNotBlank() }
+            ?: error("NeoID issuer is not configured")
+        val clientId = config.clientId?.takeIf { it.isNotBlank() }
+            ?: error("NeoID client is not configured")
+        val redirectUri = config.redirectUri?.takeIf { it.isNotBlank() }
+            ?: error("NeoID redirect URI is not configured")
+        val scopes = config.scopes?.takeIf { it.isNotBlank() } ?: "openid profile email"
+
+        val state = randomUrlSafe(24)
+        val nonce = randomUrlSafe(24)
+        val verifier = randomUrlSafe(32)
+        val challenge = pkceChallenge(verifier)
+
+        val authorizeUrl = buildString {
+            append(issuer.trimEnd('/')).append("/oauth2/authorize")
+            append("?response_type=code")
+            append("&client_id=").append(URLEncoder.encode(clientId, "UTF-8"))
+            append("&redirect_uri=").append(URLEncoder.encode(redirectUri, "UTF-8"))
+            append("&scope=").append(URLEncoder.encode(scopes, "UTF-8"))
+            append("&state=").append(URLEncoder.encode(state, "UTF-8"))
+            append("&nonce=").append(URLEncoder.encode(nonce, "UTF-8"))
+            append("&code_challenge=").append(URLEncoder.encode(challenge, "UTF-8"))
+            append("&code_challenge_method=S256")
+        }
+
+        val redirect = URI(redirectUri)
+        val host = redirect.host ?: error("Invalid NeoID redirect URI")
+        val port = if (redirect.port > 0) redirect.port else 80
+        val path = redirect.path?.ifBlank { "/" } ?: "/"
+
+        val server = withContext(Dispatchers.IO) {
+            ServerSocket().apply {
+                reuseAddress = true
+                bind(InetSocketAddress(host, port))
+            }
+        }
+
+        try {
+            launchBrowser(authorizeUrl)
+            val code = withTimeout(300_000) {
+                acceptNeoIdCallback(server, path, state)
+            }
+
+            val deviceId = sessionStore.getOrCreateDeviceId()
+            val resp = api.neoidExchange(
+                NeoIdExchangeRequestDto(
+                    code = code,
+                    codeVerifier = verifier,
+                    nonce = nonce,
+                    device = DevicePayloadDto(
+                        id = deviceId,
+                        name = deviceDisplayName(),
+                        platform = "android",
+                        appVersion = "0.1.0"
+                    )
+                )
+            )
+
+            val previousUser = sessionStore.getStoredSession()?.userId
+            if (previousUser != null && previousUser != resp.user.id) {
+                withContext(Dispatchers.IO) { db.clearAllTables() }
+            }
+
+            val stored = StoredSession(
+                serverUrl = baseUrl,
+                userId = resp.user.id,
+                email = resp.user.email,
+                displayName = resp.user.displayName,
+                avatarColor = resp.user.avatarColor,
+                deviceId = deviceId,
+                accessToken = resp.tokens.accessToken,
+                refreshToken = resp.tokens.refreshToken,
+                isExpired = false
+            )
+            sessionStore.saveSession(stored)
+            syncScheduler.schedulePeriodicSync()
+            syncEngine.syncNow()
+            stored.toDomain()
+        } finally {
+            withContext(Dispatchers.IO) { runCatching { server.close() } }
+        }
     }
 
     override suspend fun logout() {
@@ -774,4 +887,92 @@ abstract class DataModule {
 
     @Binds
     abstract fun bindSyncRepository(impl: SyncRepositoryImpl): SyncRepository
+}
+
+private val neoIdRandom = SecureRandom()
+
+private suspend fun acceptNeoIdCallback(
+    server: ServerSocket,
+    path: String,
+    expectedState: String
+): String = withContext(Dispatchers.IO) {
+    server.soTimeout = 300_000
+    while (true) {
+        val client = server.accept()
+        val code = handleNeoIdRequest(client, path, expectedState)
+        if (code != null) {
+            return@withContext code
+        }
+    }
+    @Suppress("UNREACHABLE_CODE")
+    error("unreachable")
+}
+
+private fun handleNeoIdRequest(socket: Socket, path: String, expectedState: String): String? =
+    socket.use { client ->
+        client.soTimeout = 10_000
+        val requestLine = client.getInputStream().bufferedReader().readLine()
+            ?: return@use null
+        val target = requestLine.split(' ').getOrNull(1)
+            ?: return@use null
+        val parsed = if (target.startsWith("http")) {
+            Uri.parse(target)
+        } else {
+            Uri.parse("http://127.0.0.1$target")
+        }
+
+        if (parsed.path != path) {
+            writeNeoIdResponse(client, 404, "Not found")
+            return@use null
+        }
+
+        val error = parsed.getQueryParameter("error")
+        if (!error.isNullOrBlank()) {
+            writeNeoIdResponse(client, 400, "NeoID rejected the authorization request.")
+            throw IllegalStateException("NeoID authorization failed: $error")
+        }
+        if (parsed.getQueryParameter("state") != expectedState) {
+            writeNeoIdResponse(client, 400, "Invalid authorization response.")
+            throw IllegalStateException("Invalid NeoID state")
+        }
+        val code = parsed.getQueryParameter("code")
+        if (code.isNullOrBlank()) {
+            writeNeoIdResponse(client, 400, "Missing authorization code.")
+            throw IllegalStateException("Missing NeoID authorization code")
+        }
+
+        writeNeoIdResponse(client, 200, "NeoID connected. You can return to NeoList.")
+        code
+    }
+
+private fun writeNeoIdResponse(socket: Socket, status: Int, message: String) {
+    val body = """
+        <!doctype html>
+        <html><body style="font-family:sans-serif;padding:24px">
+        <h2>$message</h2><p>NeoList</p>
+        </body></html>
+    """.trimIndent()
+    val bytes = body.toByteArray(Charsets.UTF_8)
+    val reason = if (status == 200) "OK" else "Bad Request"
+    val head = "HTTP/1.1 $status $reason\r\n" +
+        "Content-Type: text/html; charset=utf-8\r\n" +
+        "Content-Length: ${bytes.size}\r\n" +
+        "Connection: close\r\n\r\n"
+    socket.getOutputStream().apply {
+        write(head.toByteArray(Charsets.UTF_8))
+        write(bytes)
+        flush()
+    }
+}
+
+private fun randomUrlSafe(size: Int): String {
+    val bytes = ByteArray(size)
+    neoIdRandom.nextBytes(bytes)
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+}
+
+private fun pkceChallenge(verifier: String): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest(verifier.toByteArray(Charsets.US_ASCII))
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
 }

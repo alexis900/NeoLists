@@ -36,6 +36,19 @@ interface AuthRepository {
         password: String
     ): Result<UserSession>
 
+    suspend fun isNeoIdEnabled(serverUrl: String): Result<Boolean>
+
+    suspend fun linkedAuthProviders(): Result<List<String>>
+
+    /**
+     * Runs the OIDC Authorization Code + PKCE flow. [launchBrowser] receives the
+     * authorization URL and must open it in a Custom Tab/External browser.
+     */
+    suspend fun loginWithNeoId(
+        serverUrl: String,
+        launchBrowser: (String) -> Unit
+    ): Result<UserSession>
+
     suspend fun logout()
 }
 

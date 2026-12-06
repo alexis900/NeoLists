@@ -149,6 +149,149 @@ pub async fn register_local_user(
     })
 }
 
+/// Logs in (or provisions) a user authenticated by an external OIDC provider.
+///
+/// The identity is keyed by `(provider, provider_subject)`. When it is new and the
+/// provider supplied a verified email, an existing local account with that email is
+/// linked instead of creating a duplicate user.
+pub async fn login_oidc_user(
+    pool: &PgPool,
+    provider: &str,
+    provider_subject: &str,
+    email: Option<&str>,
+    email_verified: bool,
+    display_name: Option<&str>,
+    device: &NewDeviceInput,
+    refresh_token_hash: &str,
+    refresh_ttl_days: i64,
+) -> Result<RegisteredSession, PersistenceError> {
+    let mut tx = pool.begin().await?;
+
+    let existing = sqlx::query_as::<_, (Uuid, Option<String>, String, String, String)>(
+        r#"
+        SELECT u.id, u.email, u.display_name, u.avatar_color, u.status
+        FROM auth_identities ai
+        JOIN users u ON u.id = ai.user_id
+        WHERE ai.provider = $1 AND ai.provider_subject = $2
+        "#,
+    )
+    .bind(provider)
+    .bind(provider_subject)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let (user_id, user_email, user_name, avatar_color) = match existing {
+        Some((id, email, name, color, status)) => {
+            if status != "active" {
+                return Err(PersistenceError::InvalidCredentials);
+            }
+            (id, email, name, color)
+        }
+        None => {
+            let verified_email = if email_verified {
+                email.map(str::to_string)
+            } else {
+                None
+            };
+
+            let linked = if let Some(address) = verified_email.as_deref() {
+                sqlx::query_as::<_, (Uuid, Option<String>, String, String)>(
+                    r#"
+                    SELECT id, email, display_name, avatar_color
+                    FROM users
+                    WHERE lower(email) = lower($1) AND status = 'active'
+                    "#,
+                )
+                .bind(address)
+                .fetch_optional(&mut *tx)
+                .await?
+            } else {
+                None
+            };
+
+            if let Some((id, email, name, color)) = linked {
+                insert_identity(&mut tx, id, provider, provider_subject).await?;
+                (id, email, name, color)
+            } else {
+                let id = Uuid::now_v7();
+                let name = display_name
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(|value| value.chars().take(80).collect::<String>())
+                    .unwrap_or_else(|| "NeoID user".to_string());
+
+                let inserted = sqlx::query(
+                    r#"
+                    INSERT INTO users (id, email, display_name, avatar_color, status)
+                    VALUES ($1, $2, $3, 'emerald', 'active')
+                    ON CONFLICT (email) DO NOTHING
+                    "#,
+                )
+                .bind(id)
+                .bind(verified_email.as_deref())
+                .bind(&name)
+                .execute(&mut *tx)
+                .await?;
+
+                let (id, email, name, color, created) = if inserted.rows_affected() == 1 {
+                    (id, verified_email, name, "emerald".to_string(), true)
+                } else {
+                    let (id, email, name, color) =
+                        sqlx::query_as::<_, (Uuid, Option<String>, String, String)>(
+                            r#"
+                            SELECT id, email, display_name, avatar_color
+                            FROM users
+                            WHERE lower(email) = lower($1)
+                            "#,
+                        )
+                        .bind(verified_email.as_deref().unwrap_or_default())
+                        .fetch_one(&mut *tx)
+                        .await?;
+                    (id, email, name, color, false)
+                };
+
+                insert_identity(&mut tx, id, provider, provider_subject).await?;
+                if created {
+                    insert_personal_workspace(&mut tx, id).await?;
+                }
+                (id, email, name, color)
+            }
+        }
+    };
+
+    upsert_device(&mut tx, user_id, device).await?;
+
+    let session_id = Uuid::now_v7();
+    let family_id = Uuid::now_v7();
+    let expires_at = Utc::now() + Duration::days(refresh_ttl_days);
+    sqlx::query(
+        r#"
+        INSERT INTO refresh_sessions (id, user_id, device_id, family_id, token_hash, expires_at)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        "#,
+    )
+    .bind(session_id)
+    .bind(user_id)
+    .bind(device.id)
+    .bind(family_id)
+    .bind(refresh_token_hash)
+    .bind(expires_at)
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+
+    Ok(RegisteredSession {
+        user: UserProfile {
+            id: user_id,
+            email: user_email,
+            display_name: user_name,
+            avatar_color,
+        },
+        device_id: device.id,
+    })
+}
+
 pub async fn find_local_login_by_email(
     pool: &PgPool,
     email: &str,
@@ -337,6 +480,24 @@ pub async fn revoke_device_sessions(
     Ok(())
 }
 
+pub async fn list_identity_providers(
+    pool: &PgPool,
+    user_id: Uuid,
+) -> Result<Vec<String>, PersistenceError> {
+    let providers = sqlx::query_scalar::<_, String>(
+        r#"
+        SELECT DISTINCT provider
+        FROM auth_identities
+        WHERE user_id = $1
+        ORDER BY provider
+        "#,
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(providers)
+}
+
 pub async fn list_user_devices(
     pool: &PgPool,
     user_id: Uuid,
@@ -391,6 +552,60 @@ pub async fn revoke_device(
 
     tx.commit().await?;
     Ok(true)
+}
+
+async fn insert_identity(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: Uuid,
+    provider: &str,
+    provider_subject: &str,
+) -> Result<(), PersistenceError> {
+    sqlx::query(
+        r#"
+        INSERT INTO auth_identities (id, user_id, provider, provider_subject, password_hash)
+        VALUES ($1, $2, $3, $4, NULL)
+        ON CONFLICT (provider, provider_subject) DO NOTHING
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(user_id)
+    .bind(provider)
+    .bind(provider_subject)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+async fn insert_personal_workspace(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: Uuid,
+) -> Result<(), PersistenceError> {
+    let workspace_id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO workspaces (id, kind, name, icon_key, owner_user_id)
+        VALUES ($1, $2, 'Personal', 'person', $3)
+        "#,
+    )
+    .bind(workspace_id)
+    .bind(WorkspaceKind::Personal.as_str())
+    .bind(user_id)
+    .execute(&mut **tx)
+    .await?;
+
+    sqlx::query(
+        r#"
+        INSERT INTO workspace_members (id, workspace_id, user_id, role, status)
+        VALUES ($1, $2, $3, $4, 'active')
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(user_id)
+    .bind(WorkspaceRole::Owner.as_str())
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 async fn upsert_device(

@@ -7,6 +7,8 @@
     <string name="spaces_dismiss">Dismiss</string>
     <string name="spaces_invite">Invite</string>
     <string name="spaces_account">Account: %1$s (%2$s)</string>
+    <string name="spaces_neoid_connected">NeoID: connected</string>
+    <string name="spaces_neoid_not_connected">NeoID: not linked</string>
     <string name="spaces_server">Server: %1$s</string>
     <string name="spaces_app">App: %1$s · commit %2$s</string>
     <string name="spaces_server_version">Server version: %1$s</string>

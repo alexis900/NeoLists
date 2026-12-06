@@ -20,8 +20,11 @@ jwt_issuer = "neolist"
 [auth.local_password]
 enabled = true
 
-[auth.oidc_neoid]
-# Optional future integration (disabled by default; NeoList is independent of NeoID)
-enabled = false
-# issuer_url = "https://id.example.org"
+# Optional NeoID / OIDC login. Leave unset to keep NeoList fully independent.
+# The client must be public (PKCE required) and allow the exact loopback redirect.
+[neoid]
+# issuer = "https://10.0.1.10"
 # client_id = "neolist"
+# redirect_uri = "http://127.0.0.1:53682/callback"
+# scopes = "openid profile email"
+# insecure_tls = true   # only for self-signed homelab issuers

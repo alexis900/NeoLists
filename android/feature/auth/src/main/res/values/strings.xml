@@ -9,6 +9,8 @@
     <string name="auth_email">Email</string>
     <string name="auth_password">Password (min 8 chars)</string>
     <string name="auth_failed">Authentication failed</string>
+    <string name="auth_neoid">Continue with NeoID</string>
+    <string name="auth_neoid_failed">NeoID sign-in failed</string>
 
     <string name="setup_title">Connect to your server</string>
     <string name="setup_body">NeoList stores your data on your own backend. Enter its address to get started.</string>

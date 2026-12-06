@@ -1,10 +1,13 @@
-use std::{env, fs, net::SocketAddr};
+use std::{env, fs, net::SocketAddr, sync::Arc};
 
 use neolist_api::{
     build_router,
     state::{ApiConfig, AppState, RegistrationMode},
 };
-use neolist_auth::{JwtService, LocalPasswordProvider};
+use neolist_auth::{
+    neoid::{NeoIdClient, NeoIdConfig},
+    JwtService, LocalPasswordProvider,
+};
 use serde::Deserialize;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -14,6 +17,7 @@ struct FileConfig {
     server: Option<ServerSection>,
     database: Option<DatabaseSection>,
     auth: Option<AuthSection>,
+    neoid: Option<NeoIdSection>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -34,6 +38,15 @@ struct AuthSection {
     access_token_ttl_seconds: Option<i64>,
     refresh_token_ttl_days: Option<i64>,
     jwt_issuer: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct NeoIdSection {
+    issuer: Option<String>,
+    client_id: Option<String>,
+    redirect_uri: Option<String>,
+    scopes: Option<String>,
+    insecure_tls: Option<bool>,
 }
 
 #[tokio::main]
@@ -110,6 +123,45 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|s| s.max_sync_batch_size)
         .unwrap_or(100);
 
+    let neoid = {
+        let issuer = env::var("NEOLIST_NEODID_ISSUER")
+            .ok()
+            .or_else(|| file_cfg.neoid.as_ref().and_then(|n| n.issuer.clone()));
+        let client_id = env::var("NEOLIST_NEODID_CLIENT_ID")
+            .ok()
+            .or_else(|| file_cfg.neoid.as_ref().and_then(|n| n.client_id.clone()));
+        let redirect_uri = env::var("NEOLIST_NEODID_REDIRECT_URI")
+            .ok()
+            .or_else(|| file_cfg.neoid.as_ref().and_then(|n| n.redirect_uri.clone()));
+
+        match (issuer, client_id, redirect_uri) {
+            (Some(issuer), Some(client_id), Some(redirect_uri))
+                if !issuer.trim().is_empty()
+                    && !client_id.trim().is_empty()
+                    && !redirect_uri.trim().is_empty() =>
+            {
+                let scopes = env::var("NEOLIST_NEODID_SCOPES")
+                    .ok()
+                    .or_else(|| file_cfg.neoid.as_ref().and_then(|n| n.scopes.clone()))
+                    .unwrap_or_else(|| "openid profile email".to_string());
+                let insecure_tls = env::var("NEOLIST_NEODID_INSECURE_TLS")
+                    .ok()
+                    .map(|value| matches!(value.as_str(), "1" | "true" | "TRUE"))
+                    .or_else(|| file_cfg.neoid.as_ref().and_then(|n| n.insecure_tls))
+                    .unwrap_or(false);
+
+                Some(Arc::new(NeoIdClient::new(NeoIdConfig {
+                    issuer,
+                    client_id,
+                    redirect_uri,
+                    scopes,
+                    insecure_tls,
+                })?))
+            }
+            _ => None,
+        }
+    };
+
     let pool = PgPoolOptions::new()
         .max_connections(max_connections)
         .connect(&database_url)
@@ -126,6 +178,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             refresh_token_ttl_days: refresh_ttl,
             max_sync_batch_size,
         },
+        neoid,
     };
 
     let app = build_router(state);

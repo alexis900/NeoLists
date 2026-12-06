@@ -20,6 +20,15 @@ interface NeoListApi {
     @POST("v1/auth/refresh")
     suspend fun refresh(@Body body: RefreshRequestDto): TokenBundleDto
 
+    @GET("v1/auth/me")
+    suspend fun authMethods(): AuthMethodsDto
+
+    @GET("v1/auth/neoid/config")
+    suspend fun neoidConfig(): NeoIdConfigDto
+
+    @POST("v1/auth/neoid/exchange")
+    suspend fun neoidExchange(@Body body: NeoIdExchangeRequestDto): AuthResponseDto
+
     @POST("v1/auth/logout")
     suspend fun logout(@Body body: LogoutRequestDto)
 

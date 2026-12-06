@@ -1,4 +1,6 @@
-use neolist_auth::{JwtService, LocalPasswordProvider};
+use std::sync::Arc;
+
+use neolist_auth::{JwtService, LocalPasswordProvider, NeoIdClient};
 use sqlx::PgPool;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,4 +22,5 @@ pub struct AppState {
     pub jwt: JwtService,
     pub password_provider: LocalPasswordProvider,
     pub config: ApiConfig,
+    pub neoid: Option<Arc<NeoIdClient>>,
 }

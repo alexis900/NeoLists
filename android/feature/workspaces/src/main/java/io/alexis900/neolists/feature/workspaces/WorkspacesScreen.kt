@@ -75,7 +75,8 @@ data class WorkspacesUiState(
     val createdInvite: CreatedInvite? = null,
     val message: String? = null,
     val serverInfo: ServerInfo? = null,
-    val serverInfoError: String? = null
+    val serverInfoError: String? = null,
+    val authProviders: List<String> = emptyList()
 )
 
 @HiltViewModel
@@ -90,6 +91,7 @@ class WorkspacesViewModel @Inject constructor(
     private val message = MutableStateFlow<String?>(null)
     private val serverInfo = MutableStateFlow<ServerInfo?>(null)
     private val serverInfoError = MutableStateFlow<String?>(null)
+    private val authProviders = MutableStateFlow<List<String>>(emptyList())
 
     val uiState: StateFlow<WorkspacesUiState> = combine(
         authRepository.sessionFlow,
@@ -99,7 +101,8 @@ class WorkspacesViewModel @Inject constructor(
         createdInvite,
         message,
         serverInfo,
-        serverInfoError
+        serverInfoError,
+        authProviders
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         WorkspacesUiState(
@@ -110,12 +113,22 @@ class WorkspacesViewModel @Inject constructor(
             createdInvite = values[4] as CreatedInvite?,
             message = values[5] as String?,
             serverInfo = values[6] as ServerInfo?,
-            serverInfoError = values[7] as String?
+            serverInfoError = values[7] as String?,
+            authProviders = values[8] as List<String>
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkspacesUiState())
 
     init {
         refreshServerInfo()
+        refreshAuthProviders()
+    }
+
+    fun refreshAuthProviders() {
+        viewModelScope.launch {
+            authRepository.linkedAuthProviders().onSuccess {
+                authProviders.value = it
+            }
+        }
     }
 
     fun refreshServerInfo() {
@@ -311,6 +324,19 @@ fun WorkspacesScreen(
                                 state.session?.email.orEmpty()
                             ),
                             style = MaterialTheme.typography.bodyMedium
+                        )
+                        val neoidLinked = state.authProviders.contains("oidc_neoid")
+                        Text(
+                            text = stringResource(
+                                if (neoidLinked) R.string.spaces_neoid_connected
+                                else R.string.spaces_neoid_not_connected
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (neoidLinked) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
                         Text(
                             text = stringResource(

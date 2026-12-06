@@ -1,6 +1,8 @@
 package io.alexis900.neolists.feature.auth
 
 import android.content.Context
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -25,12 +28,14 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -51,7 +56,8 @@ import javax.inject.Inject
 
 data class AuthUiState(
     val isLoading: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val neoidEnabled: Boolean = false
 )
 
 @HiltViewModel
@@ -70,18 +76,43 @@ class AuthViewModel @Inject constructor(
         displayName: String
     ) {
         viewModelScope.launch {
-            _uiState.value = AuthUiState(isLoading = true)
+            val previous = _uiState.value
+            _uiState.value = previous.copy(isLoading = true, error = null)
             val result = if (isRegister) {
                 authRepository.register(serverUrl, email, password, displayName)
             } else {
                 authRepository.login(serverUrl, email, password)
             }
             _uiState.value = result.fold(
-                onSuccess = { AuthUiState(isLoading = false) },
+                onSuccess = { _uiState.value.copy(isLoading = false, error = null) },
                 onFailure = {
-                    AuthUiState(
+                    _uiState.value.copy(
                         isLoading = false,
                         error = it.message ?: context.getString(R.string.auth_failed)
+                    )
+                }
+            )
+        }
+    }
+
+    fun checkNeoId(serverUrl: String) {
+        viewModelScope.launch {
+            val enabled = authRepository.isNeoIdEnabled(serverUrl).getOrDefault(false)
+            _uiState.value = _uiState.value.copy(neoidEnabled = enabled)
+        }
+    }
+
+    fun loginWithNeoId(serverUrl: String, launchBrowser: (String) -> Unit) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            authRepository.loginWithNeoId(serverUrl, launchBrowser).fold(
+                onSuccess = {
+                    _uiState.value = _uiState.value.copy(isLoading = false, error = null)
+                },
+                onFailure = {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = it.message ?: context.getString(R.string.auth_neoid_failed)
                     )
                 }
             )
@@ -96,10 +127,15 @@ fun AuthScreen(
     viewModel: AuthViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var isRegister by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+
+    LaunchedEffect(serverUrl) {
+        viewModel.checkNeoId(serverUrl)
+    }
 
     Column(
         modifier = Modifier
@@ -231,6 +267,23 @@ fun AuthScreen(
                         if (isRegister) R.string.auth_create_account else R.string.auth_sign_in
                     )
                 )
+            }
+        }
+
+        if (state.neoidEnabled) {
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = {
+                    viewModel.loginWithNeoId(serverUrl) { url ->
+                        CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url))
+                    }
+                },
+                enabled = !state.isLoading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Text(stringResource(R.string.auth_neoid))
             }
         }
     }

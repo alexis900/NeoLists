@@ -6,8 +6,9 @@ use axum::{
 use neolist_auth::{generate_opaque_token, sha256_hex};
 use neolist_domain::{normalize_email, validate_display_name, UserProfile};
 use neolist_persistence::auth_repo::{
-    create_login_session, find_local_login_by_email, list_user_devices, register_local_user,
-    revoke_device, revoke_device_sessions, rotate_refresh_session, DeviceInfo, NewDeviceInput,
+    create_login_session, find_local_login_by_email, list_identity_providers, list_user_devices,
+    login_oidc_user, register_local_user, revoke_device, revoke_device_sessions,
+    rotate_refresh_session, DeviceInfo, NewDeviceInput,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -94,6 +95,130 @@ pub struct AuthResponse {
 #[derive(Debug, Serialize)]
 pub struct DevicesResponse {
     pub devices: Vec<DeviceInfo>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AuthMethodsResponse {
+    pub providers: Vec<String>,
+}
+
+pub async fn auth_methods(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<Json<AuthMethodsResponse>, ApiError> {
+    let providers = list_identity_providers(&state.pool, auth.user_id).await?;
+    Ok(Json(AuthMethodsResponse { providers }))
+}
+
+#[derive(Debug, Serialize)]
+pub struct NeoIdConfigResponse {
+    pub enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issuer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub redirect_uri: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scopes: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NeoIdExchangeRequest {
+    pub code: String,
+    pub code_verifier: String,
+    pub nonce: String,
+    pub device: DevicePayload,
+}
+
+pub async fn neoid_config(State(state): State<AppState>) -> Json<NeoIdConfigResponse> {
+    if let Some(client) = state.neoid.as_ref() {
+        let config = client.config();
+        Json(NeoIdConfigResponse {
+            enabled: true,
+            issuer: Some(config.issuer.clone()),
+            client_id: Some(config.client_id.clone()),
+            redirect_uri: Some(config.redirect_uri.clone()),
+            scopes: Some(config.scopes.clone()),
+        })
+    } else {
+        Json(NeoIdConfigResponse {
+            enabled: false,
+            issuer: None,
+            client_id: None,
+            redirect_uri: None,
+            scopes: None,
+        })
+    }
+}
+
+pub async fn neoid_exchange(
+    State(state): State<AppState>,
+    Json(req): Json<NeoIdExchangeRequest>,
+) -> Result<Json<AuthResponse>, ApiError> {
+    let Some(neoid) = state.neoid.as_ref() else {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "NEODID_DISABLED",
+            "NeoID authentication is not configured on this server",
+        ));
+    };
+
+    if req.code.is_empty()
+        || req.code.len() > 2048
+        || req.code_verifier.is_empty()
+        || req.code_verifier.len() > 512
+        || req.nonce.is_empty()
+        || req.nonce.len() > 512
+    {
+        return Err(ApiError::validation("invalid NeoID authorization payload"));
+    }
+
+    let device = req.device.validate()?;
+
+    let identity = neoid
+        .exchange_code(&req.code, &req.code_verifier, &req.nonce)
+        .await
+        .map_err(|error| {
+            tracing::warn!("NeoID authentication failed: {error}");
+            ApiError::unauthorized("NEODID_AUTH_FAILED", "NeoID authentication failed")
+        })?;
+
+    let email = identity
+        .email
+        .as_deref()
+        .filter(|_| identity.email_verified)
+        .and_then(|value| normalize_email(value).ok());
+    let subject = format!("{}|{}", neoid.config().issuer, identity.subject);
+
+    let refresh_token = generate_opaque_token("nlt_rt_");
+    let refresh_hash = sha256_hex(&refresh_token);
+
+    let session = login_oidc_user(
+        &state.pool,
+        "oidc_neoid",
+        &subject,
+        email.as_deref(),
+        identity.email_verified,
+        identity.display_name.as_deref(),
+        &device,
+        &refresh_hash,
+        state.config.refresh_token_ttl_days,
+    )
+    .await?;
+
+    let access_token = state
+        .jwt
+        .issue_access_token(session.user.id, session.device_id)?;
+
+    Ok(Json(AuthResponse {
+        user: session.user,
+        tokens: TokenBundle {
+            access_token,
+            expires_in: state.jwt.ttl_seconds(),
+            refresh_token,
+        },
+    }))
 }
 
 pub async fn register(

@@ -11,7 +11,9 @@ hex.workspace = true
 jsonwebtoken.workspace = true
 neolist-domain = { path = "../neolist-domain" }
 rand.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 uuid.workspace = true

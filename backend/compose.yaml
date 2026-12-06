@@ -27,6 +27,11 @@ services:
       NEOLIST_DATABASE_URL: postgres://neolist:neolist_dev_change_me@postgres:5432/neolist
       NEOLIST_JWT_SECRET: ${NEOLIST_JWT_SECRET:-change-this-jwt-secret-before-production-32bytes}
       NEOLIST_REGISTRATION_MODE: ${NEOLIST_REGISTRATION_MODE:-open}
+      NEOLIST_NEODID_ISSUER: ${NEOLIST_NEODID_ISSUER:-}
+      NEOLIST_NEODID_CLIENT_ID: ${NEOLIST_NEODID_CLIENT_ID:-}
+      NEOLIST_NEODID_REDIRECT_URI: ${NEOLIST_NEODID_REDIRECT_URI:-}
+      NEOLIST_NEODID_SCOPES: ${NEOLIST_NEODID_SCOPES:-openid profile email}
+      NEOLIST_NEODID_INSECURE_TLS: ${NEOLIST_NEODID_INSECURE_TLS:-false}
 
 volumes:
   neolist_pg_data:

@@ -15,11 +15,21 @@ use tower_http::{cors::CorsLayer, limit::RequestBodyLimitLayer, trace::TraceLaye
 use crate::state::AppState;
 
 #[derive(Serialize)]
+struct NeoIdMeta {
+    enabled: bool,
+    issuer: String,
+    client_id: String,
+    redirect_uri: String,
+    scopes: String,
+}
+
+#[derive(Serialize)]
 struct MetaResponse {
     service: &'static str,
     version: &'static str,
-    auth_providers: [&'static str; 1],
+    auth_providers: Vec<&'static str>,
     max_sync_batch_size: usize,
+    neoid: Option<NeoIdMeta>,
 }
 
 async fn healthz() -> StatusCode {
@@ -37,11 +47,25 @@ async fn readyz(State(state): State<AppState>) -> StatusCode {
 }
 
 async fn meta(State(state): State<AppState>) -> Json<MetaResponse> {
+    let mut auth_providers = vec!["local_password"];
+    let neoid = state.neoid.as_ref().map(|client| {
+        auth_providers.push("oidc_neoid");
+        let config = client.config();
+        NeoIdMeta {
+            enabled: true,
+            issuer: config.issuer.clone(),
+            client_id: config.client_id.clone(),
+            redirect_uri: config.redirect_uri.clone(),
+            scopes: config.scopes.clone(),
+        }
+    });
+
     Json(MetaResponse {
         service: "neolist-server",
         version: env!("CARGO_PKG_VERSION"),
-        auth_providers: ["local_password"],
+        auth_providers,
         max_sync_batch_size: state.config.max_sync_batch_size,
+        neoid,
     })
 }
 
@@ -52,6 +76,12 @@ pub fn build_router(state: AppState) -> Router {
         .route("/auth/login", post(routes::auth::login))
         .route("/auth/refresh", post(routes::auth::refresh))
         .route("/auth/logout", post(routes::auth::logout))
+        .route("/auth/me", get(routes::auth::auth_methods))
+        .route("/auth/neoid/config", get(routes::auth::neoid_config))
+        .route(
+            "/auth/neoid/exchange",
+            post(routes::auth::neoid_exchange),
+        )
         .route("/devices", get(routes::auth::list_devices))
         .route("/devices/{device_id}", delete(routes::auth::delete_device))
         .route(

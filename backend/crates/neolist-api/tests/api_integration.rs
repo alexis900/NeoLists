@@ -48,6 +48,7 @@ async fn setup_app() -> Option<Router> {
             refresh_token_ttl_days: 30,
             max_sync_batch_size: 100,
         },
+        neoid: None,
     };
 
     Some(build_router(state))

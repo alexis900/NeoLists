@@ -11,6 +11,10 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 use uuid::Uuid;
 
+pub mod neoid;
+
+pub use neoid::{NeoIdClient, NeoIdConfig, NeoIdError, NeoIdIdentity};
+
 #[derive(Debug, Error)]
 pub enum AuthError {
     #[error("invalid credentials")]

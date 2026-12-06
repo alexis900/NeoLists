@@ -9,6 +9,8 @@
     <string name="auth_email">Correo electrónico</string>
     <string name="auth_password">Contraseña (mín. 8 caracteres)</string>
     <string name="auth_failed">Error de autenticación</string>
+    <string name="auth_neoid">Continuar con NeoID</string>
+    <string name="auth_neoid_failed">No se pudo iniciar sesión con NeoID</string>
 
     <string name="setup_title">Conecta con tu servidor</string>
     <string name="setup_body">NeoList guarda tus datos en tu propio servidor. Introduce su dirección para empezar.</string>

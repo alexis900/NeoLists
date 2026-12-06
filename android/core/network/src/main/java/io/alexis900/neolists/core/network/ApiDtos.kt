@@ -5,6 +5,28 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
 @Serializable
+data class AuthMethodsDto(
+    val providers: List<String> = emptyList()
+)
+
+@Serializable
+data class NeoIdConfigDto(
+    val enabled: Boolean = false,
+    val issuer: String? = null,
+    @SerialName("client_id") val clientId: String? = null,
+    @SerialName("redirect_uri") val redirectUri: String? = null,
+    val scopes: String? = null
+)
+
+@Serializable
+data class NeoIdExchangeRequestDto(
+    val code: String,
+    @SerialName("code_verifier") val codeVerifier: String,
+    val nonce: String,
+    val device: DevicePayloadDto
+)
+
+@Serializable
 data class ServerMetaDto(
     val service: String,
     val version: String,
