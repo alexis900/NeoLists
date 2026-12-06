@@ -144,6 +144,7 @@ pub async fn register_local_user(
             email: Some(email.to_string()),
             display_name: display_name.to_string(),
             avatar_color: "emerald".to_string(),
+            avatar_url: None,
         },
         device_id: device.id,
     })
@@ -154,6 +155,7 @@ pub async fn register_local_user(
 /// The identity is keyed by `(provider, provider_subject)`. When it is new and the
 /// provider supplied a verified email, an existing local account with that email is
 /// linked instead of creating a duplicate user.
+#[allow(clippy::too_many_arguments)]
 pub async fn login_oidc_user(
     pool: &PgPool,
     provider: &str,
@@ -161,6 +163,7 @@ pub async fn login_oidc_user(
     email: Option<&str>,
     email_verified: bool,
     display_name: Option<&str>,
+    avatar_url: Option<&str>,
     device: &NewDeviceInput,
     refresh_token_hash: &str,
     refresh_ttl_days: i64,
@@ -259,6 +262,23 @@ pub async fn login_oidc_user(
         }
     };
 
+    let avatar_url = match avatar_url {
+        Some(url) => {
+            sqlx::query("UPDATE users SET avatar_url = $2, updated_at = now() WHERE id = $1")
+                .bind(user_id)
+                .bind(url)
+                .execute(&mut *tx)
+                .await?;
+            Some(url.to_string())
+        }
+        None => {
+            sqlx::query_scalar::<_, Option<String>>("SELECT avatar_url FROM users WHERE id = $1")
+                .bind(user_id)
+                .fetch_one(&mut *tx)
+                .await?
+        }
+    };
+
     upsert_device(&mut tx, user_id, device).await?;
 
     let session_id = Uuid::now_v7();
@@ -287,6 +307,7 @@ pub async fn login_oidc_user(
             email: user_email,
             display_name: user_name,
             avatar_color,
+            avatar_url,
         },
         device_id: device.id,
     })
@@ -296,9 +317,21 @@ pub async fn find_local_login_by_email(
     pool: &PgPool,
     email: &str,
 ) -> Result<Option<LocalLoginRecord>, PersistenceError> {
-    let row = sqlx::query_as::<_, (Uuid, Option<String>, String, String, String, String)>(
+    let row = sqlx::query_as::<
+        _,
+        (
+            Uuid,
+            Option<String>,
+            String,
+            String,
+            String,
+            String,
+            Option<String>,
+        ),
+    >(
         r#"
-        SELECT u.id, u.email, u.display_name, u.avatar_color, u.status, ai.password_hash
+        SELECT u.id, u.email, u.display_name, u.avatar_color, u.status, ai.password_hash,
+               u.avatar_url
         FROM auth_identities ai
         JOIN users u ON u.id = ai.user_id
         WHERE ai.provider = 'local_password' AND ai.provider_subject = $1
@@ -308,20 +341,23 @@ pub async fn find_local_login_by_email(
     .fetch_optional(pool)
     .await?;
 
-    Ok(row.and_then(|(id, email, display_name, avatar_color, status, password_hash)| {
-        if status != "active" {
-            return None;
-        }
-        Some(LocalLoginRecord {
-            user: UserProfile {
-                id,
-                email,
-                display_name,
-                avatar_color,
-            },
-            password_hash,
-        })
-    }))
+    Ok(row.and_then(
+        |(id, email, display_name, avatar_color, status, password_hash, avatar_url)| {
+            if status != "active" {
+                return None;
+            }
+            Some(LocalLoginRecord {
+                user: UserProfile {
+                    id,
+                    email,
+                    display_name,
+                    avatar_color,
+                    avatar_url,
+                },
+                password_hash,
+            })
+        },
+    ))
 }
 
 pub async fn create_login_session(

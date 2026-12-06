@@ -1,6 +1,7 @@
 use axum::{
     extract::{Path, State},
-    http::StatusCode,
+    http::{header, StatusCode},
+    response::{IntoResponse, Response},
     Json,
 };
 use neolist_auth::{generate_opaque_token, sha256_hex};
@@ -110,6 +111,50 @@ pub async fn auth_methods(
     Ok(Json(AuthMethodsResponse { providers }))
 }
 
+/// Proxies the NeoID profile image of the authenticated user.
+///
+/// The phone may not resolve the public issuer or trust its CA, so the app
+/// fetches the bytes from its own HTTP API instead of the NeoID URL directly.
+pub async fn avatar_image(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<Response, ApiError> {
+    let Some(neoid) = state.neoid.as_ref() else {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "NEODID_DISABLED",
+            "NeoID authentication is not configured on this server",
+        ));
+    };
+    let url: Option<String> = sqlx::query_scalar("SELECT avatar_url FROM users WHERE id = $1")
+        .bind(auth.user_id)
+        .fetch_one(&state.pool)
+        .await?;
+    let Some(url) = url else {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "AVATAR_NOT_FOUND",
+            "this account has no profile image",
+        ));
+    };
+    let (content_type, bytes) = neoid.fetch_avatar(&url).await.map_err(|error| {
+        tracing::warn!("cannot fetch the NeoID avatar: {error}");
+        ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "AVATAR_UNAVAILABLE",
+            "the profile image is not available",
+        )
+    })?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "private, max-age=300".to_string()),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
 #[derive(Debug, Serialize)]
 pub struct NeoIdConfigResponse {
     pub enabled: bool,
@@ -201,10 +246,23 @@ pub async fn neoid_exchange(
         email.as_deref(),
         identity.email_verified,
         identity.display_name.as_deref(),
+        identity.picture.as_deref(),
         &device,
         &refresh_hash,
         state.config.refresh_token_ttl_days,
     )
+    .await?;
+
+    sqlx::query(
+        "INSERT INTO neoid_logout_tokens (user_id, device_id, id_token)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (user_id, device_id) DO UPDATE
+            SET id_token = EXCLUDED.id_token, created_at = now()",
+    )
+    .bind(session.user.id)
+    .bind(session.device_id)
+    .bind(&identity.id_token)
+    .execute(&state.pool)
     .await?;
 
     let access_token = state
@@ -343,6 +401,26 @@ pub async fn logout(
     auth: AuthUser,
     Json(req): Json<LogoutRequest>,
 ) -> Result<StatusCode, ApiError> {
+    if let Some(neoid) = state.neoid.as_ref() {
+        let id_token: Option<String> = sqlx::query_scalar(
+            "SELECT id_token FROM neoid_logout_tokens
+              WHERE user_id = $1 AND device_id = $2",
+        )
+        .bind(auth.user_id)
+        .bind(req.device_id)
+        .fetch_optional(&state.pool)
+        .await?;
+        if let Some(id_token) = id_token {
+            if let Err(error) = neoid.logout(&id_token).await {
+                tracing::warn!("cannot close the NeoID session: {error}");
+            }
+        }
+    }
+    sqlx::query("DELETE FROM neoid_logout_tokens WHERE user_id = $1 AND device_id = $2")
+        .bind(auth.user_id)
+        .bind(req.device_id)
+        .execute(&state.pool)
+        .await?;
     revoke_device_sessions(&state.pool, auth.user_id, req.device_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

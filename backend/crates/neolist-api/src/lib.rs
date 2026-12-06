@@ -77,11 +77,13 @@ pub fn build_router(state: AppState) -> Router {
         .route("/auth/refresh", post(routes::auth::refresh))
         .route("/auth/logout", post(routes::auth::logout))
         .route("/auth/me", get(routes::auth::auth_methods))
-        .route("/auth/neoid/config", get(routes::auth::neoid_config))
+        .route("/auth/avatar", get(routes::auth::avatar_image))
         .route(
-            "/auth/neoid/exchange",
-            post(routes::auth::neoid_exchange),
+            "/preferences",
+            get(routes::preferences::get_preferences).put(routes::preferences::update_preferences),
         )
+        .route("/auth/neoid/config", get(routes::auth::neoid_config))
+        .route("/auth/neoid/exchange", post(routes::auth::neoid_exchange))
         .route("/devices", get(routes::auth::list_devices))
         .route("/devices/{device_id}", delete(routes::auth::delete_device))
         .route(

@@ -10,6 +10,8 @@ pub struct UserProfile {
     pub email: Option<String>,
     pub display_name: String,
     pub avatar_color: String,
+    /// Public image URL provided by an external identity provider.
+    pub avatar_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

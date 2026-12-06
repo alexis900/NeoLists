@@ -74,7 +74,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let database_url = env::var("NEOLIST_DATABASE_URL")
         .ok()
         .or_else(|| file_cfg.database.as_ref().and_then(|d| d.url.clone()))
-        .unwrap_or_else(|| "postgres://neolist:neolist_dev_change_me@localhost:5432/neolist".into());
+        .unwrap_or_else(|| {
+            "postgres://neolist:neolist_dev_change_me@localhost:5432/neolist".into()
+        });
 
     let max_connections = file_cfg
         .database

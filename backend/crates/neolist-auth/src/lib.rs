@@ -66,8 +66,8 @@ impl LocalPasswordProvider {
         validate_password_policy(password)?;
         let mut salt_bytes = [0u8; 16];
         rand::thread_rng().fill_bytes(&mut salt_bytes);
-        let salt = SaltString::encode_b64(&salt_bytes)
-            .map_err(|e| AuthError::Crypto(e.to_string()))?;
+        let salt =
+            SaltString::encode_b64(&salt_bytes).map_err(|e| AuthError::Crypto(e.to_string()))?;
         Argon2::default()
             .hash_password(password.as_bytes(), &salt)
             .map(|hash| hash.to_string())
@@ -75,8 +75,7 @@ impl LocalPasswordProvider {
     }
 
     pub fn verify_password(&self, password: &str, phc_hash: &str) -> Result<(), AuthError> {
-        let parsed = PasswordHash::new(phc_hash)
-            .map_err(|_| AuthError::InvalidCredentials)?;
+        let parsed = PasswordHash::new(phc_hash).map_err(|_| AuthError::InvalidCredentials)?;
         Argon2::default()
             .verify_password(password.as_bytes(), &parsed)
             .map_err(|_| AuthError::InvalidCredentials)

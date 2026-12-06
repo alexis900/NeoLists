@@ -108,10 +108,9 @@ impl From<PersistenceError> for ApiError {
             PersistenceError::InvalidCredentials => {
                 Self::unauthorized("INVALID_CREDENTIALS", "invalid email or password")
             }
-            PersistenceError::InvalidRefreshToken => Self::unauthorized(
-                "INVALID_REFRESH_TOKEN",
-                "invalid or expired refresh token",
-            ),
+            PersistenceError::InvalidRefreshToken => {
+                Self::unauthorized("INVALID_REFRESH_TOKEN", "invalid or expired refresh token")
+            }
             PersistenceError::TokenReuseDetected => Self::unauthorized(
                 "REFRESH_TOKEN_REUSED",
                 "refresh token reuse detected; session revoked",

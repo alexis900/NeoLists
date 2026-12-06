@@ -82,8 +82,8 @@ pub async fn create_workspace(
     Json(req): Json<CreateWorkspaceRequest>,
 ) -> Result<(StatusCode, Json<WorkspaceSummary>), ApiError> {
     let id = req.id.unwrap_or_else(Uuid::now_v7);
-    let ws = create_shared_workspace(&state.pool, auth.user_id, id, &req.name, &req.icon_key)
-        .await?;
+    let ws =
+        create_shared_workspace(&state.pool, auth.user_id, id, &req.name, &req.icon_key).await?;
     Ok((StatusCode::CREATED, Json(ws)))
 }
 
@@ -143,12 +143,11 @@ pub async fn accept_workspace_invitation(
         return Err(ApiError::validation("invite_code must not be empty"));
     }
     let token_hash = sha256_hex(code);
-    let caller_email = sqlx::query_scalar::<_, Option<String>>(
-        "SELECT email FROM users WHERE id = $1",
-    )
-    .bind(auth.user_id)
-    .fetch_one(&state.pool)
-    .await?;
+    let caller_email =
+        sqlx::query_scalar::<_, Option<String>>("SELECT email FROM users WHERE id = $1")
+            .bind(auth.user_id)
+            .fetch_one(&state.pool)
+            .await?;
 
     let ws = accept_invitation(
         &state.pool,

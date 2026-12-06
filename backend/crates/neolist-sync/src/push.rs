@@ -179,7 +179,7 @@ async fn apply_task_op(
     if let Some(Some(assignee)) = payload.assigned_to_user_id {
         let is_member = sqlx::query_scalar::<_, i64>(
             r#"
-            SELECT 1 FROM workspace_members
+            SELECT 1::bigint FROM workspace_members
             WHERE workspace_id = $1 AND user_id = $2 AND status = 'active' AND deleted_at IS NULL
             "#,
         )
@@ -212,10 +212,13 @@ async fn apply_task_op(
                 Ok(s) => s,
                 Err(e) => return Ok(rejected(op.operation_id, "VALIDATION_ERROR", e.to_string())),
             };
-            let priority = match TaskPriority::from_str(payload.priority.as_deref().unwrap_or("none")) {
-                Ok(p) => p,
-                Err(e) => return Ok(rejected(op.operation_id, "VALIDATION_ERROR", e.to_string())),
-            };
+            let priority =
+                match TaskPriority::from_str(payload.priority.as_deref().unwrap_or("none")) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        return Ok(rejected(op.operation_id, "VALIDATION_ERROR", e.to_string()))
+                    }
+                };
             let due_at = payload.due_at.flatten();
             let assigned_to = payload.assigned_to_user_id.flatten();
             let position = payload.position.unwrap_or(0.0);
@@ -361,7 +364,11 @@ async fn apply_task_op(
                     serde_json::to_value(updated).unwrap_or(Value::Null),
                 ))
             } else {
-                Ok(applied(op.operation_id, updated.version, updated.server_seq))
+                Ok(applied(
+                    op.operation_id,
+                    updated.version,
+                    updated.server_seq,
+                ))
             }
         }
         SyncOpType::Delete => {
@@ -370,7 +377,11 @@ async fn apply_task_op(
                 return Ok(rejected(op.operation_id, "NOT_FOUND", "task not found"));
             };
             if current.deleted_at.is_some() {
-                return Ok(applied(op.operation_id, current.version, current.server_seq));
+                return Ok(applied(
+                    op.operation_id,
+                    current.version,
+                    current.server_seq,
+                ));
             }
             let (version, seq) = sqlx::query_as::<_, (i64, i64)>(
                 r#"
@@ -521,7 +532,11 @@ async fn apply_list_op(
                     serde_json::to_value(updated).unwrap_or(Value::Null),
                 ))
             } else {
-                Ok(applied(op.operation_id, updated.version, updated.server_seq))
+                Ok(applied(
+                    op.operation_id,
+                    updated.version,
+                    updated.server_seq,
+                ))
             }
         }
         SyncOpType::Delete => {
@@ -530,7 +545,11 @@ async fn apply_list_op(
                 return Ok(rejected(op.operation_id, "NOT_FOUND", "list not found"));
             };
             if current.deleted_at.is_some() {
-                return Ok(applied(op.operation_id, current.version, current.server_seq));
+                return Ok(applied(
+                    op.operation_id,
+                    current.version,
+                    current.server_seq,
+                ));
             }
             let (version, seq) = sqlx::query_as::<_, (i64, i64)>(
                 r#"
@@ -585,7 +604,7 @@ async fn apply_list_item_op(
             // Cross-entity security check: parent list MUST belong to same workspace_id
             let parent_exists = sqlx::query_scalar::<_, i64>(
                 r#"
-                SELECT 1 FROM lists
+                SELECT 1::bigint FROM lists
                 WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL
                 "#,
             )
@@ -645,7 +664,8 @@ async fn apply_list_item_op(
             if let Some((version, seq)) = inserted {
                 Ok(applied(op.operation_id, version, seq))
             } else {
-                let Some(existing) = fetch_list_item(tx, op.workspace_id, op.entity_id).await? else {
+                let Some(existing) = fetch_list_item(tx, op.workspace_id, op.entity_id).await?
+                else {
                     return Ok(rejected(
                         op.operation_id,
                         "ENTITY_ID_CONFLICT",
@@ -665,7 +685,11 @@ async fn apply_list_item_op(
             let Some(current) =
                 fetch_list_item_for_update(tx, op.workspace_id, op.entity_id).await?
             else {
-                return Ok(rejected(op.operation_id, "NOT_FOUND", "list_item not found"));
+                return Ok(rejected(
+                    op.operation_id,
+                    "NOT_FOUND",
+                    "list_item not found",
+                ));
             };
             if current.deleted_at.is_some() {
                 return Ok(conflict_resolved(
@@ -685,7 +709,9 @@ async fn apply_list_item_op(
                 },
                 None => current.label.clone(),
             };
-            let new_qty = payload.quantity_text.unwrap_or(current.quantity_text.clone());
+            let new_qty = payload
+                .quantity_text
+                .unwrap_or(current.quantity_text.clone());
             let new_cat = payload.category.unwrap_or(current.category.clone());
             let new_checked = payload.is_checked.unwrap_or(current.is_checked);
             let new_pos = payload.position.unwrap_or(current.position);
@@ -721,17 +747,29 @@ async fn apply_list_item_op(
                     serde_json::to_value(updated).unwrap_or(Value::Null),
                 ))
             } else {
-                Ok(applied(op.operation_id, updated.version, updated.server_seq))
+                Ok(applied(
+                    op.operation_id,
+                    updated.version,
+                    updated.server_seq,
+                ))
             }
         }
         SyncOpType::Delete => {
             let Some(current) =
                 fetch_list_item_for_update(tx, op.workspace_id, op.entity_id).await?
             else {
-                return Ok(rejected(op.operation_id, "NOT_FOUND", "list_item not found"));
+                return Ok(rejected(
+                    op.operation_id,
+                    "NOT_FOUND",
+                    "list_item not found",
+                ));
             };
             if current.deleted_at.is_some() {
-                return Ok(applied(op.operation_id, current.version, current.server_seq));
+                return Ok(applied(
+                    op.operation_id,
+                    current.version,
+                    current.server_seq,
+                ));
             }
             let (version, seq) = sqlx::query_as::<_, (i64, i64)>(
                 r#"
@@ -789,8 +827,24 @@ async fn apply_workspace_op(
     .fetch_optional(&mut **tx)
     .await?;
 
-    let Some((id, kind_str, old_name, old_icon, owner_user_id, old_ver, old_seq, created_at, updated_at, deleted_at)) = current else {
-        return Ok(rejected(op.operation_id, "NOT_FOUND", "workspace not found"));
+    let Some((
+        id,
+        kind_str,
+        old_name,
+        old_icon,
+        owner_user_id,
+        old_ver,
+        old_seq,
+        created_at,
+        updated_at,
+        deleted_at,
+    )) = current
+    else {
+        return Ok(rejected(
+            op.operation_id,
+            "NOT_FOUND",
+            "workspace not found",
+        ));
     };
     if deleted_at.is_some() {
         let ws = Workspace {

@@ -34,6 +34,8 @@ pub struct NeoIdIdentity {
     pub email: Option<String>,
     pub email_verified: bool,
     pub display_name: Option<String>,
+    pub picture: Option<String>,
+    pub id_token: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -52,6 +54,8 @@ struct IdClaims {
     name: Option<String>,
     #[serde(default)]
     preferred_username: Option<String>,
+    #[serde(default)]
+    picture: Option<String>,
     #[serde(default)]
     nonce: Option<String>,
 }
@@ -97,6 +101,47 @@ impl NeoIdClient {
         format!("{}{}", self.config.issuer.trim_end_matches('/'), path)
     }
 
+    /// Downloads a profile image from the configured issuer.
+    ///
+    /// Only URLs under the issuer origin are accepted, so a stored value cannot
+    /// turn the endpoint into an SSRF proxy.
+    pub async fn fetch_avatar(&self, url: &str) -> Result<(String, Vec<u8>), NeoIdError> {
+        if !url.starts_with(self.config.issuer.trim_end_matches('/')) {
+            return Err(NeoIdError::InvalidToken(
+                "avatar url is outside the issuer".into(),
+            ));
+        }
+        let response = self
+            .http
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| NeoIdError::Upstream(e.to_string()))?;
+        if !response.status().is_success() {
+            return Err(NeoIdError::Upstream(format!(
+                "avatar endpoint returned {}",
+                response.status()
+            )));
+        }
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("application/octet-stream")
+            .to_string();
+        if !content_type.starts_with("image/") {
+            return Err(NeoIdError::Upstream("avatar is not an image".into()));
+        }
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| NeoIdError::Upstream(e.to_string()))?;
+        if bytes.len() > 2 * 1024 * 1024 {
+            return Err(NeoIdError::Upstream("avatar is too large".into()));
+        }
+        Ok((content_type, bytes.to_vec()))
+    }
+
     pub async fn exchange_code(
         &self,
         code: &str,
@@ -135,8 +180,8 @@ impl NeoIdClient {
             .await
             .map_err(|e| NeoIdError::Upstream(format!("invalid token response: {e}")))?;
 
-        let header = decode_header(&tokens.id_token)
-            .map_err(|e| NeoIdError::InvalidToken(e.to_string()))?;
+        let header =
+            decode_header(&tokens.id_token).map_err(|e| NeoIdError::InvalidToken(e.to_string()))?;
         let jwks = self.jwks().await?;
         let jwk = header
             .kid
@@ -150,8 +195,8 @@ impl NeoIdClient {
             .or_else(|| jwks.keys.first())
             .ok_or_else(|| NeoIdError::InvalidToken("no signing key".into()))?;
 
-        let decoding = DecodingKey::from_jwk(jwk)
-            .map_err(|e| NeoIdError::InvalidToken(e.to_string()))?;
+        let decoding =
+            DecodingKey::from_jwk(jwk).map_err(|e| NeoIdError::InvalidToken(e.to_string()))?;
         let mut validation = Validation::new(Algorithm::RS256);
         validation.set_issuer(&[self.config.issuer.as_str()]);
         validation.set_audience(&[self.config.client_id.as_str()]);
@@ -175,7 +220,28 @@ impl NeoIdClient {
             email: claims.email,
             email_verified: claims.email_verified,
             display_name,
+            picture: claims.picture,
+            id_token: tokens.id_token,
         })
+    }
+
+    /// Ends the upstream NeoID session bound to the id_token.
+    pub async fn logout(&self, id_token: &str) -> Result<(), NeoIdError> {
+        let response = self
+            .http
+            .get(self.endpoint("/oauth2/logout"))
+            .query(&[("id_token_hint", id_token)])
+            .send()
+            .await
+            .map_err(|e| NeoIdError::Upstream(e.to_string()))?;
+        if response.status().is_success() || response.status().is_redirection() {
+            Ok(())
+        } else {
+            Err(NeoIdError::Upstream(format!(
+                "logout endpoint returned {}",
+                response.status()
+            )))
+        }
     }
 
     async fn jwks(&self) -> Result<JwkSet, NeoIdError> {

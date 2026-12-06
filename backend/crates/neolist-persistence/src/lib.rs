@@ -6,4 +6,4 @@ pub use auth_repo::{
     DeviceInfo, LocalLoginRecord, NewDeviceInput, RegisteredSession, RotationOutcome,
 };
 pub use error::PersistenceError;
-pub use workspace_repo::{WorkspaceSummary, CreatedInvitation};
+pub use workspace_repo::{CreatedInvitation, WorkspaceSummary};

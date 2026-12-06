@@ -15,6 +15,9 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 async fn setup_app() -> Option<Router> {
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter("neolist_api=debug,neolist_sync=debug,sqlx=info")
+        .try_init();
     let Ok(db_url) = std::env::var("NEOLIST_TEST_DATABASE_URL") else {
         eprintln!("Skipping integration test: NEOLIST_TEST_DATABASE_URL not set");
         return None;
@@ -41,7 +44,11 @@ async fn setup_app() -> Option<Router> {
 
     let state = AppState {
         pool,
-        jwt: JwtService::new("integration-test-secret-32-bytes!", "neolist-test".into(), 900),
+        jwt: JwtService::new(
+            "integration-test-secret-32-bytes!",
+            "neolist-test".into(),
+            900,
+        ),
         password_provider: LocalPasswordProvider,
         config: ApiConfig {
             registration_mode: RegistrationMode::Open,
@@ -106,7 +113,10 @@ async fn register_user(app: &Router, email: &str, name: &str) -> (Uuid, Uuid, St
     assert_eq!(status, StatusCode::CREATED, "register failed: {body}");
     let user_id = Uuid::parse_str(body["user"]["id"].as_str().unwrap()).unwrap();
     let access = body["tokens"]["access_token"].as_str().unwrap().to_string();
-    let refresh = body["tokens"]["refresh_token"].as_str().unwrap().to_string();
+    let refresh = body["tokens"]["refresh_token"]
+        .as_str()
+        .unwrap()
+        .to_string();
     (user_id, device_id, access, refresh)
 }
 
@@ -251,7 +261,7 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
         Some(push_body.clone()),
     )
     .await;
-    assert_eq!(s, StatusCode::OK);
+    assert_eq!(s, StatusCode::OK, "sync push failed: {r1}");
     assert_eq!(r1["results"][0]["status"], "applied");
     assert_eq!(r1["results"][1]["status"], "applied");
     assert_eq!(r1["results"][2]["status"], "applied");
@@ -266,13 +276,26 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     )
     .await;
     assert_eq!(s, StatusCode::OK);
-    assert_eq!(r2["results"][2]["server_seq"], r1["results"][2]["server_seq"]);
+    assert_eq!(
+        r2["results"][2]["server_seq"],
+        r1["results"][2]["server_seq"]
+    );
 
     // 5. Sam pulls deltas and sees shared list, item, and task (and NOT Alex's personal workspace)
-    let (s, sam_pull) = json_req(&app, Method::GET, "/v1/sync/pull?cursor=0", Some(&sam_tok), None).await;
+    let (s, sam_pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&sam_tok),
+        None,
+    )
+    .await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(sam_pull["changes"]["lists"].as_array().unwrap().len(), 1);
-    assert_eq!(sam_pull["changes"]["list_items"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        sam_pull["changes"]["list_items"].as_array().unwrap().len(),
+        1
+    );
     assert_eq!(sam_pull["changes"]["tasks"].as_array().unwrap().len(), 1);
 
     // 6. Concurrent edits on the same task: Alex sets priority=high (v1->v2), Sam edits notes with stale base_version=1
@@ -383,6 +406,36 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert_eq!(s, StatusCode::OK);
     let revoked = sam_pull_after["revoked_workspace_ids"].as_array().unwrap();
     assert!(revoked.iter().any(|v| v == &json!(home_ws_id.to_string())));
+
+    // 9. Syncable preferences are per user and validated.
+    let (s, prefs) = json_req(&app, Method::GET, "/v1/preferences", Some(&alex_tok), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(prefs["theme"], "system");
+
+    let (s, prefs) = json_req(
+        &app,
+        Method::PUT,
+        "/v1/preferences",
+        Some(&alex_tok),
+        Some(json!({ "theme": "dark" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(prefs["theme"], "dark");
+
+    let (s, sam_prefs) = json_req(&app, Method::GET, "/v1/preferences", Some(&sam_tok), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(sam_prefs["theme"], "system");
+
+    let (s, _) = json_req(
+        &app,
+        Method::PUT,
+        "/v1/preferences",
+        Some(&alex_tok),
+        Some(json!({ "theme": "neon" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
 
     let _ = alex_id;
 }

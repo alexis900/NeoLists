@@ -133,7 +133,18 @@ pub async fn pull_deltas(
     let workspaces = ws_rows
         .into_iter()
         .map(
-            |(id, kind, name, icon_key, owner_user_id, version, server_seq, created_at, updated_at, deleted_at)| {
+            |(
+                id,
+                kind,
+                name,
+                icon_key,
+                owner_user_id,
+                version,
+                server_seq,
+                created_at,
+                updated_at,
+                deleted_at,
+            )| {
                 Workspace {
                     id,
                     kind: WorkspaceKind::from_db(&kind).unwrap_or(WorkspaceKind::Shared),

@@ -23,7 +23,9 @@ impl FromRequestParts<AppState> for AuthUser {
             .headers
             .get(AUTHORIZATION)
             .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| ApiError::unauthorized("MISSING_TOKEN", "missing authorization header"))?;
+            .ok_or_else(|| {
+                ApiError::unauthorized("MISSING_TOKEN", "missing authorization header")
+            })?;
 
         let token = header
             .strip_prefix("Bearer ")

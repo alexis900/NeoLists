@@ -1,6 +1,6 @@
 use chrono::{DateTime, Duration, Utc};
 use neolist_domain::{
-    DomainError, WorkspaceKind, WorkspaceMember, WorkspaceRole, validate_workspace_name,
+    validate_workspace_name, DomainError, WorkspaceKind, WorkspaceMember, WorkspaceRole,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -66,8 +66,18 @@ pub async fn list_user_workspaces(
     .await?;
 
     let mut out = Vec::with_capacity(rows.len());
-    for (id, kind, name, icon_key, owner_user_id, role, version, server_seq, created_at, updated_at) in
-        rows
+    for (
+        id,
+        kind,
+        name,
+        icon_key,
+        owner_user_id,
+        role,
+        version,
+        server_seq,
+        created_at,
+        updated_at,
+    ) in rows
     {
         out.push(WorkspaceSummary {
             id,
@@ -101,22 +111,20 @@ pub async fn create_shared_workspace(
 
     let mut tx = pool.begin().await?;
 
-    let (version, server_seq, created_at, updated_at) = sqlx::query_as::<
-        _,
-        (i64, i64, DateTime<Utc>, DateTime<Utc>),
-    >(
-        r#"
+    let (version, server_seq, created_at, updated_at) =
+        sqlx::query_as::<_, (i64, i64, DateTime<Utc>, DateTime<Utc>)>(
+            r#"
         INSERT INTO workspaces (id, kind, name, icon_key, owner_user_id)
         VALUES ($1, 'shared', $2, $3, $4)
         RETURNING version, server_seq, created_at, updated_at
         "#,
-    )
-    .bind(workspace_id)
-    .bind(&name)
-    .bind(icon)
-    .bind(user_id)
-    .fetch_one(&mut *tx)
-    .await?;
+        )
+        .bind(workspace_id)
+        .bind(&name)
+        .bind(icon)
+        .bind(user_id)
+        .fetch_one(&mut *tx)
+        .await?;
 
     let member_id = Uuid::now_v7();
     sqlx::query(
@@ -235,7 +243,9 @@ pub async fn create_invitation(
         return Err(DomainError::Validation("cannot invite a user as owner".into()).into());
     }
 
-    let Some((kind, caller_role)) = get_active_membership(pool, workspace_id, caller_user_id).await? else {
+    let Some((kind, caller_role)) =
+        get_active_membership(pool, workspace_id, caller_user_id).await?
+    else {
         return Err(DomainError::Forbidden("not an active workspace member".into()).into());
     };
 
@@ -322,7 +332,9 @@ pub async fn accept_invitation(
     if let Some(expected_email) = invited_email {
         let actual = caller_email.map(|s| s.to_lowercase());
         if actual.as_deref() != Some(expected_email.to_lowercase().as_str()) {
-            return Err(DomainError::Forbidden("invitation belongs to a different email".into()).into());
+            return Err(
+                DomainError::Forbidden("invitation belongs to a different email".into()).into(),
+            );
         }
     }
 
@@ -395,21 +407,28 @@ pub async fn remove_workspace_member(
     workspace_id: Uuid,
     target_user_id: Uuid,
 ) -> Result<(), PersistenceError> {
-    let Some((kind, caller_role)) = get_active_membership(pool, workspace_id, caller_user_id).await? else {
+    let Some((kind, caller_role)) =
+        get_active_membership(pool, workspace_id, caller_user_id).await?
+    else {
         return Err(DomainError::Forbidden("not an active workspace member".into()).into());
     };
 
     if kind == WorkspaceKind::Personal {
-        return Err(DomainError::Forbidden("cannot remove member from personal workspace".into()).into());
+        return Err(
+            DomainError::Forbidden("cannot remove member from personal workspace".into()).into(),
+        );
     }
 
-    let Some((_, target_role)) = get_active_membership(pool, workspace_id, target_user_id).await? else {
+    let Some((_, target_role)) = get_active_membership(pool, workspace_id, target_user_id).await?
+    else {
         return Err(DomainError::NotFound("target member not found".into()).into());
     };
 
     let is_self = caller_user_id == target_user_id;
     if !caller_role.can_remove_member(target_role, is_self) {
-        return Err(DomainError::Forbidden("insufficient permissions to remove member".into()).into());
+        return Err(
+            DomainError::Forbidden("insufficient permissions to remove member".into()).into(),
+        );
     }
 
     let new_status = if is_self { "left" } else { "removed" };
