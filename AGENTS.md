@@ -2,7 +2,7 @@
 
 NeoList is two independent codebases with no shared generated code: an Android app (`android/`, Kotlin + Compose Material 3) and a self-hostable Rust backend (`backend/`). `docs/` is the design/contract source of truth; whenever the API changes, update backend DTOs, `docs/api-contract.md`, and the Android network DTOs together.
 
-This directory is not a git repository.
+Repository: https://github.com/alexis900/NeoLists (private). The app shows app version, build commit, and the server version from `/v1/meta` in **Spaces → About**. Commit injection prefers `GIT_COMMIT`/`-PgitCommit`; when building from a synced copy without `.git` (e.g. the homelab), pass `GIT_COMMIT=$(git rev-parse --short=12 HEAD)`.
 
 ## Layout
 
@@ -38,9 +38,10 @@ This checkout's toolchain is installed at `~/.local/opt/jdk17` and `~/.gradle/wr
 ```bash
 rsync -az --delete --exclude build --exclude .gradle --exclude local.properties \
   android/ 10.0.1.10:~/Proyectos/NeoLists/android/
-ssh 10.0.1.10 'cd ~/Proyectos/NeoLists/android && \
+ssh 10.0.1.10 "cd ~/Proyectos/NeoLists/android && \
   JAVA_HOME=~/.local/opt/jdk17 ANDROID_HOME=~/Android/Sdk \
-  ~/.local/opt/gradle-8.9/bin/gradle :app:assembleDebug'
+  GIT_COMMIT=$(git rev-parse --short=12 HEAD) \
+  ~/.local/opt/gradle-8.9/bin/gradle :app:assembleDebug"
 ```
 
 The APK lands in `app/build/outputs/apk/debug/app-debug.apk`; install it with `adb install -r`.
