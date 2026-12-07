@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.8
+
+### Added
+
+- Recordatorios recurrentes: si una tarea con fecha límite sigue abierta, la
+  notificación se repite cada 2 horas hasta completarla o borrarla. Si la fecha
+  ya había pasado al programarla, el primer aviso llega al minuto.
+
 ## 0.2.7
 
 ### Added

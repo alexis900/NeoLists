@@ -38,19 +38,31 @@ class TaskReminderScheduler @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     fun schedule(taskId: String, dueAtMillis: Long?) {
-        val workManager = WorkManager.getInstance(context)
-        val name = workName(taskId)
         if (dueAtMillis == null) {
-            workManager.cancelUniqueWork(name)
+            WorkManager.getInstance(context).cancelUniqueWork(workName(taskId))
             return
         }
         val delay = dueAtMillis - System.currentTimeMillis()
         if (delay <= 0L) {
-            workManager.cancelUniqueWork(name)
+            // Already due: keep an active reminder chain running, or nudge once.
+            if (!TaskNotifications.isActive(context, taskId)) {
+                scheduleIn(taskId, dueAtMillis, IMMEDIATE_REMINDER_MS)
+            }
             return
         }
+        // Re-dated task: drop the notification from the previous date.
+        TaskNotifications.cancel(context, taskId)
+        scheduleIn(taskId, dueAtMillis, delay)
+    }
+
+    /** Repeats the reminder while the task stays open; called by the worker. */
+    fun scheduleFollowUp(taskId: String, dueAtMillis: Long) {
+        scheduleIn(taskId, dueAtMillis, REPEAT_INTERVAL_MS)
+    }
+
+    private fun scheduleIn(taskId: String, dueAtMillis: Long, delayMillis: Long) {
         val request = OneTimeWorkRequestBuilder<TaskReminderWorker>()
-            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
             .setInputData(
                 workDataOf(
                     TaskReminderWorker.KEY_TASK_ID to taskId,
@@ -58,7 +70,8 @@ class TaskReminderScheduler @Inject constructor(
                 )
             )
             .build()
-        workManager.enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, request)
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork(workName(taskId), ExistingWorkPolicy.REPLACE, request)
     }
 
     fun cancel(taskId: String) {
@@ -82,7 +95,8 @@ class TaskReminderScheduler @Inject constructor(
 class TaskReminderWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
-    private val taskDao: TaskDao
+    private val taskDao: TaskDao,
+    private val reminders: TaskReminderScheduler
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val taskId = inputData.getString(KEY_TASK_ID) ?: return Result.success()
@@ -95,6 +109,7 @@ class TaskReminderWorker @AssistedInject constructor(
             return Result.success()
         }
         TaskNotifications.notifyDue(applicationContext, task.id, task.title, task.notes)
+        reminders.scheduleFollowUp(task.id, expectedDueAt)
         return Result.success()
     }
 
@@ -156,9 +171,20 @@ object TaskNotifications {
         NotificationManagerCompat.from(context).notify(notificationId(taskId), builder.build())
     }
 
+    fun isActive(context: Context, taskId: String): Boolean =
+        NotificationManagerCompat.from(context)
+            .activeNotifications
+            .any { it.id == notificationId(taskId) }
+
     fun cancel(context: Context, taskId: String) {
         NotificationManagerCompat.from(context).cancel(notificationId(taskId))
     }
 
     private fun notificationId(taskId: String): Int = taskId.hashCode()
 }
+
+/** How often an unfinished task keeps reminding after its due time. */
+private val REPEAT_INTERVAL_MS = TimeUnit.HOURS.toMillis(2)
+
+/** First nudge for a task whose due time already passed when it was scheduled. */
+private const val IMMEDIATE_REMINDER_MS = 60_000L
