@@ -15,8 +15,8 @@
 
 - Nuevo icono adaptativo: fondo con gradiente azul marino, checklist con dos
   personas y capa monocroma para los iconos temáticos de Android 13+.
-- Eliminar una tarea pide confirmación: el botón de papelera ya no borra al
-  primer toque.
+- Eliminar una tarea pide confirmación: ni el botón de papelera ni el swipe
+  lateral borran al primer toque.
 
 ## 0.2.6
 
