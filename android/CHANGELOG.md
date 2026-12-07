@@ -11,6 +11,11 @@
   fecha no genera avisos obsoletos. La app pide `POST_NOTIFICATIONS` la primera
   vez que se guarda una tarea con fecha.
 
+### Changed
+
+- Nuevo icono adaptativo: fondo con gradiente azul marino, checklist con dos
+  personas y capa monocroma para los iconos temáticos de Android 13+.
+
 ## 0.2.6
 
 ### Changed
