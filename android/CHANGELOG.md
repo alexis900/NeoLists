@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.10
+
+### Added
+
+- La fecha límite admite hora: además del día se elige la hora del recordatorio
+  (por defecto 09:00). La tarea muestra la hora y el aviso se programa a esa
+  hora exacta.
+- La tarjeta de cada tarea muestra su prioridad (baja, media o alta).
+
 ## 0.2.9
 
 ### Added

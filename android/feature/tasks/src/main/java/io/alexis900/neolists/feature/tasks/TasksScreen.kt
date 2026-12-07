@@ -46,8 +46,10 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +94,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -462,6 +465,9 @@ private fun TaskCard(
                     if (workspace != null) {
                         SpaceKindBadge(kind = workspace.kind, spaceName = workspace.name)
                     }
+                    if (task.priority != TaskPriority.NONE) {
+                        PriorityBadge(priority = task.priority)
+                    }
                     if (task.localSyncState != LocalSyncState.SYNCED) {
                         Text(
                             text = stringResource(R.string.tasks_pending_sync),
@@ -480,6 +486,127 @@ private fun TaskCard(
 }
 
 @Composable
+private fun PriorityBadge(priority: TaskPriority) {
+    val (label, color) = when (priority) {
+        TaskPriority.LOW -> R.string.task_priority_low to MaterialTheme.colorScheme.tertiary
+        TaskPriority.MEDIUM -> R.string.task_priority_medium to MaterialTheme.colorScheme.primary
+        TaskPriority.HIGH -> R.string.task_priority_high to MaterialTheme.colorScheme.error
+        TaskPriority.NONE -> return
+    }
+    Text(
+        text = stringResource(label),
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DueDateControls(
+    dueAtMillis: Long?,
+    onDueChange: (Long?) -> Unit
+) {
+    val zone = remember { ZoneId.systemDefault() }
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()) }
+    val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    val currentHour = dueAtMillis?.let { Instant.ofEpochMilli(it).atZone(zone).hour } ?: DUE_HOUR
+    val currentMinute = dueAtMillis?.let { Instant.ofEpochMilli(it).atZone(zone).minute } ?: 0
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = { showDatePicker = true },
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(Icons.Rounded.DateRange, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                dueAtMillis?.let {
+                    Instant.ofEpochMilli(it).atZone(zone).toLocalDate().format(dateFormatter)
+                } ?: stringResource(R.string.task_due_label)
+            )
+        }
+        OutlinedButton(
+            onClick = { showTimePicker = true },
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                dueAtMillis?.let {
+                    Instant.ofEpochMilli(it).atZone(zone).toLocalTime().format(timeFormatter)
+                } ?: String.format(Locale.getDefault(), "%02d:%02d", DUE_HOUR, 0)
+            )
+        }
+    }
+    if (dueAtMillis != null) {
+        TextButton(onClick = { onDueChange(null) }) {
+            Text(stringResource(R.string.task_due_clear))
+        }
+    }
+
+    if (showDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = dueAtMillis?.let { dueAtToPickerMillis(it, zone) }
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { selected ->
+                            onDueChange(
+                                pickerDateToLocalTime(selected, currentHour, currentMinute, zone)
+                            )
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text(stringResource(R.string.task_due_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(stringResource(R.string.task_due_cancel))
+                }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    if (showTimePicker) {
+        val timeState = rememberTimePickerState(
+            initialHour = currentHour,
+            initialMinute = currentMinute,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDueChange(applyDueTime(dueAtMillis, timeState.hour, timeState.minute, zone))
+                        showTimePicker = false
+                    }
+                ) {
+                    Text(stringResource(R.string.task_due_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) {
+                    Text(stringResource(R.string.task_due_cancel))
+                }
+            },
+            text = { TimePicker(state = timeState) }
+        )
+    }
+}
+
+@Composable
 private fun DueDateLabel(dueAtMillis: Long) {
     val zone = remember { ZoneId.systemDefault() }
     val status = DueDates.status(dueAtMillis, System.currentTimeMillis(), zone)
@@ -489,12 +616,18 @@ private fun DueDateLabel(dueAtMillis: Long) {
             .toLocalDate()
             .format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
     }
+    val timeText = remember(dueAtMillis, zone) {
+        Instant.ofEpochMilli(dueAtMillis)
+            .atZone(zone)
+            .toLocalTime()
+            .format(DateTimeFormatter.ofPattern("HH:mm"))
+    }
     val (text, emphasize) = when (status) {
         DueDateStatus.OVERDUE -> stringResource(R.string.task_due_overdue, dateText) to true
         DueDateStatus.TODAY -> stringResource(R.string.task_due_today) to true
         DueDateStatus.TOMORROW -> stringResource(R.string.task_due_tomorrow) to false
         DueDateStatus.LATER -> stringResource(R.string.task_due_on, dateText) to false
-    }
+    }.let { (label, highlight) -> "$label · $timeText" to highlight }
     val color = if (emphasize) {
         MaterialTheme.colorScheme.error
     } else {
@@ -528,9 +661,6 @@ private fun QuickCreateTaskSheet(
     var title by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var dueAtMillis by remember { mutableStateOf<Long?>(null) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    val zone = remember { ZoneId.systemDefault() }
-    val dateFormatter = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -565,23 +695,10 @@ private fun QuickCreateTaskSheet(
                 label = { Text(stringResource(R.string.task_notes_label)) },
                 modifier = Modifier.fillMaxWidth()
             )
-            OutlinedButton(
-                onClick = { showDatePicker = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Rounded.DateRange, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    dueAtMillis?.let {
-                        Instant.ofEpochMilli(it).atZone(zone).toLocalDate().format(dateFormatter)
-                    } ?: stringResource(R.string.task_due_label)
-                )
-            }
-            if (dueAtMillis != null) {
-                TextButton(onClick = { dueAtMillis = null }) {
-                    Text(stringResource(R.string.task_due_clear))
-                }
-            }
+            DueDateControls(
+                dueAtMillis = dueAtMillis,
+                onDueChange = { dueAtMillis = it }
+            )
             Button(
                 onClick = { onCreate(selectedWsId, title, notes, TaskPriority.NONE, dueAtMillis) },
                 enabled = title.isNotBlank(),
@@ -590,34 +707,6 @@ private fun QuickCreateTaskSheet(
                 Text(stringResource(R.string.task_add))
             }
             Spacer(Modifier.height(16.dp))
-        }
-    }
-
-    if (showDatePicker) {
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = dueAtMillis?.let { dueAtToPickerMillis(it, zone) }
-        )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickerState.selectedDateMillis?.let { selected ->
-                            dueAtMillis = pickerDateToLocalNineAm(selected, zone)
-                        }
-                        showDatePicker = false
-                    }
-                ) {
-                    Text(stringResource(R.string.task_due_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text(stringResource(R.string.task_due_cancel))
-                }
-            }
-        ) {
-            DatePicker(state = pickerState)
         }
     }
 }
@@ -634,9 +723,6 @@ private fun TaskDetailSheet(
     var notes by remember(task.id) { mutableStateOf(task.notes) }
     var priority by remember(task.id) { mutableStateOf(task.priority) }
     var dueAtMillis by remember(task.id) { mutableStateOf(task.dueAtMillis) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    val zone = remember { ZoneId.systemDefault() }
-    val dateFormatter = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -681,23 +767,10 @@ private fun TaskDetailSheet(
                     )
                 }
             }
-            OutlinedButton(
-                onClick = { showDatePicker = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Rounded.DateRange, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    dueAtMillis?.let {
-                        Instant.ofEpochMilli(it).atZone(zone).toLocalDate().format(dateFormatter)
-                    } ?: stringResource(R.string.task_due_label)
-                )
-            }
-            if (dueAtMillis != null) {
-                TextButton(onClick = { dueAtMillis = null }) {
-                    Text(stringResource(R.string.task_due_clear))
-                }
-            }
+            DueDateControls(
+                dueAtMillis = dueAtMillis,
+                onDueChange = { dueAtMillis = it }
+            )
             Button(
                 onClick = { onSave(title, notes, priority, dueAtMillis) },
                 enabled = title.isNotBlank(),
@@ -717,37 +790,9 @@ private fun TaskDetailSheet(
             Spacer(Modifier.height(16.dp))
         }
     }
-
-    if (showDatePicker) {
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = dueAtMillis?.let { dueAtToPickerMillis(it, zone) }
-        )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickerState.selectedDateMillis?.let { selected ->
-                            dueAtMillis = pickerDateToLocalNineAm(selected, zone)
-                        }
-                        showDatePicker = false
-                    }
-                ) {
-                    Text(stringResource(R.string.task_due_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text(stringResource(R.string.task_due_cancel))
-                }
-            }
-        ) {
-            DatePicker(state = pickerState)
-        }
-    }
 }
 
-/** Reminders fire at this local hour on the selected day. */
+/** Default hour when a date is picked without choosing a time. */
 private const val DUE_HOUR = 9
 
 /** Converts a stored instant to the UTC midnight millis that Material's DatePicker expects. */
@@ -759,8 +804,15 @@ private fun dueAtToPickerMillis(dueAtMillis: Long, zone: ZoneId): Long =
         .toInstant()
         .toEpochMilli()
 
-/** Converts the DatePicker's UTC-midnight selection to DUE_HOUR local time. */
-private fun pickerDateToLocalNineAm(pickerMillis: Long, zone: ZoneId): Long {
+/** Converts the DatePicker's UTC-midnight selection to the chosen local time. */
+private fun pickerDateToLocalTime(pickerMillis: Long, hour: Int, minute: Int, zone: ZoneId): Long {
     val date = Instant.ofEpochMilli(pickerMillis).atZone(ZoneOffset.UTC).toLocalDate()
-    return date.atTime(DUE_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+    return date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
+}
+
+/** Applies an hour and minute to the current due date, or to today. */
+private fun applyDueTime(dueAtMillis: Long?, hour: Int, minute: Int, zone: ZoneId): Long {
+    val date = dueAtMillis?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        ?: LocalDate.now(zone)
+    return date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
 }
