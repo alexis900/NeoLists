@@ -17,6 +17,8 @@
   personas y capa monocroma para los iconos temáticos de Android 13+.
 - Eliminar una tarea pide confirmación: ni el botón de papelera ni el swipe
   lateral borran al primer toque.
+- Marcar una tarea como completada solo se hace desde la casilla; tocar la
+  tarjeta ya no la marca por accidente.
 
 ## 0.2.6
 
