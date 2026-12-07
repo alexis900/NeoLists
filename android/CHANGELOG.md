@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.11
+
+### Added
+
+- Acción **Completar** en la notificación del recordatorio: marca la tarea como
+  hecha y detiene la repetición sin abrir la app.
+
 ## 0.2.10
 
 ### Added

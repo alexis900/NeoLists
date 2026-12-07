@@ -3,4 +3,6 @@
     <string name="notification_channel_tasks">Recordatorios de tareas</string>
     <string name="notification_channel_tasks_desc">Avisos cuando una tarea alcanza su fecha límite</string>
     <string name="notification_due_text">Fecha límite alcanzada</string>
+
+    <string name="notification_action_complete">Completar</string>
 </resources>

@@ -161,6 +161,22 @@ object TaskNotifications {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
 
+        val completeIntent = Intent(context, TaskActionReceiver::class.java).apply {
+            action = TaskActionReceiver.ACTION_COMPLETE_TASK
+            putExtra(TaskActionReceiver.EXTRA_TASK_ID, taskId)
+        }
+        val completePendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId(taskId) + 1,
+            completeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        builder.addAction(
+            android.R.drawable.checkbox_on_background,
+            context.getString(R.string.notification_action_complete),
+            completePendingIntent
+        )
+
         context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
             launch.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             val pendingIntent = PendingIntent.getActivity(
