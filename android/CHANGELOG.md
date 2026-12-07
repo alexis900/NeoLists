@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.12
+
+### Fixed
+
+- Los recordatorios usan alarmas exactas (`AlarmManager`) en lugar de WorkManager,
+  así que suenan a su hora aunque la app esté cerrada o el móvil entre en Doze.
+  Se reprograman al reiniciar el teléfono o actualizar la app.
+
 ## 0.2.11
 
 ### Added

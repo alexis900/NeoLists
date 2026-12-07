@@ -86,6 +86,16 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE id = :taskId LIMIT 1")
     suspend fun getById(taskId: String): TaskEntity?
 
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE deletedAtMillis IS NULL
+          AND status = 'open'
+          AND dueAtMillis IS NOT NULL
+        """
+    )
+    suspend fun openWithDueAt(): List<TaskEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(task: TaskEntity)
 

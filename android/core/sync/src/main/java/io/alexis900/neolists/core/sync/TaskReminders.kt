@@ -2,9 +2,11 @@ package io.alexis900.neolists.core.sync
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,18 +16,18 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.alexis900.neolists.core.auth.SessionStore
 import io.alexis900.neolists.core.database.TaskDao
 import io.alexis900.neolists.core.model.TaskStatus
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -41,7 +43,8 @@ class TaskReminderScheduler @Inject constructor(
 ) {
     fun schedule(taskId: String, dueAtMillis: Long?) {
         if (dueAtMillis == null) {
-            WorkManager.getInstance(context).cancelUniqueWork(workName(taskId))
+            cancelAlarm(taskId)
+            TaskNotifications.cancel(context, taskId)
             return
         }
         val delay = dueAtMillis - System.currentTimeMillis()
@@ -57,29 +60,15 @@ class TaskReminderScheduler @Inject constructor(
         scheduleIn(taskId, dueAtMillis, delay)
     }
 
-    /** Repeats the reminder while the task stays open; called by the worker. */
+    /** Repeats the reminder while the task stays open; called by the receiver. */
     suspend fun scheduleFollowUp(taskId: String, dueAtMillis: Long) {
         val minutes = sessionStore.getReminderRepeatMinutes()
         if (minutes <= 0) return
         scheduleIn(taskId, dueAtMillis, TimeUnit.MINUTES.toMillis(minutes.toLong()))
     }
 
-    private fun scheduleIn(taskId: String, dueAtMillis: Long, delayMillis: Long) {
-        val request = OneTimeWorkRequestBuilder<TaskReminderWorker>()
-            .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
-            .setInputData(
-                workDataOf(
-                    TaskReminderWorker.KEY_TASK_ID to taskId,
-                    TaskReminderWorker.KEY_DUE_AT to dueAtMillis
-                )
-            )
-            .build()
-        WorkManager.getInstance(context)
-            .enqueueUniqueWork(workName(taskId), ExistingWorkPolicy.REPLACE, request)
-    }
-
     fun cancel(taskId: String) {
-        WorkManager.getInstance(context).cancelUniqueWork(workName(taskId))
+        cancelAlarm(taskId)
         TaskNotifications.cancel(context, taskId)
     }
 
@@ -92,7 +81,106 @@ class TaskReminderScheduler @Inject constructor(
         }
     }
 
-    private fun workName(taskId: String) = "neolist_task_reminder_$taskId"
+    private fun scheduleIn(taskId: String, dueAtMillis: Long, delayMillis: Long) {
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
+        val triggerAt = System.currentTimeMillis() + delayMillis
+        val pending = alarmPendingIntent(taskId, dueAtMillis)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !alarmManager.canScheduleExactAlarms()
+        ) {
+            // No exact-alarm permission: still wake the device, best effort.
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+        } else {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+        }
+    }
+
+    private fun cancelAlarm(taskId: String) {
+        context.getSystemService(AlarmManager::class.java)
+            ?.cancel(alarmPendingIntent(taskId, null))
+    }
+
+    private fun alarmPendingIntent(taskId: String, dueAtMillis: Long?): PendingIntent {
+        val intent = Intent(context, TaskReminderReceiver::class.java).apply {
+            dueAtMillis?.let { putExtra(TaskReminderReceiver.EXTRA_DUE_AT, it) }
+            putExtra(TaskReminderReceiver.EXTRA_TASK_ID, taskId)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            taskId.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+}
+
+/** Fires at the exact due time and every repeat interval while the task is open. */
+@AndroidEntryPoint
+class TaskReminderReceiver : BroadcastReceiver() {
+    @Inject
+    lateinit var taskDao: TaskDao
+
+    @Inject
+    lateinit var reminders: TaskReminderScheduler
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val taskId = intent.getStringExtra(EXTRA_TASK_ID) ?: return
+        val expectedDueAt = intent.getLongExtra(EXTRA_DUE_AT, Long.MIN_VALUE)
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val task = taskDao.getById(taskId) ?: return@launch
+                if (task.deletedAtMillis != null || task.status != TaskStatus.OPEN.wire) {
+                    return@launch
+                }
+                if (task.dueAtMillis == null || task.dueAtMillis != expectedDueAt) {
+                    return@launch
+                }
+                TaskNotifications.notifyDue(context, task.id, task.title, task.notes)
+                reminders.scheduleFollowUp(task.id, expectedDueAt)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    companion object {
+        const val EXTRA_TASK_ID = "task_id"
+        const val EXTRA_DUE_AT = "due_at"
+    }
+}
+
+/** Restores exact alarms after a reboot or an app update. */
+@AndroidEntryPoint
+class TaskReminderBootReceiver : BroadcastReceiver() {
+    @Inject
+    lateinit var taskDao: TaskDao
+
+    @Inject
+    lateinit var reminders: TaskReminderScheduler
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
+            intent.action != Intent.ACTION_MY_PACKAGE_REPLACED
+        ) {
+            return
+        }
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                taskDao.openWithDueAt().forEach { task ->
+                    reminders.refresh(
+                        task.id,
+                        task.dueAtMillis,
+                        task.status,
+                        task.deletedAtMillis
+                    )
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
 }
 
 @HiltWorker
