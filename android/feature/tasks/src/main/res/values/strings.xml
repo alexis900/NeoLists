@@ -42,4 +42,6 @@
     <string name="tasks_empty_today">Nothing for today</string>
     <string name="tasks_empty_upcoming">Nothing upcoming</string>
     <string name="tasks_empty_search">No matching tasks</string>
+
+    <string name="tasks_priority_filter">Priority</string>
 </resources>

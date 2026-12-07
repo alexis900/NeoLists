@@ -42,4 +42,6 @@
     <string name="tasks_empty_today">Nada para hoy</string>
     <string name="tasks_empty_upcoming">Nada próximamente</string>
     <string name="tasks_empty_search">No hay tareas que coincidan</string>
+
+    <string name="tasks_priority_filter">Prioridad</string>
 </resources>
