@@ -32,4 +32,14 @@
     <string name="task_priority_high">High</string>
     <string name="task_save">Save</string>
     <string name="task_delete">Delete task</string>
+
+    <string name="tasks_view_today">Today</string>
+    <string name="tasks_view_upcoming">Upcoming</string>
+    <string name="tasks_view_all">All</string>
+    <string name="tasks_search_hint">Search tasks</string>
+    <string name="tasks_search_clear">Clear search</string>
+    <string name="tasks_priority_any">Any priority</string>
+    <string name="tasks_empty_today">Nothing for today</string>
+    <string name="tasks_empty_upcoming">Nothing upcoming</string>
+    <string name="tasks_empty_search">No matching tasks</string>
 </resources>

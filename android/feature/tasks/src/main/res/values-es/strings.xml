@@ -32,4 +32,14 @@
     <string name="task_priority_high">Alta</string>
     <string name="task_save">Guardar</string>
     <string name="task_delete">Eliminar tarea</string>
+
+    <string name="tasks_view_today">Hoy</string>
+    <string name="tasks_view_upcoming">Próximas</string>
+    <string name="tasks_view_all">Todas</string>
+    <string name="tasks_search_hint">Buscar tareas</string>
+    <string name="tasks_search_clear">Borrar búsqueda</string>
+    <string name="tasks_priority_any">Cualquier prioridad</string>
+    <string name="tasks_empty_today">Nada para hoy</string>
+    <string name="tasks_empty_upcoming">Nada próximamente</string>
+    <string name="tasks_empty_search">No hay tareas que coincidan</string>
 </resources>

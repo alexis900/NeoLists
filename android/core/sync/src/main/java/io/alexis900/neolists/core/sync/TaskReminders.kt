@@ -67,6 +67,13 @@ class TaskReminderScheduler @Inject constructor(
         scheduleIn(taskId, dueAtMillis, TimeUnit.MINUTES.toMillis(minutes.toLong()))
     }
 
+    /** Defers the reminder without touching the task's due date. */
+    fun snooze(taskId: String, dueAtMillis: Long?, minutes: Long) {
+        cancelAlarm(taskId)
+        if (dueAtMillis == null) return
+        scheduleIn(taskId, dueAtMillis, TimeUnit.MINUTES.toMillis(minutes))
+    }
+
     fun cancel(taskId: String) {
         cancelAlarm(taskId)
         TaskNotifications.cancel(context, taskId)
@@ -263,6 +270,22 @@ object TaskNotifications {
             android.R.drawable.checkbox_on_background,
             context.getString(R.string.notification_action_complete),
             completePendingIntent
+        )
+
+        val snoozeIntent = Intent(context, TaskActionReceiver::class.java).apply {
+            action = TaskActionReceiver.ACTION_SNOOZE_TASK
+            putExtra(TaskActionReceiver.EXTRA_TASK_ID, taskId)
+        }
+        val snoozePendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId(taskId) + 2,
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        builder.addAction(
+            android.R.drawable.ic_menu_recent_history,
+            context.getString(R.string.notification_action_snooze),
+            snoozePendingIntent
         )
 
         context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->

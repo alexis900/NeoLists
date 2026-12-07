@@ -5,4 +5,6 @@
     <string name="notification_due_text">Due date reached</string>
 
     <string name="notification_action_complete">Complete</string>
+
+    <string name="notification_action_snooze">Snooze 1 h</string>
 </resources>

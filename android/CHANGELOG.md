@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.13
+
+### Added
+
+- Vistas **Hoy / Próximas / Todas** en Tareas, con búsqueda por texto y filtro
+  por prioridad.
+- Acción **Posponer 1 h** en la notificación del recordatorio; pospone el aviso
+  sin cambiar la fecha de la tarea.
+
 ## 0.2.12
 
 ### Fixed

@@ -24,18 +24,23 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -101,13 +106,18 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
 
+enum class TaskView { TODAY, UPCOMING, ALL }
+
 data class TasksUiState(
     val workspaces: List<Workspace> = emptyList(),
     val selectedWorkspaceId: String? = null,
     val tasks: List<Task> = emptyList(),
     val membersByWorkspace: Map<String, List<WorkspaceMember>> = emptyMap(),
     val showCompleted: Boolean = false,
-    val syncSummary: SyncSummary = SyncSummary.Synced
+    val syncSummary: SyncSummary = SyncSummary.Synced,
+    val view: TaskView = TaskView.ALL,
+    val searchQuery: String = "",
+    val priorityFilter: TaskPriority? = null
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -119,6 +129,9 @@ class TasksViewModel @Inject constructor(
 ) : ViewModel() {
     private val selectedWorkspaceId = MutableStateFlow<String?>(null)
     private val showCompleted = MutableStateFlow(false)
+    private val view = MutableStateFlow(TaskView.ALL)
+    private val searchQuery = MutableStateFlow("")
+    private val priorityFilter = MutableStateFlow<TaskPriority?>(null)
 
     private val tasksFlow = selectedWorkspaceId.flatMapLatest { wsId ->
         taskRepository.observeTasks(wsId)
@@ -138,7 +151,10 @@ class TasksViewModel @Inject constructor(
         tasksFlow,
         membersFlow,
         showCompleted,
-        syncRepository.syncSummaryFlow
+        syncRepository.syncSummaryFlow,
+        view,
+        searchQuery,
+        priorityFilter
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val workspaces = values[0] as List<Workspace>
@@ -149,17 +165,77 @@ class TasksViewModel @Inject constructor(
         val members = values[3] as Map<String, List<WorkspaceMember>>
         val completed = values[4] as Boolean
         val syncSummary = values[5] as SyncSummary
+        val currentView = values[6] as TaskView
+        val query = values[7] as String
+        val priority = values[8] as TaskPriority?
 
-        val filtered = if (completed) allTasks else allTasks.filter { it.status == TaskStatus.OPEN }
+        val zone = ZoneId.systemDefault()
+        val endOfToday = LocalDate.now(zone)
+            .plusDays(1)
+            .atStartOfDay(zone)
+            .toInstant()
+            .toEpochMilli()
+        val scoped = if (selWs == null) {
+            allTasks
+        } else {
+            allTasks.filter { it.workspaceId == selWs }
+        }
+        val byView = when (currentView) {
+            TaskView.TODAY -> scoped
+                .filter { task ->
+                    val due = task.dueAtMillis
+                    task.status == TaskStatus.OPEN && due != null && due < endOfToday
+                }
+                .sortedBy { it.dueAtMillis }
+            TaskView.UPCOMING -> scoped
+                .filter { task ->
+                    val due = task.dueAtMillis
+                    task.status == TaskStatus.OPEN && due != null && due >= endOfToday
+                }
+                .sortedBy { it.dueAtMillis }
+            TaskView.ALL -> if (completed) {
+                scoped
+            } else {
+                scoped.filter { it.status == TaskStatus.OPEN }
+            }
+        }
+        val bySearch = if (query.isBlank()) {
+            byView
+        } else {
+            byView.filter {
+                it.title.contains(query, ignoreCase = true) ||
+                    it.notes.contains(query, ignoreCase = true)
+            }
+        }
+        val filtered = if (priority == null) {
+            bySearch
+        } else {
+            bySearch.filter { it.priority == priority }
+        }
         TasksUiState(
             workspaces = workspaces,
             selectedWorkspaceId = selWs,
             tasks = filtered,
             membersByWorkspace = members,
             showCompleted = completed,
-            syncSummary = syncSummary
+            syncSummary = syncSummary,
+            view = currentView,
+            searchQuery = query,
+            priorityFilter = priority
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
+
+    fun selectView(value: TaskView) {
+        view.value = value
+    }
+
+    fun setSearchQuery(value: String) {
+        searchQuery.value = value
+    }
+
+    fun setPriorityFilter(value: TaskPriority?) {
+        priorityFilter.value = value
+    }
 
     fun selectWorkspace(workspaceId: String?) {
         selectedWorkspaceId.value = workspaceId
@@ -213,6 +289,22 @@ class TasksViewModel @Inject constructor(
     }
 }
 
+@Composable
+private fun taskViewLabel(view: TaskView): String = when (view) {
+    TaskView.TODAY -> stringResource(R.string.tasks_view_today)
+    TaskView.UPCOMING -> stringResource(R.string.tasks_view_upcoming)
+    TaskView.ALL -> stringResource(R.string.tasks_view_all)
+}
+
+@Composable
+private fun priorityFilterLabel(priority: TaskPriority?): String = when (priority) {
+    null -> stringResource(R.string.tasks_priority_any)
+    TaskPriority.HIGH -> stringResource(R.string.task_priority_high)
+    TaskPriority.MEDIUM -> stringResource(R.string.task_priority_medium)
+    TaskPriority.LOW -> stringResource(R.string.task_priority_low)
+    TaskPriority.NONE -> stringResource(R.string.task_priority_none)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksScreen(
@@ -222,6 +314,7 @@ fun TasksScreen(
     var showCreateSheet by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Task?>(null) }
     var detailTask by remember { mutableStateOf<Task?>(null) }
+    var showPriorityMenu by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -269,25 +362,88 @@ fun TasksScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TaskView.entries.forEach { value ->
+                    FilterChip(
+                        selected = state.view == value,
+                        onClick = { viewModel.selectView(value) },
+                        label = { Text(taskViewLabel(value)) }
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = state.searchQuery,
+                    onValueChange = viewModel::setSearchQuery,
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text(stringResource(R.string.tasks_search_hint)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (state.searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.tasks_search_clear)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true
+                )
+                Box {
+                    OutlinedButton(onClick = { showPriorityMenu = true }) {
+                        Text(priorityFilterLabel(state.priorityFilter))
+                    }
+                    DropdownMenu(
+                        expanded = showPriorityMenu,
+                        onDismissRequest = { showPriorityMenu = false }
+                    ) {
+                        listOf(
+                            null to R.string.tasks_priority_any,
+                            TaskPriority.HIGH to R.string.task_priority_high,
+                            TaskPriority.MEDIUM to R.string.task_priority_medium,
+                            TaskPriority.LOW to R.string.task_priority_low,
+                            TaskPriority.NONE to R.string.task_priority_none
+                        ).forEach { (value, label) ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(label)) },
+                                onClick = {
+                                    viewModel.setPriorityFilter(value)
+                                    showPriorityMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
             WorkspaceSwitcherRow(
                 workspaces = state.workspaces,
                 selectedWorkspaceId = state.selectedWorkspaceId,
                 onSelectWorkspace = viewModel::selectWorkspace
             )
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = !state.showCompleted,
-                    onClick = { if (state.showCompleted) viewModel.toggleShowCompleted() },
-                    label = { Text(stringResource(R.string.tasks_filter_open)) }
-                )
-                FilterChip(
-                    selected = state.showCompleted,
-                    onClick = { if (!state.showCompleted) viewModel.toggleShowCompleted() },
-                    label = { Text(stringResource(R.string.tasks_filter_completed)) }
-                )
+            if (state.view == TaskView.ALL) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = !state.showCompleted,
+                        onClick = { if (state.showCompleted) viewModel.toggleShowCompleted() },
+                        label = { Text(stringResource(R.string.tasks_filter_open)) }
+                    )
+                    FilterChip(
+                        selected = state.showCompleted,
+                        onClick = { if (!state.showCompleted) viewModel.toggleShowCompleted() },
+                        label = { Text(stringResource(R.string.tasks_filter_completed)) }
+                    )
+                }
             }
 
             if (state.tasks.isEmpty()) {
@@ -296,7 +452,14 @@ fun TasksScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = stringResource(R.string.tasks_empty),
+                        text = stringResource(
+                            when {
+                                state.searchQuery.isNotBlank() -> R.string.tasks_empty_search
+                                state.view == TaskView.TODAY -> R.string.tasks_empty_today
+                                state.view == TaskView.UPCOMING -> R.string.tasks_empty_upcoming
+                                else -> R.string.tasks_empty
+                            }
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
