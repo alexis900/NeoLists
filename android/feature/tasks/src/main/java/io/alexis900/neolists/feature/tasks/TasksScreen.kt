@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -199,6 +200,7 @@ fun TasksScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateSheet by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<Task?>(null) }
 
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -293,12 +295,38 @@ fun TasksScreen(
                                 ?.firstOrNull { it.userId == task.assignedToUserId }
                                 ?.displayName,
                             onToggle = { viewModel.toggleCompleted(task.id) },
-                            onDelete = { viewModel.deleteTask(task.id) }
+                            onDelete = { pendingDelete = task }
                         )
                     }
                 }
             }
         }
+    }
+
+    pendingDelete?.let { task ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(R.string.tasks_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.tasks_delete_confirm_body, task.title)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteTask(task.id)
+                        pendingDelete = null
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.tasks_delete_confirm_action),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text(stringResource(R.string.task_due_cancel))
+                }
+            }
+        )
     }
 
     if (showCreateSheet && state.workspaces.isNotEmpty()) {

@@ -19,4 +19,8 @@
     <string name="task_due_tomorrow">Vence mañana</string>
     <string name="task_due_on">Vence el %1$s</string>
     <string name="task_due_overdue">Vencida · %1$s</string>
+
+    <string name="tasks_delete_confirm_title">¿Eliminar la tarea?</string>
+    <string name="tasks_delete_confirm_body">«%1$s» se eliminará del espacio.</string>
+    <string name="tasks_delete_confirm_action">Eliminar</string>
 </resources>
