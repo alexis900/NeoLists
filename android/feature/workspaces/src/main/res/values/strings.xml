@@ -58,4 +58,13 @@
     <string name="role_admin">admin</string>
     <string name="role_member">member</string>
     <string name="role_viewer">viewer</string>
+
+    <string name="settings_reminders">Reminders</string>
+    <string name="settings_reminders_body">While a task with a due date is still open, repeat its notification.</string>
+    <string name="settings_reminder_repeat_off">Don\'t repeat</string>
+    <string name="settings_reminder_repeat_30m">Every 30 minutes</string>
+    <string name="settings_reminder_repeat_1h">Every hour</string>
+    <string name="settings_reminder_repeat_2h">Every 2 hours</string>
+    <string name="settings_reminder_repeat_4h">Every 4 hours</string>
+    <string name="settings_reminder_repeat_8h">Every 8 hours</string>
 </resources>

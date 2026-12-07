@@ -106,6 +106,17 @@ class MainViewModel @Inject constructor(
             SessionStore.DEFAULT_BIOMETRIC_TIMEOUT_SECONDS
         )
 
+    val reminderRepeatMinutes: StateFlow<Int> = sessionStore.reminderRepeatFlow
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            SessionStore.DEFAULT_REMINDER_REPEAT_MINUTES
+        )
+
+    fun setReminderRepeat(minutes: Int) {
+        viewModelScope.launch { sessionStore.setReminderRepeatMinutes(minutes) }
+    }
+
     fun setBiometricLock(enabled: Boolean) {
         viewModelScope.launch {
             if (enabled) {
@@ -208,6 +219,7 @@ private fun NeoListRoot(
     val rootState by viewModel.rootState.collectAsStateWithLifecycle()
     val biometricEnabled by viewModel.biometricLockEnabled.collectAsStateWithLifecycle()
     val biometricTimeoutSeconds by viewModel.biometricTimeoutSeconds.collectAsStateWithLifecycle()
+    val reminderRepeatMinutes by viewModel.reminderRepeatMinutes.collectAsStateWithLifecycle()
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context as? FragmentActivity
@@ -296,6 +308,8 @@ private fun NeoListRoot(
                 biometricAvailable = biometricReady,
                 biometricTimeoutSeconds = biometricTimeoutSeconds,
                 onBiometricTimeoutChange = viewModel::setBiometricTimeout,
+                reminderRepeatMinutes = reminderRepeatMinutes,
+                onReminderRepeatChange = viewModel::setReminderRepeat,
                 theme = theme,
                 onThemeChange = viewModel::setTheme,
                 onEnableBiometric = {
@@ -336,6 +350,8 @@ private fun HomeScaffold(
     biometricAvailable: Boolean,
     biometricTimeoutSeconds: Int,
     onBiometricTimeoutChange: (Int) -> Unit,
+    reminderRepeatMinutes: Int,
+    onReminderRepeatChange: (Int) -> Unit,
     theme: String,
     onThemeChange: (String) -> Unit,
     onEnableBiometric: () -> Unit,
@@ -410,6 +426,8 @@ private fun HomeScaffold(
                     biometricAvailable = biometricAvailable,
                     biometricTimeoutSeconds = biometricTimeoutSeconds,
                     onBiometricTimeoutChange = onBiometricTimeoutChange,
+                    reminderRepeatMinutes = reminderRepeatMinutes,
+                    onReminderRepeatChange = onReminderRepeatChange,
                     theme = theme,
                     onThemeChange = onThemeChange,
                     onEnableBiometric = onEnableBiometric,

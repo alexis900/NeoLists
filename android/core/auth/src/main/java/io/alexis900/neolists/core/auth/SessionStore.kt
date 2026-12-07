@@ -70,6 +70,7 @@ class SessionStore @Inject constructor(
     private val keyServerUrl = stringPreferencesKey("server_url_v1")
     private val keyBiometricLock = booleanPreferencesKey("biometric_lock_v1")
     private val keyBiometricTimeout = intPreferencesKey("biometric_timeout_seconds_v1")
+    private val keyReminderRepeat = intPreferencesKey("reminder_repeat_minutes_v1")
     private val keyTheme = stringPreferencesKey("theme_v1")
 
     /** Session decrypted after BiometricPrompt.CryptoObject in this process. */
@@ -116,6 +117,20 @@ class SessionStore @Inject constructor(
     suspend fun setBiometricTimeout(seconds: Int) {
         context.authDataStore.edit { prefs ->
             prefs[keyBiometricTimeout] = seconds.coerceIn(0, MAX_BIOMETRIC_TIMEOUT_SECONDS)
+        }
+    }
+
+    /** Minutes between repeated reminders for open due tasks; 0 disables them. */
+    val reminderRepeatFlow: Flow<Int> = context.authDataStore.data.map { prefs ->
+        prefs[keyReminderRepeat] ?: DEFAULT_REMINDER_REPEAT_MINUTES
+    }
+
+    suspend fun getReminderRepeatMinutes(): Int =
+        context.authDataStore.data.first()[keyReminderRepeat] ?: DEFAULT_REMINDER_REPEAT_MINUTES
+
+    suspend fun setReminderRepeatMinutes(minutes: Int) {
+        context.authDataStore.edit { prefs ->
+            prefs[keyReminderRepeat] = minutes.coerceIn(0, MAX_REMINDER_REPEAT_MINUTES)
         }
     }
 
@@ -285,6 +300,11 @@ class SessionStore @Inject constructor(
     companion object {
         const val DEFAULT_BIOMETRIC_TIMEOUT_SECONDS = 30
         const val MAX_BIOMETRIC_TIMEOUT_SECONDS = 3600
+        const val DEFAULT_REMINDER_REPEAT_MINUTES = 120
+        const val MAX_REMINDER_REPEAT_MINUTES = 24 * 60
+
+        /** Selectable repeat intervals in minutes; 0 disables repetition. */
+        val REMINDER_REPEAT_OPTIONS = listOf(0, 30, 60, 120, 240, 480)
 
         private val AAD = "neolist-session-v1".toByteArray(Charsets.UTF_8)
     }

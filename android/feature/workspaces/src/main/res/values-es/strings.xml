@@ -58,4 +58,13 @@
     <string name="role_admin">administrador</string>
     <string name="role_member">miembro</string>
     <string name="role_viewer">lector</string>
+
+    <string name="settings_reminders">Recordatorios</string>
+    <string name="settings_reminders_body">Mientras una tarea con fecha límite siga abierta, repite su notificación.</string>
+    <string name="settings_reminder_repeat_off">No repetir</string>
+    <string name="settings_reminder_repeat_30m">Cada 30 minutos</string>
+    <string name="settings_reminder_repeat_1h">Cada hora</string>
+    <string name="settings_reminder_repeat_2h">Cada 2 horas</string>
+    <string name="settings_reminder_repeat_4h">Cada 4 horas</string>
+    <string name="settings_reminder_repeat_8h">Cada 8 horas</string>
 </resources>

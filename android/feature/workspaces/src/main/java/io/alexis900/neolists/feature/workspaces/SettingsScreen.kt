@@ -46,6 +46,17 @@ private fun timeoutLabel(seconds: Int): String = when (seconds) {
     else -> "$seconds s"
 }
 
+@Composable
+private fun reminderRepeatLabel(minutes: Int): String = when (minutes) {
+    0 -> stringResource(R.string.settings_reminder_repeat_off)
+    30 -> stringResource(R.string.settings_reminder_repeat_30m)
+    60 -> stringResource(R.string.settings_reminder_repeat_1h)
+    120 -> stringResource(R.string.settings_reminder_repeat_2h)
+    240 -> stringResource(R.string.settings_reminder_repeat_4h)
+    480 -> stringResource(R.string.settings_reminder_repeat_8h)
+    else -> "$minutes min"
+}
+
 /** Profile, security and application details. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +67,8 @@ fun SettingsScreen(
     biometricAvailable: Boolean,
     biometricTimeoutSeconds: Int,
     onBiometricTimeoutChange: (Int) -> Unit,
+    reminderRepeatMinutes: Int,
+    onReminderRepeatChange: (Int) -> Unit,
     theme: String,
     onThemeChange: (String) -> Unit,
     onEnableBiometric: () -> Unit,
@@ -66,6 +79,7 @@ fun SettingsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showTimeoutMenu by remember { mutableStateOf(false) }
+    var showReminderMenu by remember { mutableStateOf(false) }
 
     fun openBiometricSettings() {
         val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -181,6 +195,34 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                        Text(
+                            text = stringResource(R.string.settings_reminders),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Box {
+                            OutlinedButton(onClick = { showReminderMenu = true }) {
+                                Text(reminderRepeatLabel(reminderRepeatMinutes))
+                            }
+                            DropdownMenu(
+                                expanded = showReminderMenu,
+                                onDismissRequest = { showReminderMenu = false }
+                            ) {
+                                listOf(0, 30, 60, 120, 240, 480).forEach { minutes ->
+                                    DropdownMenuItem(
+                                        text = { Text(reminderRepeatLabel(minutes)) },
+                                        onClick = {
+                                            onReminderRepeatChange(minutes)
+                                            showReminderMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.settings_reminders_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

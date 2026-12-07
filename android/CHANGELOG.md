@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.9
+
+### Added
+
+- El intervalo de repetición de los recordatorios es configurable en
+  **Ajustes → Recordatorios**: no repetir, 30 minutos, 1, 2, 4 u 8 horas
+  (por defecto, 2 horas).
+
 ## 0.2.8
 
 ### Added

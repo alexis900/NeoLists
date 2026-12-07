@@ -22,6 +22,7 @@ import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.alexis900.neolists.core.auth.SessionStore
 import io.alexis900.neolists.core.database.TaskDao
 import io.alexis900.neolists.core.model.TaskStatus
 import java.util.concurrent.TimeUnit
@@ -35,7 +36,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class TaskReminderScheduler @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val sessionStore: SessionStore
 ) {
     fun schedule(taskId: String, dueAtMillis: Long?) {
         if (dueAtMillis == null) {
@@ -56,8 +58,10 @@ class TaskReminderScheduler @Inject constructor(
     }
 
     /** Repeats the reminder while the task stays open; called by the worker. */
-    fun scheduleFollowUp(taskId: String, dueAtMillis: Long) {
-        scheduleIn(taskId, dueAtMillis, REPEAT_INTERVAL_MS)
+    suspend fun scheduleFollowUp(taskId: String, dueAtMillis: Long) {
+        val minutes = sessionStore.getReminderRepeatMinutes()
+        if (minutes <= 0) return
+        scheduleIn(taskId, dueAtMillis, TimeUnit.MINUTES.toMillis(minutes.toLong()))
     }
 
     private fun scheduleIn(taskId: String, dueAtMillis: Long, delayMillis: Long) {
@@ -182,9 +186,6 @@ object TaskNotifications {
 
     private fun notificationId(taskId: String): Int = taskId.hashCode()
 }
-
-/** How often an unfinished task keeps reminding after its due time. */
-private val REPEAT_INTERVAL_MS = TimeUnit.HOURS.toMillis(2)
 
 /** First nudge for a task whose due time already passed when it was scheduled. */
 private const val IMMEDIATE_REMINDER_MS = 60_000L
