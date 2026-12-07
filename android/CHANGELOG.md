@@ -15,10 +15,10 @@
 
 - Nuevo icono adaptativo: fondo con gradiente azul marino, checklist con dos
   personas y capa monocroma para los iconos temáticos de Android 13+.
-- Eliminar una tarea pide confirmación: ni el botón de papelera ni el swipe
-  lateral borran al primer toque.
-- Marcar una tarea como completada solo se hace desde la casilla; tocar la
-  tarjeta ya no la marca por accidente.
+- Tocar una tarea abre su detalle para editar título, notas, prioridad y
+  fecha. La casilla sigue siendo lo único que la marca como completada.
+- Eliminar una tarea pide confirmación desde el detalle o con el swipe lateral;
+  la fila ya no tiene papelera.
 
 ## 0.2.6
 

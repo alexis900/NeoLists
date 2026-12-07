@@ -23,4 +23,13 @@
     <string name="tasks_delete_confirm_title">¿Eliminar la tarea?</string>
     <string name="tasks_delete_confirm_body">«%1$s» se eliminará del espacio.</string>
     <string name="tasks_delete_confirm_action">Eliminar</string>
+
+    <string name="task_detail_title">Detalle de la tarea</string>
+    <string name="task_priority_label">Prioridad</string>
+    <string name="task_priority_none">Sin prioridad</string>
+    <string name="task_priority_low">Baja</string>
+    <string name="task_priority_medium">Media</string>
+    <string name="task_priority_high">Alta</string>
+    <string name="task_save">Guardar</string>
+    <string name="task_delete">Eliminar tarea</string>
 </resources>

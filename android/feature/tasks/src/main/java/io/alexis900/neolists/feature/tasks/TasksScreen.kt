@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +36,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -184,6 +184,19 @@ class TasksViewModel @Inject constructor(
         }
     }
 
+    fun updateTask(
+        taskId: String,
+        title: String,
+        notes: String,
+        priority: TaskPriority,
+        dueAtMillis: Long?,
+        assignedToUserId: String?
+    ) {
+        viewModelScope.launch {
+            taskRepository.updateTask(taskId, title, notes, priority, dueAtMillis, assignedToUserId)
+        }
+    }
+
     fun toggleCompleted(taskId: String) {
         viewModelScope.launch { taskRepository.toggleTaskCompleted(taskId) }
     }
@@ -205,6 +218,7 @@ fun TasksScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateSheet by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Task?>(null) }
+    var detailTask by remember { mutableStateOf<Task?>(null) }
 
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -328,13 +342,35 @@ fun TasksScreen(
                                     ?.firstOrNull { it.userId == task.assignedToUserId }
                                     ?.displayName,
                                 onToggle = { viewModel.toggleCompleted(task.id) },
-                                onDelete = { pendingDelete = task }
+                                onOpen = { detailTask = task }
                             )
                         }
                     }
                 }
             }
         }
+    }
+
+    detailTask?.let { task ->
+        TaskDetailSheet(
+            task = task,
+            onDismiss = { detailTask = null },
+            onSave = { title, notes, priority, dueAtMillis ->
+                viewModel.updateTask(
+                    taskId = task.id,
+                    title = title,
+                    notes = notes,
+                    priority = priority,
+                    dueAtMillis = dueAtMillis,
+                    assignedToUserId = task.assignedToUserId
+                )
+                detailTask = null
+            },
+            onDelete = {
+                detailTask = null
+                pendingDelete = task
+            }
+        )
     }
 
     pendingDelete?.let { task ->
@@ -384,7 +420,7 @@ private fun TaskCard(
     workspace: Workspace?,
     assigneeName: String?,
     onToggle: () -> Unit,
-    onDelete: () -> Unit
+    onOpen: () -> Unit
 ) {
     val completed = task.status == TaskStatus.COMPLETED
     Card(
@@ -393,6 +429,7 @@ private fun TaskCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(onClick = onOpen)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -437,13 +474,6 @@ private fun TaskCard(
             if (assigneeName != null) {
                 AvatarInitialsBadge(displayName = assigneeName)
                 Spacer(Modifier.width(4.dp))
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = stringResource(R.string.tasks_delete_cd),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
@@ -558,6 +588,131 @@ private fun QuickCreateTaskSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.task_add))
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    if (showDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = dueAtMillis?.let { dueAtToPickerMillis(it, zone) }
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { selected ->
+                            dueAtMillis = pickerDateToLocalNineAm(selected, zone)
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text(stringResource(R.string.task_due_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(stringResource(R.string.task_due_cancel))
+                }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TaskDetailSheet(
+    task: Task,
+    onDismiss: () -> Unit,
+    onSave: (title: String, notes: String, priority: TaskPriority, dueAtMillis: Long?) -> Unit,
+    onDelete: () -> Unit
+) {
+    var title by remember(task.id) { mutableStateOf(task.title) }
+    var notes by remember(task.id) { mutableStateOf(task.notes) }
+    var priority by remember(task.id) { mutableStateOf(task.priority) }
+    var dueAtMillis by remember(task.id) { mutableStateOf(task.dueAtMillis) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    val zone = remember { ZoneId.systemDefault() }
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.task_detail_title),
+                style = MaterialTheme.typography.titleMedium
+            )
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text(stringResource(R.string.task_title_label)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text(stringResource(R.string.task_notes_label)) },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = stringResource(R.string.task_priority_label),
+                style = MaterialTheme.typography.titleSmall
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    TaskPriority.NONE to R.string.task_priority_none,
+                    TaskPriority.LOW to R.string.task_priority_low,
+                    TaskPriority.MEDIUM to R.string.task_priority_medium,
+                    TaskPriority.HIGH to R.string.task_priority_high
+                ).forEach { (value, label) ->
+                    FilterChip(
+                        selected = priority == value,
+                        onClick = { priority = value },
+                        label = { Text(stringResource(label)) }
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = { showDatePicker = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.DateRange, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    dueAtMillis?.let {
+                        Instant.ofEpochMilli(it).atZone(zone).toLocalDate().format(dateFormatter)
+                    } ?: stringResource(R.string.task_due_label)
+                )
+            }
+            if (dueAtMillis != null) {
+                TextButton(onClick = { dueAtMillis = null }) {
+                    Text(stringResource(R.string.task_due_clear))
+                }
+            }
+            Button(
+                onClick = { onSave(title, notes, priority, dueAtMillis) },
+                enabled = title.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.task_save))
+            }
+            OutlinedButton(
+                onClick = onDelete,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = stringResource(R.string.task_delete),
+                    color = MaterialTheme.colorScheme.error
+                )
             }
             Spacer(Modifier.height(16.dp))
         }

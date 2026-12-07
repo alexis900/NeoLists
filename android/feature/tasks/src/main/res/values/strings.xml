@@ -23,4 +23,13 @@
     <string name="tasks_delete_confirm_title">Delete task?</string>
     <string name="tasks_delete_confirm_body">“%1$s” will be removed from the space.</string>
     <string name="tasks_delete_confirm_action">Delete</string>
+
+    <string name="task_detail_title">Task details</string>
+    <string name="task_priority_label">Priority</string>
+    <string name="task_priority_none">None</string>
+    <string name="task_priority_low">Low</string>
+    <string name="task_priority_medium">Medium</string>
+    <string name="task_priority_high">High</string>
+    <string name="task_save">Save</string>
+    <string name="task_delete">Delete task</string>
 </resources>
