@@ -74,7 +74,6 @@ La sección **Ajustes → Seguridad** permite:
 
 Controles de seguridad:
 
-- `FLAG_SECURE`: sin capturas ni miniatura en recientes.
 - Re-bloqueo tras el timeout configurado.
 - La sesión se guarda cifrada con AES-256-GCM y su clave se envuelve con una
   clave RSA-OAEP de Android Keystore que exige autenticación biométrica fuerte

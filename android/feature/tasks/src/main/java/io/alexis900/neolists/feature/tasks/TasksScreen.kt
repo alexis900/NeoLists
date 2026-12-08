@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -83,9 +84,11 @@ import io.alexis900.neolists.core.designsystem.components.AvatarInitialsBadge
 import io.alexis900.neolists.core.designsystem.components.SpaceKindBadge
 import io.alexis900.neolists.core.designsystem.components.SyncStatusPill
 import io.alexis900.neolists.core.designsystem.components.WorkspaceSwitcherRow
+import io.alexis900.neolists.core.domain.LabelRepository
 import io.alexis900.neolists.core.domain.SyncRepository
 import io.alexis900.neolists.core.domain.TaskRepository
 import io.alexis900.neolists.core.domain.WorkspaceRepository
+import io.alexis900.neolists.core.model.Label
 import io.alexis900.neolists.core.model.LocalSyncState
 import io.alexis900.neolists.core.model.DueDateStatus
 import io.alexis900.neolists.core.model.DueDates
@@ -112,194 +115,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
 
-enum class TaskView { TODAY, UPCOMING, ALL }
-
-data class TasksUiState(
-    val workspaces: List<Workspace> = emptyList(),
-    val selectedWorkspaceId: String? = null,
-    val tasks: List<Task> = emptyList(),
-    val membersByWorkspace: Map<String, List<WorkspaceMember>> = emptyMap(),
-    val showCompleted: Boolean = false,
-    val syncSummary: SyncSummary = SyncSummary.Synced,
-    val view: TaskView = TaskView.ALL,
-    val searchQuery: String = "",
-    val priorityFilter: TaskPriority? = null
-)
-
-@OptIn(ExperimentalCoroutinesApi::class)
-@HiltViewModel
-class TasksViewModel @Inject constructor(
-    private val workspaceRepository: WorkspaceRepository,
-    private val taskRepository: TaskRepository,
-    private val syncRepository: SyncRepository
-) : ViewModel() {
-    private val selectedWorkspaceId = MutableStateFlow<String?>(null)
-    private val showCompleted = MutableStateFlow(false)
-    private val view = MutableStateFlow(TaskView.ALL)
-    private val searchQuery = MutableStateFlow("")
-    private val priorityFilter = MutableStateFlow<TaskPriority?>(null)
-
-    private val tasksFlow = selectedWorkspaceId.flatMapLatest { wsId ->
-        taskRepository.observeTasks(wsId)
-    }
-
-    private val membersFlow = selectedWorkspaceId.flatMapLatest { wsId ->
-        if (wsId != null) {
-            workspaceRepository.observeMembers(wsId).combine(flowOf(wsId)) { m, id -> mapOf(id to m) }
-        } else {
-            flowOf(emptyMap())
-        }
-    }
-
-    val uiState: StateFlow<TasksUiState> = combine(
-        workspaceRepository.observeWorkspaces(),
-        selectedWorkspaceId,
-        tasksFlow,
-        membersFlow,
-        showCompleted,
-        syncRepository.syncSummaryFlow,
-        view,
-        searchQuery,
-        priorityFilter
-    ) { values ->
-        @Suppress("UNCHECKED_CAST")
-        val workspaces = values[0] as List<Workspace>
-        val selWs = values[1] as String?
-        @Suppress("UNCHECKED_CAST")
-        val allTasks = values[2] as List<Task>
-        @Suppress("UNCHECKED_CAST")
-        val members = values[3] as Map<String, List<WorkspaceMember>>
-        val completed = values[4] as Boolean
-        val syncSummary = values[5] as SyncSummary
-        val currentView = values[6] as TaskView
-        val query = values[7] as String
-        val priority = values[8] as TaskPriority?
-
-        val zone = ZoneId.systemDefault()
-        val endOfToday = LocalDate.now(zone)
-            .plusDays(1)
-            .atStartOfDay(zone)
-            .toInstant()
-            .toEpochMilli()
-        val scoped = if (selWs == null) {
-            allTasks
-        } else {
-            allTasks.filter { it.workspaceId == selWs }
-        }
-        val byView = when (currentView) {
-            TaskView.TODAY -> scoped
-                .filter { task ->
-                    val due = task.dueAtMillis
-                    task.status == TaskStatus.OPEN && due != null && due < endOfToday
-                }
-                .sortedBy { it.dueAtMillis }
-            TaskView.UPCOMING -> scoped
-                .filter { task ->
-                    val due = task.dueAtMillis
-                    task.status == TaskStatus.OPEN && due != null && due >= endOfToday
-                }
-                .sortedBy { it.dueAtMillis }
-            TaskView.ALL -> if (completed) {
-                scoped
-            } else {
-                scoped.filter { it.status == TaskStatus.OPEN }
-            }
-        }
-        val bySearch = if (query.isBlank()) {
-            byView
-        } else {
-            byView.filter {
-                it.title.contains(query, ignoreCase = true) ||
-                    it.notes.contains(query, ignoreCase = true)
-            }
-        }
-        val filtered = if (priority == null) {
-            bySearch
-        } else {
-            bySearch.filter { it.priority == priority }
-        }
-        TasksUiState(
-            workspaces = workspaces,
-            selectedWorkspaceId = selWs,
-            tasks = filtered,
-            membersByWorkspace = members,
-            showCompleted = completed,
-            syncSummary = syncSummary,
-            view = currentView,
-            searchQuery = query,
-            priorityFilter = priority
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
-
-    fun selectView(value: TaskView) {
-        view.value = value
-    }
-
-    fun setSearchQuery(value: String) {
-        searchQuery.value = value
-    }
-
-    fun setPriorityFilter(value: TaskPriority?) {
-        priorityFilter.value = value
-    }
-
-    fun selectWorkspace(workspaceId: String?) {
-        selectedWorkspaceId.value = workspaceId
-    }
-
-    fun toggleShowCompleted() {
-        showCompleted.value = !showCompleted.value
-    }
-
-    fun createTask(
-        workspaceId: String,
-        title: String,
-        notes: String,
-        priority: TaskPriority,
-        dueAtMillis: Long?
-    ) {
-        viewModelScope.launch {
-            taskRepository.createTask(
-                workspaceId = workspaceId,
-                title = title,
-                notes = notes,
-                priority = priority,
-                dueAtMillis = dueAtMillis
-            )
-        }
-    }
-
-    fun updateTask(
-        taskId: String,
-        title: String,
-        notes: String,
-        priority: TaskPriority,
-        dueAtMillis: Long?,
-        assignedToUserId: String?
-    ) {
-        viewModelScope.launch {
-            taskRepository.updateTask(taskId, title, notes, priority, dueAtMillis, assignedToUserId)
-        }
-    }
-
-    fun toggleCompleted(taskId: String) {
-        viewModelScope.launch { taskRepository.toggleTaskCompleted(taskId) }
-    }
-
-    fun deleteTask(taskId: String) {
-        viewModelScope.launch { taskRepository.deleteTask(taskId) }
-    }
-
-    fun triggerSync() {
-        viewModelScope.launch { syncRepository.triggerSyncNow() }
-    }
-}
-
 @Composable
 private fun taskViewLabel(view: TaskView): String = when (view) {
     TaskView.TODAY -> stringResource(R.string.tasks_view_today)
     TaskView.UPCOMING -> stringResource(R.string.tasks_view_upcoming)
     TaskView.ALL -> stringResource(R.string.tasks_view_all)
+    TaskView.CALENDAR -> stringResource(R.string.tasks_view_calendar)
 }
 
 @Composable
@@ -321,6 +142,8 @@ fun TasksScreen(
     var pendingDelete by remember { mutableStateOf<Task?>(null) }
     var detailTask by remember { mutableStateOf<Task?>(null) }
     var showPriorityMenu by remember { mutableStateOf(false) }
+    var showLabelMenu by remember { mutableStateOf(false) }
+    var showLabelManager by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -338,12 +161,24 @@ fun TasksScreen(
     }
 
     val wsMap = remember(state.workspaces) { state.workspaces.associateBy { it.id } }
+    val canReorder = state.selectedWorkspaceId != null &&
+        state.view == TaskView.ALL &&
+        state.statusFilter == TaskStatusFilter.OPEN &&
+        state.searchQuery.isBlank() &&
+        state.priorityFilter == null &&
+        state.labelFilter == null
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.tasks_title)) },
                 actions = {
+                    IconButton(onClick = { showLabelManager = true }) {
+                        Icon(
+                            Icons.Rounded.Label,
+                            contentDescription = stringResource(R.string.labels_manage)
+                        )
+                    }
                     SyncStatusPill(
                         summary = state.syncSummary,
                         onClick = viewModel::triggerSync,
@@ -381,6 +216,7 @@ fun TasksScreen(
                         label = { Text(taskViewLabel(value)) }
                     )
                 }
+                if (state.view != TaskView.CALENDAR) {
                 Box {
                     FilterChip(
                         selected = state.priorityFilter != null,
@@ -416,34 +252,78 @@ fun TasksScreen(
                         }
                     }
                 }
-            }
-            TextField(
-                value = state.searchQuery,
-                onValueChange = viewModel::setSearchQuery,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                placeholder = { Text(stringResource(R.string.tasks_search_hint)) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (state.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                            Icon(
-                                Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.tasks_search_clear)
+                Box {
+                    FilterChip(
+                        selected = state.labelFilter != null,
+                        onClick = { showLabelMenu = true },
+                        label = {
+                            Text(
+                                state.labelFilter
+                                    ?.let { id -> state.labels.firstOrNull { it.id == id }?.name }
+                                    ?: stringResource(R.string.labels_filter)
                             )
                         }
+                    )
+                    DropdownMenu(
+                        expanded = showLabelMenu,
+                        onDismissRequest = { showLabelMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.labels_any)) },
+                            onClick = {
+                                viewModel.setLabelFilter(null)
+                                showLabelMenu = false
+                            }
+                        )
+                        state.labels.forEach { label ->
+                            DropdownMenuItem(
+                                text = { Text(label.name) },
+                                onClick = {
+                                    viewModel.setLabelFilter(label.id)
+                                    showLabelMenu = false
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.labels_manage)) },
+                            onClick = {
+                                showLabelMenu = false
+                                showLabelManager = true
+                            }
+                        )
                     }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
+                }
+                }
+            }
+            if (state.view != TaskView.CALENDAR) {
+                TextField(
+                    value = state.searchQuery,
+                    onValueChange = viewModel::setSearchQuery,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    placeholder = { Text(stringResource(R.string.tasks_search_hint)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (state.searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.tasks_search_clear)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    )
                 )
-            )
+            }
             WorkspaceSwitcherRow(
                 workspaces = state.workspaces,
                 selectedWorkspaceId = state.selectedWorkspaceId,
@@ -454,20 +334,36 @@ fun TasksScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip(
-                        selected = !state.showCompleted,
-                        onClick = { if (state.showCompleted) viewModel.toggleShowCompleted() },
-                        label = { Text(stringResource(R.string.tasks_filter_open)) }
-                    )
-                    FilterChip(
-                        selected = state.showCompleted,
-                        onClick = { if (!state.showCompleted) viewModel.toggleShowCompleted() },
-                        label = { Text(stringResource(R.string.tasks_filter_completed)) }
-                    )
+                    listOf(
+                        TaskStatusFilter.OPEN to R.string.tasks_filter_open,
+                        TaskStatusFilter.COMPLETED to R.string.tasks_filter_completed,
+                        TaskStatusFilter.ALL to R.string.tasks_filter_all
+                    ).forEach { (value, label) ->
+                        FilterChip(
+                            selected = state.statusFilter == value,
+                            onClick = { viewModel.setStatusFilter(value) },
+                            label = { Text(stringResource(label)) }
+                        )
+                    }
                 }
             }
 
-            if (state.tasks.isEmpty()) {
+            if (state.view == TaskView.CALENDAR) {
+                CalendarView(
+                    month = state.visibleMonth,
+                    tasks = state.calendarTasks,
+                    workspaces = state.workspaces,
+                    labels = state.labels,
+                    membersByWorkspace = state.membersByWorkspace,
+                    subtasksByParent = state.subtasksByParent,
+                    weekStart = state.weekStart,
+                    onPreviousMonth = viewModel::previousMonth,
+                    onNextMonth = viewModel::nextMonth,
+                    onToday = viewModel::goToToday,
+                    onToggle = viewModel::toggleCompleted,
+                    onOpen = { detailTask = it }
+                )
+            } else if (state.tasks.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -478,6 +374,8 @@ fun TasksScreen(
                                 state.searchQuery.isNotBlank() -> R.string.tasks_empty_search
                                 state.view == TaskView.TODAY -> R.string.tasks_empty_today
                                 state.view == TaskView.UPCOMING -> R.string.tasks_empty_upcoming
+                                state.statusFilter == TaskStatusFilter.COMPLETED ->
+                                    R.string.tasks_empty_completed
                                 else -> R.string.tasks_empty
                             }
                         ),
@@ -486,54 +384,22 @@ fun TasksScreen(
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(state.tasks, key = { it.id }) { task ->
-                        val ws = wsMap[task.workspaceId]
-                        val dismissState = rememberSwipeToDismissBoxState(
-                            confirmValueChange = { value ->
-                                if (value == SwipeToDismissBoxValue.EndToStart) {
-                                    pendingDelete = task
-                                }
-                                false
-                            }
-                        )
-                        SwipeToDismissBox(
-                            state = dismissState,
-                            enableDismissFromStartToEnd = false,
-                            enableDismissFromEndToStart = true,
-                            backgroundContent = {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(MaterialTheme.shapes.medium)
-                                        .background(MaterialTheme.colorScheme.errorContainer)
-                                        .padding(horizontal = 20.dp),
-                                    contentAlignment = Alignment.CenterEnd
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onErrorContainer
-                                    )
-                                }
-                            }
-                        ) {
-                            TaskCard(
-                                task = task,
-                                workspace = ws,
-                                assigneeName = state.membersByWorkspace[task.workspaceId]
-                                    ?.firstOrNull { it.userId == task.assignedToUserId }
-                                    ?.displayName,
-                                onToggle = { viewModel.toggleCompleted(task.id) },
-                                onOpen = { detailTask = task }
-                            )
-                        }
-                    }
-                }
+                TaskList(
+                    tasks = state.tasks,
+                    workspaces = wsMap,
+                    labels = state.labels,
+                    membersByWorkspace = state.membersByWorkspace,
+                    subtasksByParent = state.subtasksByParent,
+                    reorderEnabled = canReorder,
+                    hasMoreCompleted = state.hasMoreCompleted,
+                    showLoadMore = state.view == TaskView.ALL &&
+                        state.statusFilter != TaskStatusFilter.OPEN,
+                    onToggle = viewModel::toggleCompleted,
+                    onOpen = { detailTask = it },
+                    onDeleteRequest = { pendingDelete = it },
+                    onLoadMore = viewModel::loadMoreCompleted,
+                    onReorder = viewModel::reorderTasks
+                )
             }
         }
     }
@@ -541,18 +407,28 @@ fun TasksScreen(
     detailTask?.let { task ->
         TaskDetailSheet(
             task = task,
+            labels = state.labels.filter { it.workspaceId == task.workspaceId },
+            subtasks = state.subtasksByParent[task.id].orEmpty(),
+            defaultDueHour = state.defaultDueHour,
             onDismiss = { detailTask = null },
-            onSave = { title, notes, priority, dueAtMillis ->
+            onSave = { title, notes, priority, dueAtMillis, labelIds, recurrence ->
                 viewModel.updateTask(
                     taskId = task.id,
                     title = title,
                     notes = notes,
                     priority = priority,
                     dueAtMillis = dueAtMillis,
-                    assignedToUserId = task.assignedToUserId
+                    assignedToUserId = task.assignedToUserId,
+                    labelIds = labelIds,
+                    recurrence = recurrence
                 )
                 detailTask = null
             },
+            onAddSubtask = { title ->
+                viewModel.createSubtask(task.id, task.workspaceId, title)
+            },
+            onToggleSubtask = { subtaskId -> viewModel.toggleCompleted(subtaskId) },
+            onDeleteSubtask = { subtaskId -> viewModel.deleteTask(subtaskId) },
             onDelete = {
                 detailTask = null
                 pendingDelete = task
@@ -590,413 +466,29 @@ fun TasksScreen(
         val defaultWs = state.selectedWorkspaceId ?: state.workspaces.first().id
         QuickCreateTaskSheet(
             workspaces = state.workspaces,
+            allLabels = state.allLabels,
             initialWorkspaceId = defaultWs,
+            defaultDueHour = state.defaultDueHour,
             onDismiss = { showCreateSheet = false },
-            onCreate = { wsId, title, notes, priority, dueAt ->
+            onCreate = { wsId, title, notes, priority, dueAt, labelIds, recurrence ->
                 if (dueAt != null) requestNotificationsIfNeeded()
-                viewModel.createTask(wsId, title, notes, priority, dueAt)
+                viewModel.createTask(wsId, title, notes, priority, dueAt, labelIds, recurrence)
                 showCreateSheet = false
             }
         )
     }
-}
 
-@Composable
-private fun TaskCard(
-    task: Task,
-    workspace: Workspace?,
-    assigneeName: String?,
-    onToggle: () -> Unit,
-    onOpen: () -> Unit
-) {
-    val completed = task.status == TaskStatus.COMPLETED
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpen)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(checked = completed, onCheckedChange = { onToggle() })
-            Spacer(Modifier.width(8.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = task.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    textDecoration = if (completed) TextDecoration.LineThrough else TextDecoration.None
-                )
-                if (task.notes.isNotBlank()) {
-                    Text(
-                        text = task.notes,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2
-                    )
-                }
-                val dueAtMillis = task.dueAtMillis
-                if (dueAtMillis != null) {
-                    Spacer(Modifier.height(4.dp))
-                    DueDateLabel(dueAtMillis = dueAtMillis)
-                }
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (workspace != null) {
-                        SpaceKindBadge(kind = workspace.kind, spaceName = workspace.name)
-                    }
-                    if (task.priority != TaskPriority.NONE) {
-                        PriorityBadge(priority = task.priority)
-                    }
-                    if (task.localSyncState != LocalSyncState.SYNCED) {
-                        Text(
-                            text = stringResource(R.string.tasks_pending_sync),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-            if (assigneeName != null) {
-                AvatarInitialsBadge(displayName = assigneeName)
-                Spacer(Modifier.width(4.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun PriorityBadge(priority: TaskPriority) {
-    val (label, color) = when (priority) {
-        TaskPriority.LOW -> R.string.task_priority_low to MaterialTheme.colorScheme.tertiary
-        TaskPriority.MEDIUM -> R.string.task_priority_medium to MaterialTheme.colorScheme.primary
-        TaskPriority.HIGH -> R.string.task_priority_high to MaterialTheme.colorScheme.error
-        TaskPriority.NONE -> return
-    }
-    Text(
-        text = stringResource(label),
-        style = MaterialTheme.typography.labelSmall,
-        color = color,
-        modifier = Modifier
-            .clip(MaterialTheme.shapes.small)
-            .background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DueDateControls(
-    dueAtMillis: Long?,
-    onDueChange: (Long?) -> Unit
-) {
-    val zone = remember { ZoneId.systemDefault() }
-    val dateFormatter = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()) }
-    val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
-    val currentHour = dueAtMillis?.let { Instant.ofEpochMilli(it).atZone(zone).hour } ?: DUE_HOUR
-    val currentMinute = dueAtMillis?.let { Instant.ofEpochMilli(it).atZone(zone).minute } ?: 0
-
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(
-            onClick = { showDatePicker = true },
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(Icons.Rounded.DateRange, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                dueAtMillis?.let {
-                    Instant.ofEpochMilli(it).atZone(zone).toLocalDate().format(dateFormatter)
-                } ?: stringResource(R.string.task_due_label)
-            )
-        }
-        OutlinedButton(
-            onClick = { showTimePicker = true },
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(
-                dueAtMillis?.let {
-                    Instant.ofEpochMilli(it).atZone(zone).toLocalTime().format(timeFormatter)
-                } ?: String.format(Locale.getDefault(), "%02d:%02d", DUE_HOUR, 0)
-            )
-        }
-    }
-    if (dueAtMillis != null) {
-        TextButton(onClick = { onDueChange(null) }) {
-            Text(stringResource(R.string.task_due_clear))
-        }
-    }
-
-    if (showDatePicker) {
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = dueAtMillis?.let { dueAtToPickerMillis(it, zone) }
-        )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickerState.selectedDateMillis?.let { selected ->
-                            onDueChange(
-                                pickerDateToLocalTime(selected, currentHour, currentMinute, zone)
-                            )
-                        }
-                        showDatePicker = false
-                    }
-                ) {
-                    Text(stringResource(R.string.task_due_confirm))
-                }
+    if (showLabelManager) {
+        LabelManagerSheet(
+            labels = state.allLabels,
+            workspaces = state.workspaces,
+            initialWorkspaceId = state.selectedWorkspaceId,
+            onDismiss = { showLabelManager = false },
+            onCreate = { workspaceId, name, colorKey ->
+                viewModel.createLabel(workspaceId, name, colorKey)
             },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text(stringResource(R.string.task_due_cancel))
-                }
-            }
-        ) {
-            DatePicker(state = pickerState)
-        }
-    }
-
-    if (showTimePicker) {
-        val timeState = rememberTimePickerState(
-            initialHour = currentHour,
-            initialMinute = currentMinute,
-            is24Hour = true
-        )
-        AlertDialog(
-            onDismissRequest = { showTimePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDueChange(applyDueTime(dueAtMillis, timeState.hour, timeState.minute, zone))
-                        showTimePicker = false
-                    }
-                ) {
-                    Text(stringResource(R.string.task_due_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTimePicker = false }) {
-                    Text(stringResource(R.string.task_due_cancel))
-                }
-            },
-            text = { TimePicker(state = timeState) }
+            onUpdate = { labelId, name, colorKey -> viewModel.updateLabel(labelId, name, colorKey) },
+            onDelete = { labelId -> viewModel.deleteLabel(labelId) }
         )
     }
-}
-
-@Composable
-private fun DueDateLabel(dueAtMillis: Long) {
-    val zone = remember { ZoneId.systemDefault() }
-    val status = DueDates.status(dueAtMillis, System.currentTimeMillis(), zone)
-    val dateText = remember(dueAtMillis, zone) {
-        Instant.ofEpochMilli(dueAtMillis)
-            .atZone(zone)
-            .toLocalDate()
-            .format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
-    }
-    val timeText = remember(dueAtMillis, zone) {
-        Instant.ofEpochMilli(dueAtMillis)
-            .atZone(zone)
-            .toLocalTime()
-            .format(DateTimeFormatter.ofPattern("HH:mm"))
-    }
-    val (text, emphasize) = when (status) {
-        DueDateStatus.OVERDUE -> stringResource(R.string.task_due_overdue, dateText) to true
-        DueDateStatus.TODAY -> stringResource(R.string.task_due_today) to true
-        DueDateStatus.TOMORROW -> stringResource(R.string.task_due_tomorrow) to false
-        DueDateStatus.LATER -> stringResource(R.string.task_due_on, dateText) to false
-    }.let { (label, highlight) -> "$label · $timeText" to highlight }
-    val color = if (emphasize) {
-        MaterialTheme.colorScheme.error
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = Icons.Rounded.DateRange,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(14.dp)
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = color
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun QuickCreateTaskSheet(
-    workspaces: List<Workspace>,
-    initialWorkspaceId: String,
-    onDismiss: () -> Unit,
-    onCreate: (workspaceId: String, title: String, notes: String, priority: TaskPriority, dueAtMillis: Long?) -> Unit
-) {
-    var selectedWsId by remember { mutableStateOf(initialWorkspaceId) }
-    var title by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
-    var dueAtMillis by remember { mutableStateOf<Long?>(null) }
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                stringResource(R.string.task_new),
-                style = MaterialTheme.typography.titleMedium
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                workspaces.forEach { ws ->
-                    FilterChip(
-                        selected = ws.id == selectedWsId,
-                        onClick = { selectedWsId = ws.id },
-                        label = { Text(ws.name) }
-                    )
-                }
-            }
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text(stringResource(R.string.task_title_label)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text(stringResource(R.string.task_notes_label)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            DueDateControls(
-                dueAtMillis = dueAtMillis,
-                onDueChange = { dueAtMillis = it }
-            )
-            Button(
-                onClick = { onCreate(selectedWsId, title, notes, TaskPriority.NONE, dueAtMillis) },
-                enabled = title.isNotBlank(),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.task_add))
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TaskDetailSheet(
-    task: Task,
-    onDismiss: () -> Unit,
-    onSave: (title: String, notes: String, priority: TaskPriority, dueAtMillis: Long?) -> Unit,
-    onDelete: () -> Unit
-) {
-    var title by remember(task.id) { mutableStateOf(task.title) }
-    var notes by remember(task.id) { mutableStateOf(task.notes) }
-    var priority by remember(task.id) { mutableStateOf(task.priority) }
-    var dueAtMillis by remember(task.id) { mutableStateOf(task.dueAtMillis) }
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.task_detail_title),
-                style = MaterialTheme.typography.titleMedium
-            )
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text(stringResource(R.string.task_title_label)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text(stringResource(R.string.task_notes_label)) },
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text(
-                text = stringResource(R.string.task_priority_label),
-                style = MaterialTheme.typography.titleSmall
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    TaskPriority.NONE to R.string.task_priority_none,
-                    TaskPriority.LOW to R.string.task_priority_low,
-                    TaskPriority.MEDIUM to R.string.task_priority_medium,
-                    TaskPriority.HIGH to R.string.task_priority_high
-                ).forEach { (value, label) ->
-                    FilterChip(
-                        selected = priority == value,
-                        onClick = { priority = value },
-                        label = { Text(stringResource(label)) }
-                    )
-                }
-            }
-            DueDateControls(
-                dueAtMillis = dueAtMillis,
-                onDueChange = { dueAtMillis = it }
-            )
-            Button(
-                onClick = { onSave(title, notes, priority, dueAtMillis) },
-                enabled = title.isNotBlank(),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.task_save))
-            }
-            OutlinedButton(
-                onClick = onDelete,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = stringResource(R.string.task_delete),
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-    }
-}
-
-/** Default hour when a date is picked without choosing a time. */
-private const val DUE_HOUR = 9
-
-/** Converts a stored instant to the UTC midnight millis that Material's DatePicker expects. */
-private fun dueAtToPickerMillis(dueAtMillis: Long, zone: ZoneId): Long =
-    Instant.ofEpochMilli(dueAtMillis)
-        .atZone(zone)
-        .toLocalDate()
-        .atStartOfDay(ZoneOffset.UTC)
-        .toInstant()
-        .toEpochMilli()
-
-/** Converts the DatePicker's UTC-midnight selection to the chosen local time. */
-private fun pickerDateToLocalTime(pickerMillis: Long, hour: Int, minute: Int, zone: ZoneId): Long {
-    val date = Instant.ofEpochMilli(pickerMillis).atZone(ZoneOffset.UTC).toLocalDate()
-    return date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
-}
-
-/** Applies an hour and minute to the current due date, or to today. */
-private fun applyDueTime(dueAtMillis: Long?, hour: Int, minute: Int, zone: ZoneId): Long {
-    val date = dueAtMillis?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
-        ?: LocalDate.now(zone)
-    return date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
 }

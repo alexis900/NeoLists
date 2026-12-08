@@ -1,6 +1,10 @@
 package io.alexis900.neolists.core.domain
 
 import io.alexis900.neolists.core.model.CreatedInvite
+import io.alexis900.neolists.core.model.AppLanguage
+import io.alexis900.neolists.core.model.DateFormat
+import io.alexis900.neolists.core.model.DefaultTaskView
+import io.alexis900.neolists.core.model.Label
 import io.alexis900.neolists.core.model.ListItem
 import io.alexis900.neolists.core.model.ListKind
 import io.alexis900.neolists.core.model.ServerInfo
@@ -9,7 +13,10 @@ import io.alexis900.neolists.core.model.SyncSummary
 import io.alexis900.neolists.core.model.Task
 import io.alexis900.neolists.core.model.TaskList
 import io.alexis900.neolists.core.model.TaskPriority
+import io.alexis900.neolists.core.model.TaskRecurrence
+import io.alexis900.neolists.core.model.TimeFormat
 import io.alexis900.neolists.core.model.UserSession
+import io.alexis900.neolists.core.model.WeekStart
 import io.alexis900.neolists.core.model.Workspace
 import io.alexis900.neolists.core.model.WorkspaceMember
 import io.alexis900.neolists.core.model.WorkspaceRole
@@ -64,9 +71,45 @@ interface PreferencesRepository {
     suspend fun refresh(): Result<Unit>
 }
 
+/** Device-local task preferences (default due hour, week start, initial view). */
+interface SettingsRepository {
+    val defaultDueHourFlow: Flow<Int>
+    val weekStartFlow: Flow<WeekStart>
+    val defaultTaskViewFlow: Flow<DefaultTaskView>
+    val quietHoursEnabledFlow: Flow<Boolean>
+    val quietHoursStartFlow: Flow<Int>
+    val quietHoursEndFlow: Flow<Int>
+    val notificationSoundFlow: Flow<Boolean>
+    val notificationVibrationFlow: Flow<Boolean>
+    val timeFormatFlow: Flow<TimeFormat>
+    val dateFormatFlow: Flow<DateFormat>
+    val languageFlow: Flow<AppLanguage>
+
+    suspend fun setDefaultDueHour(hour: Int)
+    suspend fun setWeekStart(value: WeekStart)
+    suspend fun setDefaultTaskView(value: DefaultTaskView)
+    suspend fun setQuietHoursEnabled(enabled: Boolean)
+    suspend fun setQuietHours(start: Int, end: Int)
+    suspend fun setNotificationSound(enabled: Boolean)
+    suspend fun setNotificationVibration(enabled: Boolean)
+    suspend fun setTimeFormat(value: TimeFormat)
+    suspend fun setDateFormat(value: DateFormat)
+    suspend fun setLanguage(value: AppLanguage)
+
+    /** Pulls the server preferences into the local cache. */
+    suspend fun refresh(): Result<Unit>
+}
+
 interface WorkspaceRepository {
     fun observeWorkspaces(): Flow<List<Workspace>>
     fun observeMembers(workspaceId: String): Flow<List<WorkspaceMember>>
+    fun observeAllMembers(): Flow<List<WorkspaceMember>>
+
+    /** Bytes of another member's profile image, or null when there is none. */
+    suspend fun loadMemberAvatar(workspaceId: String, userId: String): Result<ByteArray?>
+
+    /** Refreshes the member rows (including avatar availability) from the server. */
+    suspend fun refreshMembers(workspaceId: String): Result<Unit>
 
     suspend fun createSharedWorkspace(name: String, iconKey: String = "home"): Result<Workspace>
     suspend fun createInvitation(
@@ -76,12 +119,30 @@ interface WorkspaceRepository {
     ): Result<CreatedInvite>
 
     suspend fun acceptInvitation(inviteCode: String): Result<Workspace>
+    /** Soft-deletes a shared workspace owned by the caller and purges it locally. */
+    suspend fun deleteWorkspace(workspaceId: String): Result<Unit>
     suspend fun removeMember(workspaceId: String, targetUserId: String): Result<Unit>
     suspend fun refreshWorkspacesFromServer(): Result<Unit>
 }
 
 interface TaskRepository {
-    fun observeTasks(workspaceId: String?): Flow<List<Task>>
+    fun observeOpenTasks(workspaceId: String?): Flow<List<Task>>
+
+    /** Completed tasks, newest first, capped at [limit]. */
+    fun observeCompletedTasks(
+        workspaceId: String?,
+        limit: Int
+    ): Flow<List<Task>>
+
+    /** All subtasks (open and completed) for progress and detail. */
+    fun observeSubtasks(workspaceId: String?): Flow<List<Task>>
+
+    /** Top-level tasks with a due date in [startMillis, endMillis), for the calendar. */
+    fun observeTasksDueBetween(
+        workspaceId: String?,
+        startMillis: Long,
+        endMillis: Long
+    ): Flow<List<Task>>
 
     suspend fun createTask(
         workspaceId: String,
@@ -89,7 +150,10 @@ interface TaskRepository {
         notes: String = "",
         priority: TaskPriority = TaskPriority.NONE,
         dueAtMillis: Long? = null,
-        assignedToUserId: String? = null
+        assignedToUserId: String? = null,
+        labelIds: List<String> = emptyList(),
+        parentTaskId: String? = null,
+        recurrence: TaskRecurrence? = null
     ): Result<String>
 
     suspend fun toggleTaskCompleted(taskId: String): Result<Unit>
@@ -100,10 +164,33 @@ interface TaskRepository {
         notes: String,
         priority: TaskPriority,
         dueAtMillis: Long?,
-        assignedToUserId: String?
+        assignedToUserId: String?,
+        labelIds: List<String> = emptyList(),
+        recurrence: TaskRecurrence? = null
     ): Result<Unit>
 
     suspend fun deleteTask(taskId: String): Result<Unit>
+
+    /** Persists the given visible order as the tasks' positions. */
+    suspend fun reorderTasks(orderedIds: List<String>): Result<Unit>
+}
+
+interface LabelRepository {
+    fun observeLabels(workspaceId: String?): Flow<List<Label>>
+
+    suspend fun createLabel(
+        workspaceId: String,
+        name: String,
+        colorKey: String
+    ): Result<String>
+
+    suspend fun updateLabel(
+        labelId: String,
+        name: String,
+        colorKey: String
+    ): Result<Unit>
+
+    suspend fun deleteLabel(labelId: String): Result<Unit>
 }
 
 interface ListRepository {

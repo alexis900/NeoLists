@@ -38,6 +38,10 @@
     <string name="spaces_close">Cerrar</string>
     <string name="spaces_server_version_unavailable">Versión del servidor no disponible</string>
     <string name="spaces_failed_create">No se pudo crear el espacio</string>
+    <string name="spaces_delete">Eliminar</string>
+    <string name="spaces_delete_title">Eliminar espacio</string>
+    <string name="spaces_delete_body">¿Eliminar «%1$s»? Se borrarán sus tareas y listas para todos los miembros. Esta acción no se puede deshacer.</string>
+    <string name="spaces_failed_delete">No se pudo eliminar el espacio</string>
     <string name="spaces_failed_invite">No se pudo crear la invitación</string>
     <string name="spaces_joined">Te has unido a %1$s</string>
     <string name="spaces_invalid_invite">Código de invitación no válido</string>
@@ -67,4 +71,40 @@
     <string name="settings_reminder_repeat_2h">Cada 2 horas</string>
     <string name="settings_reminder_repeat_4h">Cada 4 horas</string>
     <string name="settings_reminder_repeat_8h">Cada 8 horas</string>
+
+    <string name="settings_default_due_hour">Hora por defecto</string>
+    <string name="settings_week_start">La semana empieza en</string>
+    <string name="settings_week_start_monday">Lunes</string>
+    <string name="settings_week_start_sunday">Domingo</string>
+    <string name="settings_default_view">Vista inicial</string>
+    <string name="settings_default_view_today">Hoy</string>
+    <string name="settings_default_view_all">Todas</string>
+    <string name="settings_default_view_calendar">Calendario</string>
+
+    <string name="settings_account">Cuenta</string>
+    <string name="settings_preferences_summary">Tema: %1$s · Hora: %2$s · Semana: %3$s · Vista: %4$s</string>
+    <string name="settings_security_summary_on">Biometría activada</string>
+    <string name="settings_security_summary_off">Biometría desactivada</string>
+    <string name="settings_about">Acerca de</string>
+    <string name="settings_about_summary">Versión %1$s, servidor y sincronización</string>
+    <string name="settings_back">Volver</string>
+
+    <string name="settings_reminders_repeat">Repetición</string>
+    <string name="settings_quiet_hours">Horas de silencio</string>
+    <string name="settings_quiet_hours_body">Silencia los recordatorios entre estas horas.</string>
+    <string name="settings_quiet_hours_from">Desde %1$s</string>
+    <string name="settings_quiet_hours_to">Hasta %1$s</string>
+    <string name="settings_notification_sound">Sonido</string>
+    <string name="settings_notification_vibration">Vibración</string>
+
+    <string name="settings_time_format">Formato de hora</string>
+    <string name="settings_time_format_24h">24 horas</string>
+    <string name="settings_time_format_12h">12 horas</string>
+    <string name="settings_date_format">Formato de fecha</string>
+    <string name="settings_date_format_dmy">31/12/2026</string>
+    <string name="settings_date_format_mdy">12/31/2026</string>
+    <string name="settings_language">Idioma</string>
+    <string name="settings_language_system">Sistema</string>
+    <string name="settings_language_spanish">Español</string>
+    <string name="settings_language_english">English</string>
 </resources>

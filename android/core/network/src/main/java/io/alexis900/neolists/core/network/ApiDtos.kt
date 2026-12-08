@@ -20,12 +20,34 @@ data class NeoIdConfigDto(
 
 @Serializable
 data class PreferencesDto(
-    val theme: String = "system"
+    val theme: String = "system",
+    @SerialName("default_due_hour") val defaultDueHour: Int = 9,
+    @SerialName("week_start") val weekStart: String = "monday",
+    @SerialName("default_task_view") val defaultTaskView: String = "all",
+    @SerialName("quiet_hours_enabled") val quietHoursEnabled: Boolean = false,
+    @SerialName("quiet_hours_start") val quietHoursStart: Int = 23,
+    @SerialName("quiet_hours_end") val quietHoursEnd: Int = 8,
+    @SerialName("notification_sound") val notificationSound: Boolean = true,
+    @SerialName("notification_vibration") val notificationVibration: Boolean = true,
+    @SerialName("time_format") val timeFormat: String = "24h",
+    @SerialName("date_format") val dateFormat: String = "dmy",
+    val language: String = "system"
 )
 
 @Serializable
 data class UpdatePreferencesRequestDto(
-    val theme: String
+    val theme: String,
+    @SerialName("default_due_hour") val defaultDueHour: Int? = null,
+    @SerialName("week_start") val weekStart: String? = null,
+    @SerialName("default_task_view") val defaultTaskView: String? = null,
+    @SerialName("quiet_hours_enabled") val quietHoursEnabled: Boolean? = null,
+    @SerialName("quiet_hours_start") val quietHoursStart: Int? = null,
+    @SerialName("quiet_hours_end") val quietHoursEnd: Int? = null,
+    @SerialName("notification_sound") val notificationSound: Boolean? = null,
+    @SerialName("notification_vibration") val notificationVibration: Boolean? = null,
+    @SerialName("time_format") val timeFormat: String? = null,
+    @SerialName("date_format") val dateFormat: String? = null,
+    val language: String? = null
 )
 
 @Serializable
@@ -120,6 +142,11 @@ data class WorkspacesResponseDto(
 )
 
 @Serializable
+data class MembersResponseDto(
+    val members: List<WorkspaceMemberDto> = emptyList()
+)
+
+@Serializable
 data class CreateWorkspaceRequestDto(
     val id: String,
     val name: String,
@@ -208,6 +235,7 @@ data class WorkspaceMemberDto(
     @SerialName("user_id") val userId: String,
     @SerialName("display_name") val displayName: String,
     @SerialName("avatar_color") val avatarColor: String,
+    @SerialName("has_avatar") val hasAvatar: Boolean = false,
     val role: String,
     val status: String,
     @SerialName("joined_at") val joinedAt: String,
@@ -232,6 +260,22 @@ data class TaskDto(
     @SerialName("completed_at") val completedAt: String? = null,
     @SerialName("completed_by_user_id") val completedByUserId: String? = null,
     val position: Double,
+    val version: Long,
+    @SerialName("server_seq") val serverSeq: Long,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("deleted_at") val deletedAt: String? = null,
+    @SerialName("label_ids") val labelIds: List<String> = emptyList(),
+    @SerialName("parent_task_id") val parentTaskId: String? = null,
+    val recurrence: String? = null
+)
+
+@Serializable
+data class LabelDto(
+    val id: String,
+    @SerialName("workspace_id") val workspaceId: String,
+    val name: String,
+    @SerialName("color_key") val colorKey: String,
     val version: Long,
     @SerialName("server_seq") val serverSeq: Long,
     @SerialName("created_at") val createdAt: String,
@@ -283,7 +327,8 @@ data class SyncChangesDto(
     @SerialName("workspace_members") val workspaceMembers: List<WorkspaceMemberDto> = emptyList(),
     val tasks: List<TaskDto> = emptyList(),
     val lists: List<TaskListDto> = emptyList(),
-    @SerialName("list_items") val listItems: List<ListItemDto> = emptyList()
+    @SerialName("list_items") val listItems: List<ListItemDto> = emptyList(),
+    val labels: List<LabelDto> = emptyList()
 )
 
 @Serializable

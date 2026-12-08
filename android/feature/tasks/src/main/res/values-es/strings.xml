@@ -3,9 +3,11 @@
     <string name="tasks_title">Tareas</string>
     <string name="tasks_new_task_cd">Nueva tarea</string>
     <string name="tasks_filter_open">Abiertas</string>
-    <string name="tasks_filter_completed">Incluir completadas</string>
+    <string name="tasks_filter_completed">Completadas</string>
+    <string name="tasks_filter_all">Todas</string>
     <string name="tasks_empty">Nada pendiente — pulsa + para añadir una tarea</string>
     <string name="tasks_pending_sync">Pendiente de sincronizar</string>
+    <string name="tasks_reorder_cd">Reordenar tarea</string>
     <string name="tasks_delete_cd">Eliminar tarea</string>
     <string name="task_new">Nueva tarea</string>
     <string name="task_title_label">¿Qué hay que hacer?</string>
@@ -36,12 +38,56 @@
     <string name="tasks_view_today">Hoy</string>
     <string name="tasks_view_upcoming">Próximas</string>
     <string name="tasks_view_all">Todas</string>
+    <string name="tasks_view_calendar">Calendario</string>
     <string name="tasks_search_hint">Buscar tareas</string>
     <string name="tasks_search_clear">Borrar búsqueda</string>
     <string name="tasks_priority_any">Cualquier prioridad</string>
     <string name="tasks_empty_today">Nada para hoy</string>
     <string name="tasks_empty_upcoming">Nada próximamente</string>
     <string name="tasks_empty_search">No hay tareas que coincidan</string>
+    <string name="tasks_empty_completed">No hay tareas completadas</string>
+    <string name="tasks_load_more">Cargar más</string>
 
     <string name="tasks_priority_filter">Prioridad</string>
+
+    <string name="labels_filter">Etiquetas</string>
+    <string name="labels_any">Todas las etiquetas</string>
+    <string name="labels_manage">Gestionar etiquetas</string>
+    <string name="labels_title">Etiquetas</string>
+    <string name="labels_name_label">Nombre de la etiqueta</string>
+    <string name="labels_color_label">Color</string>
+    <string name="labels_create">Crear etiqueta</string>
+    <string name="labels_none">Aún no hay etiquetas</string>
+    <string name="labels_empty_hint">Aún no hay etiquetas. Créalas desde el filtro de etiquetas.</string>
+    <string name="labels_choose_space">Elige un espacio para gestionar sus etiquetas.</string>
+    <string name="labels_edit_cd">Editar etiqueta</string>
+    <string name="labels_delete_cd">Eliminar etiqueta</string>
+    <string name="labels_delete_title">¿Eliminar la etiqueta?</string>
+    <string name="labels_delete_body">«%1$s» se quitará de las tareas.</string>
+    <string name="labels_delete_action">Eliminar</string>
+    <string name="labels_edit_title">Editar etiqueta</string>
+    <string name="task_labels_label">Etiquetas</string>
+
+    <string name="task_subtasks_label">Subtareas</string>
+    <string name="task_subtasks_empty">Sin subtareas</string>
+    <string name="task_subtasks_progress">%1$d de %2$d subtareas</string>
+    <string name="task_subtask_placeholder">Nueva subtarea</string>
+    <string name="task_subtask_add">Añadir subtarea</string>
+    <string name="task_subtask_delete_cd">Eliminar subtarea</string>
+    <string name="task_subtask_delete_title">¿Eliminar la subtarea?</string>
+    <string name="task_subtask_delete_body">«%1$s» se eliminará.</string>
+    <string name="task_subtask_delete_action">Eliminar</string>
+
+    <string name="recurrence_label">Repetición</string>
+    <string name="recurrence_none">No se repite</string>
+    <string name="recurrence_daily">Cada día</string>
+    <string name="recurrence_weekdays">Laborables</string>
+    <string name="recurrence_weekly">Cada semana</string>
+    <string name="recurrence_monthly">Cada mes</string>
+    <string name="recurrence_yearly">Cada año</string>
+
+    <string name="calendar_today">Hoy</string>
+    <string name="calendar_previous_month">Mes anterior</string>
+    <string name="calendar_next_month">Mes siguiente</string>
+    <string name="calendar_no_tasks">Sin tareas este día</string>
 </resources>

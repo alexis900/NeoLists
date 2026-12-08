@@ -1,0 +1,141 @@
+package io.alexis900.neolists.feature.workspaces
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+
+@Composable
+internal fun AccountSection(
+    state: WorkspacesUiState,
+    onSignOut: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_profile),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        state.session?.let { session ->
+                            ProfileAvatar(bytes = state.avatar, displayName = session.displayName)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(
+                                    R.string.spaces_account,
+                                    state.session?.displayName.orEmpty(),
+                                    state.session?.email.orEmpty()
+                                ),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            val neoidLinked = state.authProviders.contains("oidc_neoid")
+                            Text(
+                                text = stringResource(
+                                    if (neoidLinked) {
+                                        R.string.spaces_neoid_connected
+                                    } else {
+                                        R.string.spaces_neoid_not_connected
+                                    }
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (neoidLinked) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.spaces_server,
+                            state.session?.serverUrl.orEmpty()
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        item {
+            OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.spaces_sign_out))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AboutSection(
+    appVersion: String,
+    appCommit: String,
+    state: WorkspacesUiState,
+    onSyncNow: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_app),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = stringResource(R.string.spaces_app, appVersion, appCommit),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = stringResource(
+                        R.string.spaces_server_version,
+                        state.serverInfo?.let { "${it.service} ${it.version}" }
+                            ?: state.serverInfoError
+                            ?: stringResource(R.string.spaces_loading)
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        OutlinedButton(onClick = onSyncNow, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.spaces_sync_now))
+        }
+    }
+}

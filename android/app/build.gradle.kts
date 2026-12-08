@@ -48,8 +48,8 @@ android {
         applicationId = "io.alexis900.neolists"
         minSdk = 26
         targetSdk = 34
-        versionCode = 15
-        versionName = "0.2.13"
+        versionCode = 31
+        versionName = "0.11.0"
         buildConfigField("String", "GIT_COMMIT", "\"${resolveGitCommit()}\"")
     }
 
@@ -105,6 +105,7 @@ dependencies {
     implementation(project(":feature:lists"))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment.ktx)

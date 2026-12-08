@@ -3,9 +3,11 @@
     <string name="tasks_title">Tasks</string>
     <string name="tasks_new_task_cd">New task</string>
     <string name="tasks_filter_open">Open</string>
-    <string name="tasks_filter_completed">Include completed</string>
+    <string name="tasks_filter_completed">Completed</string>
+    <string name="tasks_filter_all">All</string>
     <string name="tasks_empty">Nothing to do yet — tap + to add a task</string>
     <string name="tasks_pending_sync">Pending sync</string>
+    <string name="tasks_reorder_cd">Reorder task</string>
     <string name="tasks_delete_cd">Delete task</string>
     <string name="task_new">New task</string>
     <string name="task_title_label">What needs to get done?</string>
@@ -36,12 +38,56 @@
     <string name="tasks_view_today">Today</string>
     <string name="tasks_view_upcoming">Upcoming</string>
     <string name="tasks_view_all">All</string>
+    <string name="tasks_view_calendar">Calendar</string>
     <string name="tasks_search_hint">Search tasks</string>
     <string name="tasks_search_clear">Clear search</string>
     <string name="tasks_priority_any">Any priority</string>
     <string name="tasks_empty_today">Nothing for today</string>
     <string name="tasks_empty_upcoming">Nothing upcoming</string>
     <string name="tasks_empty_search">No matching tasks</string>
+    <string name="tasks_empty_completed">No completed tasks</string>
+    <string name="tasks_load_more">Load more</string>
 
     <string name="tasks_priority_filter">Priority</string>
+
+    <string name="labels_filter">Labels</string>
+    <string name="labels_any">All labels</string>
+    <string name="labels_manage">Manage labels</string>
+    <string name="labels_title">Labels</string>
+    <string name="labels_name_label">Label name</string>
+    <string name="labels_color_label">Color</string>
+    <string name="labels_create">Create label</string>
+    <string name="labels_none">No labels yet</string>
+    <string name="labels_empty_hint">No labels yet. Create them from the label filter.</string>
+    <string name="labels_choose_space">Choose a space to manage its labels.</string>
+    <string name="labels_edit_cd">Edit label</string>
+    <string name="labels_delete_cd">Delete label</string>
+    <string name="labels_delete_title">Delete label?</string>
+    <string name="labels_delete_body">“%1$s” will be removed from tasks.</string>
+    <string name="labels_delete_action">Delete</string>
+    <string name="labels_edit_title">Edit label</string>
+    <string name="task_labels_label">Labels</string>
+
+    <string name="task_subtasks_label">Subtasks</string>
+    <string name="task_subtasks_empty">No subtasks yet</string>
+    <string name="task_subtasks_progress">%1$d of %2$d subtasks</string>
+    <string name="task_subtask_placeholder">New subtask</string>
+    <string name="task_subtask_add">Add subtask</string>
+    <string name="task_subtask_delete_cd">Delete subtask</string>
+    <string name="task_subtask_delete_title">Delete subtask?</string>
+    <string name="task_subtask_delete_body">“%1$s” will be removed.</string>
+    <string name="task_subtask_delete_action">Delete</string>
+
+    <string name="recurrence_label">Repeat</string>
+    <string name="recurrence_none">Does not repeat</string>
+    <string name="recurrence_daily">Every day</string>
+    <string name="recurrence_weekdays">Weekdays</string>
+    <string name="recurrence_weekly">Every week</string>
+    <string name="recurrence_monthly">Every month</string>
+    <string name="recurrence_yearly">Every year</string>
+
+    <string name="calendar_today">Today</string>
+    <string name="calendar_previous_month">Previous month</string>
+    <string name="calendar_next_month">Next month</string>
+    <string name="calendar_no_tasks">No tasks for this day</string>
 </resources>

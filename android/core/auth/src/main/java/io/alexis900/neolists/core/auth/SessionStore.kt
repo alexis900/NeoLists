@@ -72,6 +72,17 @@ class SessionStore @Inject constructor(
     private val keyBiometricTimeout = intPreferencesKey("biometric_timeout_seconds_v1")
     private val keyReminderRepeat = intPreferencesKey("reminder_repeat_minutes_v1")
     private val keyTheme = stringPreferencesKey("theme_v1")
+    private val keyDefaultDueHour = intPreferencesKey("default_due_hour_v1")
+    private val keyWeekStart = stringPreferencesKey("week_start_v1")
+    private val keyDefaultTaskView = stringPreferencesKey("default_task_view_v1")
+    private val keyQuietHoursEnabled = booleanPreferencesKey("quiet_hours_enabled_v1")
+    private val keyQuietHoursStart = intPreferencesKey("quiet_hours_start_v1")
+    private val keyQuietHoursEnd = intPreferencesKey("quiet_hours_end_v1")
+    private val keyNotificationSound = booleanPreferencesKey("notification_sound_v1")
+    private val keyNotificationVibration = booleanPreferencesKey("notification_vibration_v1")
+    private val keyTimeFormat = stringPreferencesKey("time_format_v1")
+    private val keyDateFormat = stringPreferencesKey("date_format_v1")
+    private val keyLanguage = stringPreferencesKey("language_v1")
 
     /** Session decrypted after BiometricPrompt.CryptoObject in this process. */
     private val unlockedSession = MutableStateFlow<StoredSession?>(null)
@@ -150,6 +161,145 @@ class SessionStore @Inject constructor(
             prefs[keyTheme] = normalized
         }
     }
+
+    /** Default hour (0-23) used when a due date is chosen without a time. */
+    val defaultDueHourFlow: Flow<Int> = context.authDataStore.data.map { prefs ->
+        (prefs[keyDefaultDueHour] ?: DEFAULT_DUE_HOUR).coerceIn(0, 23)
+    }
+
+    suspend fun setDefaultDueHour(hour: Int) {
+        context.authDataStore.edit { prefs ->
+            prefs[keyDefaultDueHour] = hour.coerceIn(0, 23)
+        }
+    }
+
+    suspend fun getDefaultDueHour(): Int =
+        (context.authDataStore.data.first()[keyDefaultDueHour] ?: DEFAULT_DUE_HOUR).coerceIn(0, 23)
+
+    /** First day of the week for the calendar: monday or sunday. */
+    val weekStartFlow: Flow<String> = context.authDataStore.data.map { prefs ->
+        prefs[keyWeekStart] ?: "monday"
+    }
+
+    suspend fun setWeekStart(value: String) {
+        context.authDataStore.edit { prefs ->
+            prefs[keyWeekStart] = if (value == "sunday") "sunday" else "monday"
+        }
+    }
+
+    suspend fun getWeekStart(): String =
+        context.authDataStore.data.first()[keyWeekStart] ?: "monday"
+
+    /** View selected when the Tasks screen is first opened: today, all or calendar. */
+    val defaultTaskViewFlow: Flow<String> = context.authDataStore.data.map { prefs ->
+        prefs[keyDefaultTaskView] ?: "all"
+    }
+
+    suspend fun setDefaultTaskView(value: String) {
+        val normalized = when (value) {
+            "today", "calendar" -> value
+            else -> "all"
+        }
+        context.authDataStore.edit { prefs ->
+            prefs[keyDefaultTaskView] = normalized
+        }
+    }
+
+    suspend fun getDefaultTaskView(): String =
+        context.authDataStore.data.first()[keyDefaultTaskView] ?: "all"
+
+    /** Silence reminders inside the quiet-hours window. */
+    val quietHoursEnabledFlow: Flow<Boolean> = context.authDataStore.data.map { prefs ->
+        prefs[keyQuietHoursEnabled] ?: false
+    }
+
+    val quietHoursStartFlow: Flow<Int> = context.authDataStore.data.map { prefs ->
+        (prefs[keyQuietHoursStart] ?: 23).coerceIn(0, 23)
+    }
+
+    val quietHoursEndFlow: Flow<Int> = context.authDataStore.data.map { prefs ->
+        (prefs[keyQuietHoursEnd] ?: 8).coerceIn(0, 23)
+    }
+
+    suspend fun setQuietHoursEnabled(enabled: Boolean) {
+        context.authDataStore.edit { prefs -> prefs[keyQuietHoursEnabled] = enabled }
+    }
+
+    suspend fun setQuietHours(start: Int, end: Int) {
+        context.authDataStore.edit { prefs ->
+            prefs[keyQuietHoursStart] = start.coerceIn(0, 23)
+            prefs[keyQuietHoursEnd] = end.coerceIn(0, 23)
+        }
+    }
+
+    suspend fun getQuietHoursEnabled(): Boolean =
+        context.authDataStore.data.first()[keyQuietHoursEnabled] ?: false
+
+    suspend fun getQuietHoursStart(): Int =
+        (context.authDataStore.data.first()[keyQuietHoursStart] ?: 23).coerceIn(0, 23)
+
+    suspend fun getQuietHoursEnd(): Int =
+        (context.authDataStore.data.first()[keyQuietHoursEnd] ?: 8).coerceIn(0, 23)
+
+    val notificationSoundFlow: Flow<Boolean> = context.authDataStore.data.map { prefs ->
+        prefs[keyNotificationSound] ?: true
+    }
+
+    val notificationVibrationFlow: Flow<Boolean> = context.authDataStore.data.map { prefs ->
+        prefs[keyNotificationVibration] ?: true
+    }
+
+    suspend fun setNotificationSound(enabled: Boolean) {
+        context.authDataStore.edit { prefs -> prefs[keyNotificationSound] = enabled }
+    }
+
+    suspend fun setNotificationVibration(enabled: Boolean) {
+        context.authDataStore.edit { prefs -> prefs[keyNotificationVibration] = enabled }
+    }
+
+    suspend fun getNotificationSound(): Boolean =
+        context.authDataStore.data.first()[keyNotificationSound] ?: true
+
+    suspend fun getNotificationVibration(): Boolean =
+        context.authDataStore.data.first()[keyNotificationVibration] ?: true
+
+    val timeFormatFlow: Flow<String> = context.authDataStore.data.map { prefs ->
+        prefs[keyTimeFormat] ?: "24h"
+    }
+
+    val dateFormatFlow: Flow<String> = context.authDataStore.data.map { prefs ->
+        prefs[keyDateFormat] ?: "dmy"
+    }
+
+    val languageFlow: Flow<String> = context.authDataStore.data.map { prefs ->
+        prefs[keyLanguage] ?: "system"
+    }
+
+    suspend fun setTimeFormat(value: String) {
+        context.authDataStore.edit { prefs ->
+            prefs[keyTimeFormat] = if (value == "12h") "12h" else "24h"
+        }
+    }
+
+    suspend fun setDateFormat(value: String) {
+        context.authDataStore.edit { prefs ->
+            prefs[keyDateFormat] = if (value == "mdy") "mdy" else "dmy"
+        }
+    }
+
+    suspend fun setLanguage(value: String) {
+        val normalized = when (value) {
+            "es", "en" -> value
+            else -> "system"
+        }
+        context.authDataStore.edit { prefs -> prefs[keyLanguage] = normalized }
+    }
+
+    suspend fun getTimeFormat(): String = context.authDataStore.data.first()[keyTimeFormat] ?: "24h"
+
+    suspend fun getDateFormat(): String = context.authDataStore.data.first()[keyDateFormat] ?: "dmy"
+
+    suspend fun getLanguage(): String = context.authDataStore.data.first()[keyLanguage] ?: "system"
 
 
 
@@ -302,6 +452,7 @@ class SessionStore @Inject constructor(
         const val MAX_BIOMETRIC_TIMEOUT_SECONDS = 3600
         const val DEFAULT_REMINDER_REPEAT_MINUTES = 120
         const val MAX_REMINDER_REPEAT_MINUTES = 24 * 60
+        const val DEFAULT_DUE_HOUR = 9
 
         /** Selectable repeat intervals in minutes; 0 disables repetition. */
         val REMINDER_REPEAT_OPTIONS = listOf(0, 30, 60, 120, 240, 480)

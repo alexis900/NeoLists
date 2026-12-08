@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="notification_channel_tasks">Recordatorios de tareas</string>
+    <string name="notification_channel_tasks_sound">Recordatorios (solo sonido)</string>
+    <string name="notification_channel_tasks_vibration">Recordatorios (solo vibración)</string>
+    <string name="notification_channel_tasks_silent">Recordatorios (silenciosos)</string>
     <string name="notification_channel_tasks_desc">Avisos cuando una tarea alcanza su fecha límite</string>
     <string name="notification_due_text">Fecha límite alcanzada</string>
 

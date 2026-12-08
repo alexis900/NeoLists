@@ -33,6 +33,15 @@ interface WorkspaceDao {
     )
     fun observeMembers(workspaceId: String): Flow<List<WorkspaceMemberEntity>>
 
+    @Query(
+        """
+        SELECT * FROM workspace_members
+        WHERE status = 'active' AND deletedAtMillis IS NULL
+        ORDER BY displayName ASC
+        """
+    )
+    fun observeAllMembers(): Flow<List<WorkspaceMemberEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertWorkspaces(items: List<WorkspaceEntity>)
 
@@ -54,6 +63,9 @@ interface WorkspaceDao {
     @Query("DELETE FROM workspace_members WHERE workspaceId = :workspaceId")
     suspend fun deleteMembersByWorkspace(workspaceId: String)
 
+    @Query("DELETE FROM labels WHERE workspaceId = :workspaceId")
+    suspend fun deleteLabelsByWorkspace(workspaceId: String)
+
     @Query("DELETE FROM sync_operations WHERE workspaceId = :workspaceId")
     suspend fun deleteOutboxByWorkspace(workspaceId: String)
 
@@ -66,6 +78,7 @@ interface WorkspaceDao {
         deleteListItemsByWorkspace(workspaceId)
         deleteListsByWorkspace(workspaceId)
         deleteTasksByWorkspace(workspaceId)
+        deleteLabelsByWorkspace(workspaceId)
         deleteMembersByWorkspace(workspaceId)
         deleteWorkspaceRow(workspaceId)
     }
@@ -77,14 +90,65 @@ interface TaskDao {
         """
         SELECT * FROM tasks
         WHERE deletedAtMillis IS NULL
+          AND status = 'open'
+          AND parentTaskId IS NULL
           AND (:workspaceId IS NULL OR workspaceId = :workspaceId)
-        ORDER BY (status = 'completed') ASC, position ASC, updatedAtMillis DESC
+        ORDER BY position ASC, updatedAtMillis DESC
         """
     )
-    fun observeTasks(workspaceId: String?): Flow<List<TaskEntity>>
+    fun observeOpenTasks(workspaceId: String?): Flow<List<TaskEntity>>
+
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE deletedAtMillis IS NULL
+          AND status = 'completed'
+          AND completedAtMillis IS NOT NULL
+          AND parentTaskId IS NULL
+          AND (:workspaceId IS NULL OR workspaceId = :workspaceId)
+        ORDER BY completedAtMillis DESC
+        LIMIT :limit
+        """
+    )
+    fun observeCompletedTasks(
+        workspaceId: String?,
+        limit: Int
+    ): Flow<List<TaskEntity>>
+
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE deletedAtMillis IS NULL
+          AND parentTaskId IS NOT NULL
+          AND (:workspaceId IS NULL OR workspaceId = :workspaceId)
+        ORDER BY position ASC, createdAtMillis ASC
+        """
+    )
+    fun observeSubtasks(workspaceId: String?): Flow<List<TaskEntity>>
+
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE deletedAtMillis IS NULL
+          AND parentTaskId IS NULL
+          AND dueAtMillis IS NOT NULL
+          AND dueAtMillis >= :startMillis
+          AND dueAtMillis < :endMillis
+          AND (:workspaceId IS NULL OR workspaceId = :workspaceId)
+        ORDER BY dueAtMillis ASC, position ASC
+        """
+    )
+    fun observeTasksDueBetween(
+        workspaceId: String?,
+        startMillis: Long,
+        endMillis: Long
+    ): Flow<List<TaskEntity>>
 
     @Query("SELECT * FROM tasks WHERE id = :taskId LIMIT 1")
     suspend fun getById(taskId: String): TaskEntity?
+
+    @Query("SELECT * FROM tasks WHERE parentTaskId = :parentId AND deletedAtMillis IS NULL")
+    suspend fun getSubtasks(parentId: String): List<TaskEntity>
 
     @Query(
         """
@@ -164,6 +228,31 @@ interface ListDao {
 
     @Query("DELETE FROM list_items WHERE id = :itemId")
     suspend fun hardDeleteItem(itemId: String)
+}
+
+@Dao
+interface LabelDao {
+    @Query(
+        """
+        SELECT * FROM labels
+        WHERE deletedAtMillis IS NULL
+          AND (:workspaceId IS NULL OR workspaceId = :workspaceId)
+        ORDER BY name COLLATE NOCASE ASC
+        """
+    )
+    fun observeLabels(workspaceId: String?): Flow<List<LabelEntity>>
+
+    @Query("SELECT * FROM labels WHERE id = :labelId LIMIT 1")
+    suspend fun getById(labelId: String): LabelEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(label: LabelEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(labels: List<LabelEntity>)
+
+    @Query("DELETE FROM labels WHERE id = :labelId")
+    suspend fun hardDelete(labelId: String)
 }
 
 @Dao

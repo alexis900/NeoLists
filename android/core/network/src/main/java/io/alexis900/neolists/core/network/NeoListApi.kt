@@ -27,6 +27,18 @@ interface NeoListApi {
     @GET("v1/auth/avatar")
     suspend fun avatar(): okhttp3.ResponseBody
 
+    @GET("v1/workspaces/{workspaceId}/members/{userId}/avatar")
+    suspend fun memberAvatar(
+        @Path("workspaceId") workspaceId: String,
+        @Path("userId") userId: String
+    ): okhttp3.ResponseBody
+
+    @GET("v1/workspaces/{workspaceId}/members")
+    suspend fun listMembers(@Path("workspaceId") workspaceId: String): MembersResponseDto
+
+    @DELETE("v1/workspaces/{workspaceId}")
+    suspend fun deleteWorkspace(@Path("workspaceId") workspaceId: String)
+
     @GET("v1/auth/neoid/config")
     suspend fun neoidConfig(): NeoIdConfigDto
 

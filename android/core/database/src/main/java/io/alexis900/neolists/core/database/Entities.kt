@@ -3,12 +3,15 @@ package io.alexis900.neolists.core.database
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.ColumnInfo
+import io.alexis900.neolists.core.model.Label
 import io.alexis900.neolists.core.model.ListItem
 import io.alexis900.neolists.core.model.ListKind
 import io.alexis900.neolists.core.model.LocalSyncState
 import io.alexis900.neolists.core.model.Task
 import io.alexis900.neolists.core.model.TaskList
 import io.alexis900.neolists.core.model.TaskPriority
+import io.alexis900.neolists.core.model.TaskRecurrence
 import io.alexis900.neolists.core.model.TaskStatus
 import io.alexis900.neolists.core.model.Workspace
 import io.alexis900.neolists.core.model.WorkspaceKind
@@ -58,7 +61,8 @@ data class WorkspaceMemberEntity(
     val version: Long,
     val serverSeq: Long,
     val updatedAtMillis: Long,
-    val deletedAtMillis: Long?
+    val deletedAtMillis: Long?,
+    @ColumnInfo(defaultValue = "0") val hasAvatar: Boolean = false
 ) {
     fun toDomain(): WorkspaceMember = WorkspaceMember(
         id = id,
@@ -66,14 +70,17 @@ data class WorkspaceMemberEntity(
         userId = userId,
         displayName = displayName,
         avatarColor = avatarColor,
-        role = WorkspaceRole.fromWire(role)
+        role = WorkspaceRole.fromWire(role),
+        hasAvatar = hasAvatar
     )
 }
 
 @Entity(
     tableName = "tasks",
     indices = [
-        Index(value = ["workspaceId", "status"]),
+        Index(value = ["workspaceId", "status", "completedAtMillis"]),
+        Index(value = ["workspaceId", "parentTaskId"]),
+        Index(value = ["workspaceId", "dueAtMillis"]),
         Index(value = ["deletedAtMillis"])
     ]
 )
@@ -96,7 +103,10 @@ data class TaskEntity(
     val createdAtMillis: Long,
     val updatedAtMillis: Long,
     val deletedAtMillis: Long?,
-    val localSyncState: String
+    val localSyncState: String,
+    @ColumnInfo(defaultValue = "''") val labelIds: String = "",
+    val parentTaskId: String? = null,
+    val recurrence: String? = null
 ) {
     fun toDomain(): Task = Task(
         id = id,
@@ -113,9 +123,46 @@ data class TaskEntity(
         position = position,
         version = version,
         updatedAtMillis = updatedAtMillis,
+        localSyncState = LocalSyncState.valueOf(localSyncState),
+        labelIds = decodeLabelIds(labelIds),
+        parentTaskId = parentTaskId,
+        recurrence = TaskRecurrence.fromWire(recurrence)
+    )
+}
+
+@Entity(
+    tableName = "labels",
+    indices = [Index(value = ["workspaceId"])]
+)
+data class LabelEntity(
+    @PrimaryKey val id: String,
+    val workspaceId: String,
+    val name: String,
+    val colorKey: String,
+    val version: Long,
+    val serverSeq: Long,
+    val createdAtMillis: Long,
+    val updatedAtMillis: Long,
+    val deletedAtMillis: Long?,
+    val localSyncState: String
+) {
+    fun toDomain(): Label = Label(
+        id = id,
+        workspaceId = workspaceId,
+        name = name,
+        colorKey = colorKey,
+        version = version,
+        updatedAtMillis = updatedAtMillis,
         localSyncState = LocalSyncState.valueOf(localSyncState)
     )
 }
+
+/** Labels are stored as a comma-separated list of UUIDs on the task row. */
+fun encodeLabelIds(labelIds: List<String>): String =
+    labelIds.filter { it.isNotBlank() }.distinct().joinToString(",")
+
+fun decodeLabelIds(raw: String): List<String> =
+    if (raw.isBlank()) emptyList() else raw.split(",").filter { it.isNotBlank() }
 
 @Entity(
     tableName = "lists",

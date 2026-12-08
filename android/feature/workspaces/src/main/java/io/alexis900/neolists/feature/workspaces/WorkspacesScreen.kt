@@ -14,13 +14,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -58,6 +61,7 @@ import io.alexis900.neolists.core.model.SyncSummary
 import io.alexis900.neolists.core.model.UserSession
 import io.alexis900.neolists.core.model.Workspace
 import io.alexis900.neolists.core.model.WorkspaceKind
+import io.alexis900.neolists.core.model.WorkspaceMember
 import io.alexis900.neolists.core.model.WorkspaceRole
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -70,6 +74,7 @@ import javax.inject.Inject
 data class WorkspacesUiState(
     val session: UserSession? = null,
     val workspaces: List<Workspace> = emptyList(),
+    val membersByWorkspace: Map<String, List<WorkspaceMember>> = emptyMap(),
     val syncSummary: SyncSummary = SyncSummary.Synced,
     val conflicts: List<SyncConflictNotice> = emptyList(),
     val createdInvite: CreatedInvite? = null,
@@ -98,6 +103,7 @@ class WorkspacesViewModel @Inject constructor(
     val uiState: StateFlow<WorkspacesUiState> = combine(
         authRepository.sessionFlow,
         workspaceRepository.observeWorkspaces(),
+        workspaceRepository.observeAllMembers(),
         syncRepository.syncSummaryFlow,
         syncRepository.observeConflicts(),
         createdInvite,
@@ -111,14 +117,15 @@ class WorkspacesViewModel @Inject constructor(
         WorkspacesUiState(
             session = values[0] as UserSession?,
             workspaces = values[1] as List<Workspace>,
-            syncSummary = values[2] as SyncSummary,
-            conflicts = values[3] as List<SyncConflictNotice>,
-            createdInvite = values[4] as CreatedInvite?,
-            message = values[5] as String?,
-            serverInfo = values[6] as ServerInfo?,
-            serverInfoError = values[7] as String?,
-            authProviders = values[8] as List<String>,
-            avatar = values[9] as ByteArray?
+            membersByWorkspace = (values[2] as List<WorkspaceMember>).groupBy { it.workspaceId },
+            syncSummary = values[3] as SyncSummary,
+            conflicts = values[4] as List<SyncConflictNotice>,
+            createdInvite = values[5] as CreatedInvite?,
+            message = values[6] as String?,
+            serverInfo = values[7] as ServerInfo?,
+            serverInfoError = values[8] as String?,
+            authProviders = values[9] as List<String>,
+            avatar = values[10] as ByteArray?
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkspacesUiState())
 
@@ -134,6 +141,16 @@ class WorkspacesViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            val refreshed = mutableSetOf<String>()
+            workspaceRepository.observeWorkspaces().collect { workspaces ->
+                workspaces
+                    .filter { it.kind == WorkspaceKind.SHARED }
+                    .map { it.id }
+                    .filter { refreshed.add(it) }
+                    .forEach { id -> workspaceRepository.refreshMembers(id) }
+            }
+        }
     }
 
     fun refreshAuthProviders() {
@@ -143,6 +160,9 @@ class WorkspacesViewModel @Inject constructor(
             }
         }
     }
+
+    suspend fun loadMemberAvatar(workspaceId: String, userId: String): ByteArray? =
+        workspaceRepository.loadMemberAvatar(workspaceId, userId).getOrNull()
 
     fun refreshServerInfo() {
         viewModelScope.launch {
@@ -193,6 +213,14 @@ class WorkspacesViewModel @Inject constructor(
         }
     }
 
+    fun deleteWorkspace(workspaceId: String) {
+        viewModelScope.launch {
+            workspaceRepository.deleteWorkspace(workspaceId).onFailure {
+                message.value = it.message ?: context.getString(R.string.spaces_failed_delete)
+            }
+        }
+    }
+
     fun dismissConflict(id: String) {
         viewModelScope.launch { syncRepository.dismissConflict(id) }
     }
@@ -215,6 +243,7 @@ fun WorkspacesScreen(
     val clipboard = LocalClipboardManager.current
     var showCreateDialog by remember { mutableStateOf(false) }
     var showJoinDialog by remember { mutableStateOf(false) }
+    var workspaceToDelete by remember { mutableStateOf<Workspace?>(null) }
 
     Scaffold(
         topBar = {
@@ -309,10 +338,46 @@ fun WorkspacesScreen(
                                 WorkspaceRole.VIEWER -> stringResource(R.string.role_viewer)
                             }
                             SpaceKindBadge(kind = ws.kind, spaceName = roleLabel)
+                            if (ws.kind == WorkspaceKind.SHARED) {
+                                val members = state.membersByWorkspace[ws.id].orEmpty()
+                                if (members.isNotEmpty()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        members.take(5).forEach { member ->
+                                            MemberAvatar(
+                                                workspaceId = ws.id,
+                                                member = member,
+                                                loadAvatar = viewModel::loadMemberAvatar
+                                            )
+                                        }
+                                        if (members.size > 5) {
+                                            Text(
+                                                text = "+${members.size - 5}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                         if (ws.kind == WorkspaceKind.SHARED && ws.myRole.canManageInvitations) {
-                            OutlinedButton(onClick = { viewModel.generateInvite(ws.id) }) {
-                                Text(stringResource(R.string.spaces_invite))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedButton(onClick = { viewModel.generateInvite(ws.id) }) {
+                                    Text(stringResource(R.string.spaces_invite))
+                                }
+                                if (ws.myRole == WorkspaceRole.OWNER) {
+                                    IconButton(onClick = { workspaceToDelete = ws }) {
+                                        Icon(
+                                            Icons.Rounded.Delete,
+                                            contentDescription = stringResource(R.string.spaces_delete),
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -408,6 +473,32 @@ fun WorkspacesScreen(
             dismissButton = {
                 TextButton(onClick = viewModel::dismissInvite) {
                     Text(stringResource(R.string.spaces_close))
+                }
+            }
+        )
+    }
+
+    val pendingDelete = workspaceToDelete
+    if (pendingDelete != null) {
+        AlertDialog(
+            onDismissRequest = { workspaceToDelete = null },
+            title = { Text(stringResource(R.string.spaces_delete_title)) },
+            text = { Text(stringResource(R.string.spaces_delete_body, pendingDelete.name)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteWorkspace(pendingDelete.id)
+                        workspaceToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) { Text(stringResource(R.string.spaces_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { workspaceToDelete = null }) {
+                    Text(stringResource(R.string.spaces_cancel))
                 }
             }
         )

@@ -38,6 +38,10 @@
     <string name="spaces_close">Close</string>
     <string name="spaces_server_version_unavailable">Server version unavailable</string>
     <string name="spaces_failed_create">Failed to create space</string>
+    <string name="spaces_delete">Delete</string>
+    <string name="spaces_delete_title">Delete space</string>
+    <string name="spaces_delete_body">Delete “%1$s”? Its tasks and lists will be removed for every member. This cannot be undone.</string>
+    <string name="spaces_failed_delete">Failed to delete the space</string>
     <string name="spaces_failed_invite">Failed to create invite</string>
     <string name="spaces_joined">Joined %1$s</string>
     <string name="spaces_invalid_invite">Invalid invite code</string>
@@ -67,4 +71,40 @@
     <string name="settings_reminder_repeat_2h">Every 2 hours</string>
     <string name="settings_reminder_repeat_4h">Every 4 hours</string>
     <string name="settings_reminder_repeat_8h">Every 8 hours</string>
+
+    <string name="settings_default_due_hour">Default time</string>
+    <string name="settings_week_start">Week starts on</string>
+    <string name="settings_week_start_monday">Monday</string>
+    <string name="settings_week_start_sunday">Sunday</string>
+    <string name="settings_default_view">Initial view</string>
+    <string name="settings_default_view_today">Today</string>
+    <string name="settings_default_view_all">All</string>
+    <string name="settings_default_view_calendar">Calendar</string>
+
+    <string name="settings_account">Account</string>
+    <string name="settings_preferences_summary">Theme: %1$s · Time: %2$s · Week: %3$s · View: %4$s</string>
+    <string name="settings_security_summary_on">Biometrics on</string>
+    <string name="settings_security_summary_off">Biometrics off</string>
+    <string name="settings_about">About</string>
+    <string name="settings_about_summary">Version %1$s, server and sync</string>
+    <string name="settings_back">Back</string>
+
+    <string name="settings_reminders_repeat">Repeat</string>
+    <string name="settings_quiet_hours">Quiet hours</string>
+    <string name="settings_quiet_hours_body">Silence reminders between these hours.</string>
+    <string name="settings_quiet_hours_from">From %1$s</string>
+    <string name="settings_quiet_hours_to">To %1$s</string>
+    <string name="settings_notification_sound">Sound</string>
+    <string name="settings_notification_vibration">Vibration</string>
+
+    <string name="settings_time_format">Time format</string>
+    <string name="settings_time_format_24h">24 hours</string>
+    <string name="settings_time_format_12h">12 hours</string>
+    <string name="settings_date_format">Date format</string>
+    <string name="settings_date_format_dmy">31/12/2026</string>
+    <string name="settings_date_format_mdy">12/31/2026</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">System</string>
+    <string name="settings_language_spanish">Español</string>
+    <string name="settings_language_english">English</string>
 </resources>

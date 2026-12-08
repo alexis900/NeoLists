@@ -10,6 +10,10 @@ Repository: https://github.com/alexis900/NeoLists (private). The app shows app v
 - `android/` — Gradle multi-module app, package `io.alexis900.neolists`. Modules: `core:{model,domain,data,database,network,sync,auth,designsystem}` and `feature:{auth,workspaces,tasks,lists}`. `feature:*` may depend on `core:domain`/`core:model`/`core:designsystem` but never on Room entities or Retrofit DTOs; `core:domain` is pure JVM Kotlin. DI is Hilt throughout.
 - `backend/migrations/` — executable schema; forward-only.
 
+## Code organization
+
+- Keep files focused and small. When a source file grows past roughly 400–500 lines or starts mixing unrelated responsibilities, split it into smaller files (for example separate Composables, mappers, or helpers) instead of letting it keep growing. Move reusable UI into `core:designsystem` and keep one clear responsibility per file.
+
 ## Commands
 
 Backend, from `backend/`:
@@ -70,7 +74,7 @@ NeoID login is optional and configured through `NEOLIST_NEODID_ISSUER`, `NEOLIST
 ## Android notes
 
 - Offline-first invariant: a local mutation must write its Room row and insert into `sync_operations` inside one `@Transaction`; pull must not overwrite entities that still have pending outbox operations.
-- The Room database is version 1 with `exportSchema = false` and `fallbackToDestructiveMigration()`: changing entities without adding a migration discards local data.
+- The Room database is version 7 with `exportSchema = false` and `fallbackToDestructiveMigration()`. Migrations live in `NeoListDatabase.kt` (`MIGRATION_1_2` adds labels, `MIGRATION_2_3` subtasks, `MIGRATION_3_4` recurrence, `MIGRATION_4_5` completion indices, `MIGRATION_5_6` the due-date index for the calendar, `MIGRATION_6_7` the member avatar flag); changing entities without adding a migration discards local data.
 - Auth tokens and the device id are stored with Tink AEAD + Android Keystore + DataStore. Do not use `EncryptedSharedPreferences`.
 - The server URL is runtime-configurable through an OkHttp interceptor; Retrofit's `http://10.0.1.10:8080/` is only a placeholder. The release security config forbids cleartext; the debug source-set override permits plain HTTP for LAN development.
 - The Neo Material 3 theme uses a fixed palette; dynamic color is off by default. The Activity also needs the XML `Theme.NeoList` (NoActionBar) and the root `Surface`; without them the platform ActionBar and window background leak through with the wrong colors.

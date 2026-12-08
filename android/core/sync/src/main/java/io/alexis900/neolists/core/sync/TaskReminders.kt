@@ -130,6 +130,9 @@ class TaskReminderReceiver : BroadcastReceiver() {
     @Inject
     lateinit var reminders: TaskReminderScheduler
 
+    @Inject
+    lateinit var sessionStore: SessionStore
+
     override fun onReceive(context: Context, intent: Intent) {
         val taskId = intent.getStringExtra(EXTRA_TASK_ID) ?: return
         val expectedDueAt = intent.getLongExtra(EXTRA_DUE_AT, Long.MIN_VALUE)
@@ -143,7 +146,17 @@ class TaskReminderReceiver : BroadcastReceiver() {
                 if (task.dueAtMillis == null || task.dueAtMillis != expectedDueAt) {
                     return@launch
                 }
-                TaskNotifications.notifyDue(context, task.id, task.title, task.notes)
+                TaskNotifications.notifyDue(
+                    context = context,
+                    taskId = task.id,
+                    title = task.title,
+                    notes = task.notes,
+                    sound = sessionStore.getNotificationSound(),
+                    vibration = sessionStore.getNotificationVibration(),
+                    quietHoursEnabled = sessionStore.getQuietHoursEnabled(),
+                    quietHoursStart = sessionStore.getQuietHoursStart(),
+                    quietHoursEnd = sessionStore.getQuietHoursEnd()
+                )
                 reminders.scheduleFollowUp(task.id, expectedDueAt)
             } finally {
                 pending.finish()
@@ -195,7 +208,8 @@ class TaskReminderWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
     private val taskDao: TaskDao,
-    private val reminders: TaskReminderScheduler
+    private val reminders: TaskReminderScheduler,
+    private val sessionStore: SessionStore
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val taskId = inputData.getString(KEY_TASK_ID) ?: return Result.success()
@@ -207,7 +221,17 @@ class TaskReminderWorker @AssistedInject constructor(
         if (task.dueAtMillis == null || task.dueAtMillis != expectedDueAt) {
             return Result.success()
         }
-        TaskNotifications.notifyDue(applicationContext, task.id, task.title, task.notes)
+        TaskNotifications.notifyDue(
+            context = applicationContext,
+            taskId = task.id,
+            title = task.title,
+            notes = task.notes,
+            sound = sessionStore.getNotificationSound(),
+            vibration = sessionStore.getNotificationVibration(),
+            quietHoursEnabled = sessionStore.getQuietHoursEnabled(),
+            quietHoursStart = sessionStore.getQuietHoursStart(),
+            quietHoursEnd = sessionStore.getQuietHoursEnd()
+        )
         reminders.scheduleFollowUp(task.id, expectedDueAt)
         return Result.success()
     }
@@ -220,23 +244,90 @@ class TaskReminderWorker @AssistedInject constructor(
 
 object TaskNotifications {
     private const val CHANNEL_ID = "neolist_task_reminders"
+    private const val CHANNEL_SOUND_ID = "neolist_task_reminders_sound"
+    private const val CHANNEL_VIBRATION_ID = "neolist_task_reminders_vibration"
+    private const val CHANNEL_SILENT_ID = "neolist_task_reminders_silent"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        val channel = NotificationChannel(
+        createChannel(
+            manager,
+            context,
             CHANNEL_ID,
-            context.getString(R.string.notification_channel_tasks),
-            NotificationManager.IMPORTANCE_DEFAULT
+            R.string.notification_channel_tasks,
+            R.string.notification_channel_tasks_desc,
+            sound = true,
+            vibration = true,
+            importance = NotificationManager.IMPORTANCE_DEFAULT
+        )
+        createChannel(
+            manager,
+            context,
+            CHANNEL_SOUND_ID,
+            R.string.notification_channel_tasks_sound,
+            R.string.notification_channel_tasks_desc,
+            sound = true,
+            vibration = false,
+            importance = NotificationManager.IMPORTANCE_DEFAULT
+        )
+        createChannel(
+            manager,
+            context,
+            CHANNEL_VIBRATION_ID,
+            R.string.notification_channel_tasks_vibration,
+            R.string.notification_channel_tasks_desc,
+            sound = false,
+            vibration = true,
+            importance = NotificationManager.IMPORTANCE_DEFAULT
+        )
+        createChannel(
+            manager,
+            context,
+            CHANNEL_SILENT_ID,
+            R.string.notification_channel_tasks_silent,
+            R.string.notification_channel_tasks_desc,
+            sound = false,
+            vibration = false,
+            importance = NotificationManager.IMPORTANCE_LOW
+        )
+    }
+
+    private fun createChannel(
+        manager: NotificationManager,
+        context: Context,
+        id: String,
+        nameRes: Int,
+        descriptionRes: Int,
+        sound: Boolean,
+        vibration: Boolean,
+        importance: Int
+    ) {
+        if (manager.getNotificationChannel(id) != null) return
+        val channel = NotificationChannel(
+            id,
+            context.getString(nameRes),
+            importance
         ).apply {
-            description = context.getString(R.string.notification_channel_tasks_desc)
+            description = context.getString(descriptionRes)
+            if (!sound) setSound(null, null)
+            enableVibration(vibration)
         }
         manager.createNotificationChannel(channel)
     }
 
     @SuppressLint("MissingPermission")
-    fun notifyDue(context: Context, taskId: String, title: String, notes: String) {
+    fun notifyDue(
+        context: Context,
+        taskId: String,
+        title: String,
+        notes: String,
+        sound: Boolean = true,
+        vibration: Boolean = true,
+        quietHoursEnabled: Boolean = false,
+        quietHoursStart: Int = 23,
+        quietHoursEnd: Int = 8
+    ) {
         ensureChannel(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
@@ -248,7 +339,14 @@ object TaskNotifications {
         }
 
         val body = notes.ifBlank { context.getString(R.string.notification_due_text) }
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val channelId = chooseChannel(
+            sound,
+            vibration,
+            quietHoursEnabled,
+            quietHoursStart,
+            quietHoursEnd
+        )
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(title)
             .setContentText(body)
@@ -300,6 +398,34 @@ object TaskNotifications {
         }
 
         NotificationManagerCompat.from(context).notify(notificationId(taskId), builder.build())
+    }
+
+    private fun chooseChannel(
+        sound: Boolean,
+        vibration: Boolean,
+        quietHoursEnabled: Boolean,
+        quietHoursStart: Int,
+        quietHoursEnd: Int
+    ): String {
+        if (isQuietNow(quietHoursEnabled, quietHoursStart, quietHoursEnd)) {
+            return CHANNEL_SILENT_ID
+        }
+        return when {
+            sound && vibration -> CHANNEL_ID
+            sound -> CHANNEL_SOUND_ID
+            vibration -> CHANNEL_VIBRATION_ID
+            else -> CHANNEL_SILENT_ID
+        }
+    }
+
+    private fun isQuietNow(enabled: Boolean, start: Int, end: Int): Boolean {
+        if (!enabled || start == end) return false
+        val hour = java.time.LocalTime.now().hour
+        return if (start < end) {
+            hour in start until end
+        } else {
+            hour >= start || hour < end
+        }
     }
 
     fun isActive(context: Context, taskId: String): Boolean =

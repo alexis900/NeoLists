@@ -2,7 +2,7 @@
 <resources>
     <!-- Compose owns the UI; this XML theme only prevents the platform
          ActionBar and sets a matching window background before Compose draws. -->
-    <style name="Theme.NeoList" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.NeoList" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowBackground">@color/neo_window_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

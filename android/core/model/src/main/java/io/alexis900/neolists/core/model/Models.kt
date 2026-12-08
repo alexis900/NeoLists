@@ -113,7 +113,8 @@ data class WorkspaceMember(
     val userId: String,
     val displayName: String,
     val avatarColor: String,
-    val role: WorkspaceRole
+    val role: WorkspaceRole,
+    val hasAvatar: Boolean = false
 )
 
 data class Task(
@@ -129,6 +130,20 @@ data class Task(
     val dueAtMillis: Long?,
     val completedAtMillis: Long?,
     val position: Double,
+    val version: Long,
+    val updatedAtMillis: Long,
+    val localSyncState: LocalSyncState,
+    val labelIds: List<String> = emptyList(),
+    val parentTaskId: String? = null,
+    val recurrence: TaskRecurrence? = null
+)
+
+/** A workspace-scoped tag that can be attached to tasks. */
+data class Label(
+    val id: String,
+    val workspaceId: String,
+    val name: String,
+    val colorKey: String,
     val version: Long,
     val updatedAtMillis: Long,
     val localSyncState: LocalSyncState

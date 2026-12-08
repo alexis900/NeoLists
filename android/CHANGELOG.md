@@ -1,5 +1,151 @@
 # Changelog
 
+## 0.11.0
+
+### Added
+
+- **Eliminar un espacio compartido**: el propietario puede borrarlo desde
+  **Espacios** con confirmación previa. Se revoca la pertenencia de todos los
+  miembros y cada cliente purga su copia local en la siguiente sincronización.
+- Los espacios personales no se pueden eliminar.
+
+## 0.10.0
+
+### Added
+
+- En los espacios compartidos se muestran las **fotos pequeñas de los
+  miembros** bajo el nombre del espacio. Si un miembro no tiene foto, se usan
+  sus iniciales.
+- Endpoint autenticado para que un miembro del espacio obtenga la foto de otro
+  miembro; el servidor la proxya desde NeoID.
+
+## 0.9.2
+
+### Added
+
+- **Arrastrar para reordenar** tareas con el asa de la tarjeta. El orden se
+  guarda como `position` y se sincroniza.
+- La reordenación está activa en la vista **Todas / Abiertas** con un espacio
+  concreto y sin búsqueda ni filtros.
+
+## 0.9.1
+
+### Fixed
+
+- Cambiar el idioma de la app ya no provoca un cierre: el idioma se aplica con
+  el mecanismo de locale por aplicación de AppCompat, sin sustituir el contexto
+  de la actividad que necesita Hilt.
+
+## 0.9.0
+
+### Added
+
+- Ajustes de **formato de hora** (24 h o 12 h) y **formato de fecha**
+  (`31/12/2026` o `12/31/2026`), aplicados a las fechas límite.
+- **Idioma de la app** (sistema, español o inglés) sin cambiar el idioma del
+  teléfono.
+- Los tres ajustes se sincronizan con el servidor y se recuperan al iniciar
+  sesión.
+
+## 0.8.0
+
+### Added
+
+- **Horas de silencio**: los recordatorios que caen dentro de la franja
+  configurada se muestran sin sonido ni vibración.
+- Ajustes de **sonido** y **vibración** de las notificaciones. Se aplican con
+  canales de notificación separados.
+- Estos ajustes se guardan también en el servidor y se recuperan al iniciar
+  sesión.
+
+## 0.7.2
+
+### Changed
+
+- **Ajustes** reorganizados en secciones con pantalla propia: **Cuenta**,
+  **Preferencias**, **Recordatorios**, **Seguridad** y **Acerca de**. Cada fila
+  muestra un resumen y se entra tocándola.
+
+## 0.7.1
+
+### Changed
+
+- La hora por defecto, el inicio de semana y la vista inicial se guardan
+  también en el servidor y se recuperan al iniciar sesión en otro dispositivo.
+
+## 0.7.0
+
+### Added
+
+- Ajustes: **hora por defecto** para las tareas con fecha (antes fija a las
+  09:00), **inicio de semana** (lunes o domingo) para el calendario y **vista
+  inicial** al abrir Tareas (Hoy, Todas o Calendario).
+
+## 0.6.0
+
+### Added
+
+- Vista **Calendario**: rejilla mensual con navegación anterior/siguiente y
+  botón **Hoy**. Cada día muestra el número de tareas y, al seleccionarlo, la
+  lista de tareas de ese día con acceso al detalle.
+- Las tareas del calendario se consultan por rango de fechas del mes visible,
+  con un índice nuevo (`workspaceId`, `dueAtMillis`).
+
+## 0.5.2
+
+### Changed
+
+- **Completadas** ya no tiene corte de 30 días: pagina todas las tareas
+  completadas de 30 en 30 con **Cargar más**.
+
+## 0.5.1
+
+### Changed
+
+- La vista **Completadas** solo muestra las tareas completadas en el último mes y
+  carga como máximo 50 a la vez, con **Cargar más**. Así la lista no se degrada
+  con miles de tareas.
+- Filtros explícitos **Abiertas / Completadas / Todas** en lugar de “Incluir
+  completadas”.
+- La vista de abiertas deja de cargar las tareas completadas y las subtareas se
+  consultan aparte, con índices para paginación y subtareas.
+
+## 0.5.0
+
+### Added
+
+- Tareas recurrentes: cada día, laborables, cada semana, cada mes o cada año.
+  Al completar una tarea recurrente, su fecha avanza a la siguiente ocurrencia y
+  el recordatorio se reprograma. Las tareas recurrentes necesitan fecha límite.
+- Selector de repetición en el detalle y al crear tareas; la tarjeta muestra la
+  regla con un icono.
+
+## 0.4.0
+
+### Added
+
+- Subtareas: una tarea puede tener un nivel de subtareas. Se añaden, marcan y
+  borran desde el detalle de la tarea, y la tarjeta muestra el progreso
+  (`2 de 3 subtareas`).
+- Al borrar una tarea padre se borran también sus subtareas.
+
+## 0.3.1
+
+### Changed
+
+- Se permiten las capturas de pantalla y la miniatura en la vista de recientes;
+  se retira `FLAG_SECURE` de la actividad principal.
+
+## 0.3.0
+
+### Added
+
+- Etiquetas por espacio: se crean, renombran y borran con un color propio desde
+  el filtro de etiquetas. Cada tarea puede llevar varias etiquetas, que se
+  muestran en su tarjeta y se pueden filtrar.
+- Las etiquetas se sincronizan con el servidor como una entidad más y viajan en
+  el campo `label_ids` de cada tarea.
+
 ## 0.2.13
 
 ### Added

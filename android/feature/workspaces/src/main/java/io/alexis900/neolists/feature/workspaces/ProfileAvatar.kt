@@ -9,7 +9,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -17,6 +21,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.alexis900.neolists.core.model.WorkspaceMember
 
 /**
  * Circular avatar from the bytes the server proxies from NeoID. Falls back to
@@ -60,4 +65,21 @@ fun ProfileAvatar(
             )
         }
     }
+}
+
+/** Small member avatar that loads the server-proxied picture when available. */
+@Composable
+fun MemberAvatar(
+    workspaceId: String,
+    member: WorkspaceMember,
+    loadAvatar: suspend (String, String) -> ByteArray?,
+    size: Dp = 28.dp
+) {
+    var bytes by remember(workspaceId, member.userId) { mutableStateOf<ByteArray?>(null) }
+    LaunchedEffect(workspaceId, member.userId, member.hasAvatar) {
+        if (member.hasAvatar) {
+            bytes = loadAvatar(workspaceId, member.userId)
+        }
+    }
+    ProfileAvatar(bytes = bytes, displayName = member.displayName, size = size)
 }

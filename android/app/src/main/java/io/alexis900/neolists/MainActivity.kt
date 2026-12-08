@@ -1,10 +1,11 @@
 package io.alexis900.neolists
 
 import android.os.Bundle
-import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.os.LocaleListCompat
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -47,10 +50,18 @@ import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.alexis900.neolists.core.auth.ProtectedSessionPayload
 import io.alexis900.neolists.core.auth.SessionStore
+import io.alexis900.neolists.core.designsystem.LocalUserFormats
+import io.alexis900.neolists.core.designsystem.UserFormats
 import io.alexis900.neolists.core.designsystem.theme.NeoListTheme
 import io.alexis900.neolists.core.domain.AuthRepository
 import io.alexis900.neolists.core.domain.PreferencesRepository
+import io.alexis900.neolists.core.domain.SettingsRepository
+import io.alexis900.neolists.core.model.AppLanguage
+import io.alexis900.neolists.core.model.DateFormat
+import io.alexis900.neolists.core.model.DefaultTaskView
+import io.alexis900.neolists.core.model.TimeFormat
 import io.alexis900.neolists.core.model.UserSession
+import io.alexis900.neolists.core.model.WeekStart
 import io.alexis900.neolists.feature.auth.AuthScreen
 import io.alexis900.neolists.feature.auth.ServerSetupScreen
 import io.alexis900.neolists.feature.lists.ListsScreen
@@ -80,7 +91,8 @@ sealed interface AppRootState {
 class MainViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val sessionStore: SessionStore,
-    private val preferencesRepository: PreferencesRepository
+    private val preferencesRepository: PreferencesRepository,
+    private val settingsRepository: SettingsRepository
 ) : ViewModel() {
     val rootState: StateFlow<AppRootState> = combine(
         authRepository.sessionFlow,
@@ -115,6 +127,79 @@ class MainViewModel @Inject constructor(
 
     fun setReminderRepeat(minutes: Int) {
         viewModelScope.launch { sessionStore.setReminderRepeatMinutes(minutes) }
+    }
+
+    val defaultDueHour: StateFlow<Int> = settingsRepository.defaultDueHourFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SessionStore.DEFAULT_DUE_HOUR)
+
+    val weekStart: StateFlow<WeekStart> = settingsRepository.weekStartFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WeekStart.MONDAY)
+
+    val defaultTaskView: StateFlow<DefaultTaskView> = settingsRepository.defaultTaskViewFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DefaultTaskView.ALL)
+
+    val quietHoursEnabled: StateFlow<Boolean> = settingsRepository.quietHoursEnabledFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val quietHoursStart: StateFlow<Int> = settingsRepository.quietHoursStartFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 23)
+
+    val quietHoursEnd: StateFlow<Int> = settingsRepository.quietHoursEndFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 8)
+
+    val notificationSound: StateFlow<Boolean> = settingsRepository.notificationSoundFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val notificationVibration: StateFlow<Boolean> = settingsRepository.notificationVibrationFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val timeFormat: StateFlow<TimeFormat> = settingsRepository.timeFormatFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TimeFormat.H24)
+
+    val dateFormat: StateFlow<DateFormat> = settingsRepository.dateFormatFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DateFormat.DMY)
+
+    val language: StateFlow<AppLanguage> = settingsRepository.languageFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppLanguage.SYSTEM)
+
+    fun setDefaultDueHour(hour: Int) {
+        viewModelScope.launch { settingsRepository.setDefaultDueHour(hour) }
+    }
+
+    fun setWeekStart(value: WeekStart) {
+        viewModelScope.launch { settingsRepository.setWeekStart(value) }
+    }
+
+    fun setDefaultTaskView(value: DefaultTaskView) {
+        viewModelScope.launch { settingsRepository.setDefaultTaskView(value) }
+    }
+
+    fun setQuietHoursEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setQuietHoursEnabled(enabled) }
+    }
+
+    fun setQuietHours(start: Int, end: Int) {
+        viewModelScope.launch { settingsRepository.setQuietHours(start, end) }
+    }
+
+    fun setNotificationSound(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setNotificationSound(enabled) }
+    }
+
+    fun setNotificationVibration(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setNotificationVibration(enabled) }
+    }
+
+    fun setTimeFormat(value: TimeFormat) {
+        viewModelScope.launch { settingsRepository.setTimeFormat(value) }
+    }
+
+    fun setDateFormat(value: DateFormat) {
+        viewModelScope.launch { settingsRepository.setDateFormat(value) }
+    }
+
+    fun setLanguage(value: AppLanguage) {
+        viewModelScope.launch { settingsRepository.setLanguage(value) }
     }
 
     fun setBiometricLock(enabled: Boolean) {
@@ -174,7 +259,10 @@ class MainViewModel @Inject constructor(
     }
 
     fun refreshPreferences() {
-        viewModelScope.launch { preferencesRepository.refresh() }
+        viewModelScope.launch {
+            preferencesRepository.refresh()
+            settingsRepository.refresh()
+        }
     }
 
     fun signOut() {
@@ -183,29 +271,39 @@ class MainViewModel @Inject constructor(
 }
 
 @AndroidEntryPoint
-class MainActivity : FragmentActivity() {
+class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Keep task snapshots and screenshots out of the recents screen.
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE,
-        )
         enableEdgeToEdge()
         setContent {
             val viewModel: MainViewModel = hiltViewModel()
             val theme by viewModel.theme.collectAsStateWithLifecycle()
+            val timeFormat by viewModel.timeFormat.collectAsStateWithLifecycle()
+            val dateFormat by viewModel.dateFormat.collectAsStateWithLifecycle()
+            val language by viewModel.language.collectAsStateWithLifecycle()
+            LaunchedEffect(language) {
+                val locales = if (language == AppLanguage.SYSTEM) {
+                    LocaleListCompat.getEmptyLocaleList()
+                } else {
+                    LocaleListCompat.forLanguageTags(language.wire)
+                }
+                AppCompatDelegate.setApplicationLocales(locales)
+            }
             val darkTheme = when (theme) {
                 "light" -> false
                 "dark" -> true
                 else -> isSystemInDarkTheme()
             }
-            NeoListTheme(darkTheme = darkTheme) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    NeoListRoot(viewModel = viewModel)
+            CompositionLocalProvider(
+                LocalUserFormats provides UserFormats(timeFormat, dateFormat)
+            ) {
+                NeoListTheme(darkTheme = darkTheme) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        NeoListRoot(viewModel = viewModel)
+                    }
                 }
             }
         }
@@ -220,6 +318,17 @@ private fun NeoListRoot(
     val biometricEnabled by viewModel.biometricLockEnabled.collectAsStateWithLifecycle()
     val biometricTimeoutSeconds by viewModel.biometricTimeoutSeconds.collectAsStateWithLifecycle()
     val reminderRepeatMinutes by viewModel.reminderRepeatMinutes.collectAsStateWithLifecycle()
+    val defaultDueHour by viewModel.defaultDueHour.collectAsStateWithLifecycle()
+    val weekStart by viewModel.weekStart.collectAsStateWithLifecycle()
+    val defaultTaskView by viewModel.defaultTaskView.collectAsStateWithLifecycle()
+    val quietHoursEnabled by viewModel.quietHoursEnabled.collectAsStateWithLifecycle()
+    val quietHoursStart by viewModel.quietHoursStart.collectAsStateWithLifecycle()
+    val quietHoursEnd by viewModel.quietHoursEnd.collectAsStateWithLifecycle()
+    val notificationSound by viewModel.notificationSound.collectAsStateWithLifecycle()
+    val notificationVibration by viewModel.notificationVibration.collectAsStateWithLifecycle()
+    val timeFormat by viewModel.timeFormat.collectAsStateWithLifecycle()
+    val dateFormat by viewModel.dateFormat.collectAsStateWithLifecycle()
+    val language by viewModel.language.collectAsStateWithLifecycle()
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context as? FragmentActivity
@@ -310,6 +419,27 @@ private fun NeoListRoot(
                 onBiometricTimeoutChange = viewModel::setBiometricTimeout,
                 reminderRepeatMinutes = reminderRepeatMinutes,
                 onReminderRepeatChange = viewModel::setReminderRepeat,
+                defaultDueHour = defaultDueHour,
+                onDefaultDueHourChange = viewModel::setDefaultDueHour,
+                weekStart = weekStart,
+                onWeekStartChange = viewModel::setWeekStart,
+                defaultTaskView = defaultTaskView,
+                onDefaultTaskViewChange = viewModel::setDefaultTaskView,
+                quietHoursEnabled = quietHoursEnabled,
+                onQuietHoursEnabledChange = viewModel::setQuietHoursEnabled,
+                quietHoursStart = quietHoursStart,
+                quietHoursEnd = quietHoursEnd,
+                onQuietHoursChange = viewModel::setQuietHours,
+                notificationSound = notificationSound,
+                onNotificationSoundChange = viewModel::setNotificationSound,
+                notificationVibration = notificationVibration,
+                onNotificationVibrationChange = viewModel::setNotificationVibration,
+                timeFormat = timeFormat,
+                onTimeFormatChange = viewModel::setTimeFormat,
+                dateFormat = dateFormat,
+                onDateFormatChange = viewModel::setDateFormat,
+                language = language,
+                onLanguageChange = viewModel::setLanguage,
                 theme = theme,
                 onThemeChange = viewModel::setTheme,
                 onEnableBiometric = {
@@ -352,6 +482,27 @@ private fun HomeScaffold(
     onBiometricTimeoutChange: (Int) -> Unit,
     reminderRepeatMinutes: Int,
     onReminderRepeatChange: (Int) -> Unit,
+    defaultDueHour: Int,
+    onDefaultDueHourChange: (Int) -> Unit,
+    weekStart: WeekStart,
+    onWeekStartChange: (WeekStart) -> Unit,
+    defaultTaskView: DefaultTaskView,
+    onDefaultTaskViewChange: (DefaultTaskView) -> Unit,
+    quietHoursEnabled: Boolean,
+    onQuietHoursEnabledChange: (Boolean) -> Unit,
+    quietHoursStart: Int,
+    quietHoursEnd: Int,
+    onQuietHoursChange: (Int, Int) -> Unit,
+    notificationSound: Boolean,
+    onNotificationSoundChange: (Boolean) -> Unit,
+    notificationVibration: Boolean,
+    onNotificationVibrationChange: (Boolean) -> Unit,
+    timeFormat: TimeFormat,
+    onTimeFormatChange: (TimeFormat) -> Unit,
+    dateFormat: DateFormat,
+    onDateFormatChange: (DateFormat) -> Unit,
+    language: AppLanguage,
+    onLanguageChange: (AppLanguage) -> Unit,
     theme: String,
     onThemeChange: (String) -> Unit,
     onEnableBiometric: () -> Unit,
@@ -428,6 +579,27 @@ private fun HomeScaffold(
                     onBiometricTimeoutChange = onBiometricTimeoutChange,
                     reminderRepeatMinutes = reminderRepeatMinutes,
                     onReminderRepeatChange = onReminderRepeatChange,
+                    defaultDueHour = defaultDueHour,
+                    onDefaultDueHourChange = onDefaultDueHourChange,
+                    weekStart = weekStart,
+                    onWeekStartChange = onWeekStartChange,
+                    defaultTaskView = defaultTaskView,
+                    onDefaultTaskViewChange = onDefaultTaskViewChange,
+                    quietHoursEnabled = quietHoursEnabled,
+                    onQuietHoursEnabledChange = onQuietHoursEnabledChange,
+                    quietHoursStart = quietHoursStart,
+                    quietHoursEnd = quietHoursEnd,
+                    onQuietHoursChange = onQuietHoursChange,
+                    notificationSound = notificationSound,
+                    onNotificationSoundChange = onNotificationSoundChange,
+                    notificationVibration = notificationVibration,
+                    onNotificationVibrationChange = onNotificationVibrationChange,
+                    timeFormat = timeFormat,
+                    onTimeFormatChange = onTimeFormatChange,
+                    dateFormat = dateFormat,
+                    onDateFormatChange = onDateFormatChange,
+                    language = language,
+                    onLanguageChange = onLanguageChange,
                     theme = theme,
                     onThemeChange = onThemeChange,
                     onEnableBiometric = onEnableBiometric,

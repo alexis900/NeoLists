@@ -20,6 +20,8 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.alexis900.neolists.core.auth.SessionStore
+import io.alexis900.neolists.core.database.LabelDao
+import io.alexis900.neolists.core.database.LabelEntity
 import io.alexis900.neolists.core.database.ListDao
 import io.alexis900.neolists.core.database.ListItemEntity
 import io.alexis900.neolists.core.database.NeoListDatabase
@@ -33,9 +35,11 @@ import io.alexis900.neolists.core.database.TaskListEntity
 import io.alexis900.neolists.core.database.WorkspaceDao
 import io.alexis900.neolists.core.database.WorkspaceEntity
 import io.alexis900.neolists.core.database.WorkspaceMemberEntity
+import io.alexis900.neolists.core.database.encodeLabelIds
 import io.alexis900.neolists.core.model.LocalSyncState
 import io.alexis900.neolists.core.model.SyncSummary
 import io.alexis900.neolists.core.model.UuidV7
+import io.alexis900.neolists.core.network.LabelDto
 import io.alexis900.neolists.core.network.ListItemDto
 import io.alexis900.neolists.core.network.NeoListApi
 import io.alexis900.neolists.core.network.SyncOperationInputDto
@@ -65,6 +69,7 @@ class SyncEngine @Inject constructor(
     private val workspaceDao: WorkspaceDao,
     private val taskDao: TaskDao,
     private val listDao: ListDao,
+    private val labelDao: LabelDao,
     private val outboxDao: SyncOutboxDao,
     private val syncStateDao: SyncStateDao,
     private val reminderScheduler: TaskReminderScheduler
@@ -233,7 +238,8 @@ class SyncEngine @Inject constructor(
                                 version = m.version,
                                 serverSeq = m.serverSeq,
                                 updatedAtMillis = parseIsoMillis(m.updatedAt),
-                                deletedAtMillis = m.deletedAt?.let(::parseIsoMillis)
+                                deletedAtMillis = m.deletedAt?.let(::parseIsoMillis),
+                                hasAvatar = m.hasAvatar
                             )
                         }
                     )
@@ -258,6 +264,11 @@ class SyncEngine @Inject constructor(
                     .filter { !outboxDao.hasPendingForEntity(it.id) }
                     .map { it.toEntity() }
                 if (itemsToUpsert.isNotEmpty()) listDao.upsertItems(itemsToUpsert)
+
+                val labelsToUpsert = pull.changes.labels
+                    .filter { !outboxDao.hasPendingForEntity(it.id) }
+                    .map { it.toEntity() }
+                if (labelsToUpsert.isNotEmpty()) labelDao.upsertAll(labelsToUpsert)
 
                 syncStateDao.upsert(
                     SyncStateEntity(
@@ -301,6 +312,14 @@ class SyncEngine @Inject constructor(
                     )
                 )
             }
+            "label" -> labelDao.getById(entityId)?.let { row ->
+                labelDao.upsert(
+                    row.copy(
+                        version = newVersion ?: row.version,
+                        localSyncState = LocalSyncState.SYNCED.name
+                    )
+                )
+            }
         }
     }
 
@@ -319,6 +338,10 @@ class SyncEngine @Inject constructor(
             "list_item" -> {
                 val dto = json.decodeFromJsonElement<ListItemDto>(serverEntity)
                 listDao.upsertItem(dto.toEntity())
+            }
+            "label" -> {
+                val dto = json.decodeFromJsonElement<LabelDto>(serverEntity)
+                labelDao.upsert(dto.toEntity())
             }
         }
     }
@@ -387,6 +410,22 @@ private fun TaskDto.toEntity(): TaskEntity = TaskEntity(
     completedAtMillis = completedAt?.let(::parseIsoMillis),
     completedByUserId = completedByUserId,
     position = position,
+    version = version,
+    serverSeq = serverSeq,
+    createdAtMillis = parseIsoMillis(createdAt),
+    updatedAtMillis = parseIsoMillis(updatedAt),
+    deletedAtMillis = deletedAt?.let(::parseIsoMillis),
+    localSyncState = LocalSyncState.SYNCED.name,
+    labelIds = encodeLabelIds(labelIds),
+    parentTaskId = parentTaskId,
+    recurrence = recurrence
+)
+
+private fun LabelDto.toEntity(): LabelEntity = LabelEntity(
+    id = id,
+    workspaceId = workspaceId,
+    name = name,
+    colorKey = colorKey,
     version = version,
     serverSeq = serverSeq,
     createdAtMillis = parseIsoMillis(createdAt),
