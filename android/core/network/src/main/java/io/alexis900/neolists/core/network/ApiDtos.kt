@@ -246,6 +246,32 @@ data class WorkspaceMemberDto(
 )
 
 @Serializable
+data class PendingInvitationDto(
+    val id: String,
+    @SerialName("workspace_id") val workspaceId: String,
+    @SerialName("invited_email") val invitedEmail: String? = null,
+    val role: String,
+    @SerialName("expires_at") val expiresAt: String,
+    @SerialName("created_at") val createdAt: String
+)
+
+@Serializable
+data class InvitationsResponseDto(
+    val invitations: List<PendingInvitationDto> = emptyList()
+)
+
+@Serializable
+data class UpdateWorkspaceRequestDto(
+    val name: String? = null,
+    @SerialName("icon_key") val iconKey: String? = null
+)
+
+@Serializable
+data class TransferOwnershipRequestDto(
+    @SerialName("user_id") val userId: String
+)
+
+@Serializable
 data class TaskDto(
     val id: String,
     @SerialName("workspace_id") val workspaceId: String,

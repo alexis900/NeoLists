@@ -3,6 +3,7 @@ package io.alexis900.neolists.core.network
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -38,6 +39,27 @@ interface NeoListApi {
 
     @DELETE("v1/workspaces/{workspaceId}")
     suspend fun deleteWorkspace(@Path("workspaceId") workspaceId: String)
+
+    @PATCH("v1/workspaces/{workspaceId}")
+    suspend fun updateWorkspace(
+        @Path("workspaceId") workspaceId: String,
+        @Body body: UpdateWorkspaceRequestDto
+    ): WorkspaceSummaryDto
+
+    @GET("v1/workspaces/{workspaceId}/invitations")
+    suspend fun listInvitations(@Path("workspaceId") workspaceId: String): InvitationsResponseDto
+
+    @DELETE("v1/workspaces/{workspaceId}/invitations/{invitationId}")
+    suspend fun revokeInvitation(
+        @Path("workspaceId") workspaceId: String,
+        @Path("invitationId") invitationId: String
+    )
+
+    @POST("v1/workspaces/{workspaceId}/transfer")
+    suspend fun transferOwnership(
+        @Path("workspaceId") workspaceId: String,
+        @Body body: TransferOwnershipRequestDto
+    ): WorkspaceSummaryDto
 
     @GET("v1/auth/neoid/config")
     suspend fun neoidConfig(): NeoIdConfigDto

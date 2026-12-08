@@ -37,6 +37,7 @@ import io.alexis900.neolists.core.model.CreatedInvite
 import io.alexis900.neolists.core.model.Label
 import io.alexis900.neolists.core.model.ListItem
 import io.alexis900.neolists.core.model.ListKind
+import io.alexis900.neolists.core.model.PendingInvitation
 import io.alexis900.neolists.core.model.ServerInfo
 import io.alexis900.neolists.core.model.LocalSyncState
 import io.alexis900.neolists.core.model.SyncConflictNotice
@@ -63,6 +64,8 @@ import io.alexis900.neolists.core.network.NeoIdExchangeRequestDto
 import io.alexis900.neolists.core.network.NeoListApi
 import io.alexis900.neolists.core.network.RegisterRequestDto
 import io.alexis900.neolists.core.network.UpdatePreferencesRequestDto
+import io.alexis900.neolists.core.network.UpdateWorkspaceRequestDto
+import io.alexis900.neolists.core.network.TransferOwnershipRequestDto
 import io.alexis900.neolists.core.network.WorkspaceSummaryDto
 import io.alexis900.neolists.core.sync.SyncEngine
 import io.alexis900.neolists.core.sync.SyncScheduler
@@ -178,6 +181,54 @@ class WorkspaceRepositoryImpl @Inject constructor(
         api.deleteWorkspace(workspaceId)
         workspaceDao.purgeWorkspace(workspaceId)
         syncEngine.syncNow()
+    }
+
+    override suspend fun renameWorkspace(workspaceId: String, name: String): Result<Workspace> =
+        runCatching {
+            val dto = api.updateWorkspace(
+                workspaceId,
+                UpdateWorkspaceRequestDto(name = name.trim())
+            )
+            val entity = dto.toEntity()
+            workspaceDao.upsertWorkspaces(listOf(entity))
+            syncEngine.syncNow()
+            entity.toDomain()
+        }
+
+    override suspend fun listInvitations(
+        workspaceId: String
+    ): Result<List<PendingInvitation>> = runCatching {
+        api.listInvitations(workspaceId).invitations.map { dto ->
+            PendingInvitation(
+                id = dto.id,
+                workspaceId = dto.workspaceId,
+                invitedEmail = dto.invitedEmail,
+                role = WorkspaceRole.fromWire(dto.role),
+                expiresAtMillis = Instant.parse(dto.expiresAt).toEpochMilli(),
+                createdAtMillis = Instant.parse(dto.createdAt).toEpochMilli()
+            )
+        }
+    }
+
+    override suspend fun revokeInvitation(
+        workspaceId: String,
+        invitationId: String
+    ): Result<Unit> = runCatching {
+        api.revokeInvitation(workspaceId, invitationId)
+    }
+
+    override suspend fun transferOwnership(
+        workspaceId: String,
+        targetUserId: String
+    ): Result<Workspace> = runCatching {
+        val dto = api.transferOwnership(
+            workspaceId,
+            TransferOwnershipRequestDto(userId = targetUserId)
+        )
+        val entity = dto.toEntity()
+        workspaceDao.upsertWorkspaces(listOf(entity))
+        syncEngine.syncNow()
+        entity.toDomain()
     }
 
     override suspend fun removeMember(workspaceId: String, targetUserId: String): Result<Unit> =

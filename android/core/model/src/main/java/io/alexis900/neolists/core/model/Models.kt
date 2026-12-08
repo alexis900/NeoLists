@@ -117,6 +117,16 @@ data class WorkspaceMember(
     val hasAvatar: Boolean = false
 )
 
+/** A pending invitation that owners/admins can review and revoke. */
+data class PendingInvitation(
+    val id: String,
+    val workspaceId: String,
+    val invitedEmail: String?,
+    val role: WorkspaceRole,
+    val expiresAtMillis: Long,
+    val createdAtMillis: Long
+)
+
 data class Task(
     val id: String,
     val workspaceId: String,

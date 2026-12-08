@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,6 +56,7 @@ import io.alexis900.neolists.core.domain.ServerInfoRepository
 import io.alexis900.neolists.core.domain.SyncRepository
 import io.alexis900.neolists.core.domain.WorkspaceRepository
 import io.alexis900.neolists.core.model.CreatedInvite
+import io.alexis900.neolists.core.model.PendingInvitation
 import io.alexis900.neolists.core.model.ServerInfo
 import io.alexis900.neolists.core.model.SyncConflictNotice
 import io.alexis900.neolists.core.model.SyncSummary
@@ -75,6 +77,7 @@ data class WorkspacesUiState(
     val session: UserSession? = null,
     val workspaces: List<Workspace> = emptyList(),
     val membersByWorkspace: Map<String, List<WorkspaceMember>> = emptyMap(),
+    val invitationsByWorkspace: Map<String, List<PendingInvitation>> = emptyMap(),
     val syncSummary: SyncSummary = SyncSummary.Synced,
     val conflicts: List<SyncConflictNotice> = emptyList(),
     val createdInvite: CreatedInvite? = null,
@@ -99,6 +102,8 @@ class WorkspacesViewModel @Inject constructor(
     private val serverInfoError = MutableStateFlow<String?>(null)
     private val authProviders = MutableStateFlow<List<String>>(emptyList())
     private val avatarBytes = MutableStateFlow<ByteArray?>(null)
+    private val invitationsByWorkspace =
+        MutableStateFlow<Map<String, List<PendingInvitation>>>(emptyMap())
 
     val uiState: StateFlow<WorkspacesUiState> = combine(
         authRepository.sessionFlow,
@@ -111,7 +116,8 @@ class WorkspacesViewModel @Inject constructor(
         serverInfo,
         serverInfoError,
         authProviders,
-        avatarBytes
+        avatarBytes,
+        invitationsByWorkspace
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         WorkspacesUiState(
@@ -125,7 +131,8 @@ class WorkspacesViewModel @Inject constructor(
             serverInfo = values[7] as ServerInfo?,
             serverInfoError = values[8] as String?,
             authProviders = values[9] as List<String>,
-            avatar = values[10] as ByteArray?
+            avatar = values[10] as ByteArray?,
+            invitationsByWorkspace = values[11] as Map<String, List<PendingInvitation>>
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkspacesUiState())
 
@@ -187,10 +194,15 @@ class WorkspacesViewModel @Inject constructor(
         }
     }
 
-    fun generateInvite(workspaceId: String) {
+    fun generateInvite(workspaceId: String, invitedEmail: String? = null) {
         viewModelScope.launch {
-            workspaceRepository.createInvitation(workspaceId, null).fold(
-                onSuccess = { createdInvite.value = it },
+            workspaceRepository.createInvitation(workspaceId, invitedEmail).fold(
+                onSuccess = {
+                    createdInvite.value = it
+                    if (invitedEmail != null) {
+                        message.value = context.getString(R.string.spaces_invite_sent, invitedEmail)
+                    }
+                },
                 onFailure = {
                     message.value = it.message ?: context.getString(R.string.spaces_failed_invite)
                 }
@@ -221,6 +233,76 @@ class WorkspacesViewModel @Inject constructor(
         }
     }
 
+    fun loadInvitations(workspaceId: String) {
+        viewModelScope.launch {
+            workspaceRepository.listInvitations(workspaceId).onSuccess { invitations ->
+                invitationsByWorkspace.value =
+                    invitationsByWorkspace.value + (workspaceId to invitations)
+            }
+        }
+    }
+
+    fun renameWorkspace(workspaceId: String, name: String) {
+        viewModelScope.launch {
+            workspaceRepository.renameWorkspace(workspaceId, name).fold(
+                onSuccess = { message.value = context.getString(R.string.spaces_renamed) },
+                onFailure = {
+                    message.value = it.message ?: context.getString(R.string.spaces_failed_rename)
+                }
+            )
+        }
+    }
+
+    fun removeMember(workspaceId: String, member: WorkspaceMember) {
+        viewModelScope.launch {
+            workspaceRepository.removeMember(workspaceId, member.userId).fold(
+                onSuccess = {
+                    message.value = context.getString(R.string.spaces_member_removed)
+                    workspaceRepository.refreshMembers(workspaceId)
+                },
+                onFailure = {
+                    message.value = it.message ?: context.getString(R.string.spaces_failed_member)
+                }
+            )
+        }
+    }
+
+    fun leaveWorkspace(workspaceId: String, userId: String) {
+        viewModelScope.launch {
+            workspaceRepository.removeMember(workspaceId, userId).fold(
+                onSuccess = { message.value = context.getString(R.string.spaces_left) },
+                onFailure = {
+                    message.value = it.message ?: context.getString(R.string.spaces_failed_member)
+                }
+            )
+        }
+    }
+
+    fun revokeInvitation(workspaceId: String, invitationId: String) {
+        viewModelScope.launch {
+            workspaceRepository.revokeInvitation(workspaceId, invitationId).fold(
+                onSuccess = { loadInvitations(workspaceId) },
+                onFailure = {
+                    message.value = it.message ?: context.getString(R.string.spaces_failed_revoke)
+                }
+            )
+        }
+    }
+
+    fun transferOwnership(workspaceId: String, targetUserId: String) {
+        viewModelScope.launch {
+            workspaceRepository.transferOwnership(workspaceId, targetUserId).fold(
+                onSuccess = {
+                    message.value = context.getString(R.string.spaces_transferred)
+                    workspaceRepository.refreshMembers(workspaceId)
+                },
+                onFailure = {
+                    message.value = it.message ?: context.getString(R.string.spaces_failed_transfer)
+                }
+            )
+        }
+    }
+
     fun dismissConflict(id: String) {
         viewModelScope.launch { syncRepository.dismissConflict(id) }
     }
@@ -244,6 +326,11 @@ fun WorkspacesScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showJoinDialog by remember { mutableStateOf(false) }
     var workspaceToDelete by remember { mutableStateOf<Workspace?>(null) }
+    var managedWorkspaceId by remember { mutableStateOf<String?>(null) }
+    var removal by remember { mutableStateOf<Pair<Workspace, WorkspaceMember>?>(null) }
+    var transfer by remember { mutableStateOf<Pair<Workspace, WorkspaceMember>?>(null) }
+    var leaveTarget by remember { mutableStateOf<Workspace?>(null) }
+    var inviteWorkspace by remember { mutableStateOf<Workspace?>(null) }
 
     Scaffold(
         topBar = {
@@ -364,10 +451,21 @@ fun WorkspacesScreen(
                                 }
                             }
                         }
-                        if (ws.kind == WorkspaceKind.SHARED && ws.myRole.canManageInvitations) {
+                        if (ws.kind == WorkspaceKind.SHARED) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedButton(onClick = { viewModel.generateInvite(ws.id) }) {
-                                    Text(stringResource(R.string.spaces_invite))
+                                if (ws.myRole.canManageInvitations) {
+                                    OutlinedButton(onClick = { inviteWorkspace = ws }) {
+                                        Text(stringResource(R.string.spaces_invite))
+                                    }
+                                }
+                                IconButton(onClick = {
+                                    managedWorkspaceId = ws.id
+                                    viewModel.loadInvitations(ws.id)
+                                }) {
+                                    Icon(
+                                        Icons.Rounded.MoreVert,
+                                        contentDescription = stringResource(R.string.spaces_manage)
+                                    )
                                 }
                                 if (ws.myRole == WorkspaceRole.OWNER) {
                                     IconButton(onClick = { workspaceToDelete = ws }) {
@@ -447,6 +545,37 @@ fun WorkspacesScreen(
         )
     }
 
+    val inviteTarget = inviteWorkspace
+    if (inviteTarget != null) {
+        var email by remember(inviteTarget.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { inviteWorkspace = null },
+            title = { Text(stringResource(R.string.spaces_invite)) },
+            text = {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text(stringResource(R.string.spaces_invite_email_label)) },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.generateInvite(
+                        inviteTarget.id,
+                        email.trim().ifEmpty { null }
+                    )
+                    inviteWorkspace = null
+                }) { Text(stringResource(R.string.spaces_invite)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { inviteWorkspace = null }) {
+                    Text(stringResource(R.string.spaces_cancel))
+                }
+            }
+        )
+    }
+
     val invite = state.createdInvite
     if (invite != null) {
         AlertDialog(
@@ -498,6 +627,114 @@ fun WorkspacesScreen(
             },
             dismissButton = {
                 TextButton(onClick = { workspaceToDelete = null }) {
+                    Text(stringResource(R.string.spaces_cancel))
+                }
+            }
+        )
+    }
+
+    val managed = managedWorkspaceId?.let { id -> state.workspaces.firstOrNull { it.id == id } }
+    if (managed != null) {
+        SpaceManagementDialog(
+            workspace = managed,
+            members = state.membersByWorkspace[managed.id].orEmpty(),
+            invitations = state.invitationsByWorkspace[managed.id].orEmpty(),
+            currentUserId = state.session?.userId,
+            loadAvatar = viewModel::loadMemberAvatar,
+            onDismiss = { managedWorkspaceId = null },
+            onRename = { viewModel.renameWorkspace(managed.id, it) },
+            onRemoveMember = { member ->
+                managedWorkspaceId = null
+                removal = managed to member
+            },
+            onLeave = {
+                managedWorkspaceId = null
+                leaveTarget = managed
+            },
+            onRevokeInvitation = { viewModel.revokeInvitation(managed.id, it.id) },
+            onTransfer = { member ->
+                managedWorkspaceId = null
+                transfer = managed to member
+            }
+        )
+    }
+
+    removal?.let { (workspace, member) ->
+        AlertDialog(
+            onDismissRequest = { removal = null },
+            title = { Text(stringResource(R.string.spaces_remove_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.spaces_remove_confirm_body,
+                        member.displayName,
+                        workspace.name
+                    )
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.removeMember(workspace.id, member)
+                        removal = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) { Text(stringResource(R.string.spaces_remove)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { removal = null }) {
+                    Text(stringResource(R.string.spaces_cancel))
+                }
+            }
+        )
+    }
+
+    leaveTarget?.let { workspace ->
+        AlertDialog(
+            onDismissRequest = { leaveTarget = null },
+            title = { Text(stringResource(R.string.spaces_leave_confirm_title)) },
+            text = { Text(stringResource(R.string.spaces_leave_confirm_body, workspace.name)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        state.session?.let { viewModel.leaveWorkspace(workspace.id, it.userId) }
+                        leaveTarget = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) { Text(stringResource(R.string.spaces_leave)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { leaveTarget = null }) {
+                    Text(stringResource(R.string.spaces_cancel))
+                }
+            }
+        )
+    }
+
+    transfer?.let { (workspace, member) ->
+        AlertDialog(
+            onDismissRequest = { transfer = null },
+            title = { Text(stringResource(R.string.spaces_transfer_title)) },
+            text = {
+                Text(
+                    stringResource(R.string.spaces_transfer_body) +
+                        "\n\n" + member.displayName
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.transferOwnership(workspace.id, member.userId)
+                    transfer = null
+                }) { Text(stringResource(R.string.spaces_transfer_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { transfer = null }) {
                     Text(stringResource(R.string.spaces_cancel))
                 }
             }

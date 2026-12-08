@@ -7,6 +7,7 @@ import io.alexis900.neolists.core.model.DefaultTaskView
 import io.alexis900.neolists.core.model.Label
 import io.alexis900.neolists.core.model.ListItem
 import io.alexis900.neolists.core.model.ListKind
+import io.alexis900.neolists.core.model.PendingInvitation
 import io.alexis900.neolists.core.model.ServerInfo
 import io.alexis900.neolists.core.model.SyncConflictNotice
 import io.alexis900.neolists.core.model.SyncSummary
@@ -119,6 +120,14 @@ interface WorkspaceRepository {
     ): Result<CreatedInvite>
 
     suspend fun acceptInvitation(inviteCode: String): Result<Workspace>
+    /** Renames a shared workspace (owner/admin). */
+    suspend fun renameWorkspace(workspaceId: String, name: String): Result<Workspace>
+    /** Lists pending invitations (owner/admin). */
+    suspend fun listInvitations(workspaceId: String): Result<List<PendingInvitation>>
+    /** Revokes a pending invitation (owner/admin). */
+    suspend fun revokeInvitation(workspaceId: String, invitationId: String): Result<Unit>
+    /** Hands the workspace over to another member (owner only). */
+    suspend fun transferOwnership(workspaceId: String, targetUserId: String): Result<Workspace>
     /** Soft-deletes a shared workspace owned by the caller and purges it locally. */
     suspend fun deleteWorkspace(workspaceId: String): Result<Unit>
     suspend fun removeMember(workspaceId: String, targetUserId: String): Result<Unit>

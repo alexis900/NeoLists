@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.12.0
+
+### Added
+
+- **Gestionar espacios compartidos** desde el icono de menú de cada espacio:
+  renombrar, ver miembros y rol, expulsar miembros, salir del espacio, ver y
+  revocar invitaciones pendientes y transferir la propiedad.
+- **Invitaciones por email**: si se indica un email al invitar y NeoList tiene
+  configurado el gateway de correo de NeoID, el invitado recibe el código.
+  Si el envío falla, la invitación sigue siendo válida y el código se muestra
+  en la app.
+- El gateway usa `NEOLIST_MAIL_GATEWAY_URL` y `NEOLIST_MAIL_GATEWAY_TOKEN`
+  (o `_FILE`); sin configurar, el comportamiento es el actual.
+
+### Changed
+
+- Renombrar un espacio o transferir la propiedad pasa por endpoints
+  autenticados y se propaga a los demás miembros en la siguiente
+  sincronización. Los miembros de solo lectura ya no pueden editar el espacio
+  mediante la sincronización.
+
 ## 0.11.0
 
 ### Added
