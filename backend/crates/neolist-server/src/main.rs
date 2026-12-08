@@ -2,6 +2,7 @@ use std::{env, fs, net::SocketAddr, sync::Arc};
 
 use neolist_api::{
     build_router,
+    mail::MailGateway,
     state::{ApiConfig, AppState, RegistrationMode},
 };
 use neolist_auth::{
@@ -18,6 +19,7 @@ struct FileConfig {
     database: Option<DatabaseSection>,
     auth: Option<AuthSection>,
     neoid: Option<NeoIdSection>,
+    mail: Option<MailSection>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -46,6 +48,13 @@ struct NeoIdSection {
     client_id: Option<String>,
     redirect_uri: Option<String>,
     scopes: Option<String>,
+    insecure_tls: Option<bool>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct MailSection {
+    gateway_url: Option<String>,
+    gateway_token: Option<String>,
     insecure_tls: Option<bool>,
 }
 
@@ -164,6 +173,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
+    let mail_gateway = {
+        let url = env::var("NEOLIST_MAIL_GATEWAY_URL")
+            .ok()
+            .or_else(|| file_cfg.mail.as_ref().and_then(|m| m.gateway_url.clone()));
+        let token = secret_from_env("NEOLIST_MAIL_GATEWAY_TOKEN")
+            .or_else(|| file_cfg.mail.as_ref().and_then(|m| m.gateway_token.clone()));
+        let insecure_tls = env::var("NEOLIST_MAIL_GATEWAY_INSECURE_TLS")
+            .ok()
+            .map(|value| matches!(value.as_str(), "1" | "true" | "TRUE"))
+            .or_else(|| file_cfg.mail.as_ref().and_then(|m| m.insecure_tls))
+            .unwrap_or(false);
+        match (url, token) {
+            (Some(url), Some(token)) if !url.trim().is_empty() && !token.trim().is_empty() => Some(
+                Arc::new(MailGateway::new(url.trim(), token.trim(), insecure_tls)?),
+            ),
+            _ => None,
+        }
+    };
+
     let pool = PgPoolOptions::new()
         .max_connections(max_connections)
         .connect(&database_url)
@@ -181,6 +209,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             max_sync_batch_size,
         },
         neoid,
+        mail_gateway,
     };
 
     let app = build_router(state);
@@ -188,4 +217,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = tokio::net::TcpListener::bind(bind_addr).await?;
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+/// Reads a secret from the environment, falling back to `<NAME>_FILE`.
+fn secret_from_env(name: &str) -> Option<String> {
+    if let Ok(value) = env::var(name) {
+        let value = value.trim();
+        if !value.is_empty() {
+            return Some(value.to_owned());
+        }
+    }
+    let path = env::var(format!("{name}_FILE")).ok()?;
+    let value = fs::read_to_string(path).ok()?;
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_owned())
 }

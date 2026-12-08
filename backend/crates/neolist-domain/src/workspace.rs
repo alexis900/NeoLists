@@ -79,6 +79,17 @@ impl WorkspaceRole {
         kind == WorkspaceKind::Shared && matches!(self, Self::Owner | Self::Admin)
     }
 
+    /// Owners and admins of a shared workspace can rename it and revoke its
+    /// pending invitations.
+    pub fn can_manage_workspace(self, kind: WorkspaceKind) -> bool {
+        self.can_manage_invitations(kind)
+    }
+
+    /// Only the owner can hand the workspace over to another member.
+    pub fn can_transfer_ownership(self, kind: WorkspaceKind) -> bool {
+        kind == WorkspaceKind::Shared && self == Self::Owner
+    }
+
     /// Only the owner can delete a shared workspace. Personal workspaces are
     /// the account's default space and are never deleted this way.
     pub fn can_delete_workspace(self, kind: WorkspaceKind) -> bool {
@@ -217,6 +228,20 @@ mod tests {
         assert!(!WorkspaceRole::Member.can_delete_workspace(WorkspaceKind::Shared));
         assert!(!WorkspaceRole::Viewer.can_delete_workspace(WorkspaceKind::Shared));
         assert!(!WorkspaceRole::Owner.can_delete_workspace(WorkspaceKind::Personal));
+    }
+
+    #[test]
+    fn workspace_management_and_transfer_matrix() {
+        for role in [WorkspaceRole::Owner, WorkspaceRole::Admin] {
+            assert!(role.can_manage_workspace(WorkspaceKind::Shared));
+            assert!(!role.can_manage_workspace(WorkspaceKind::Personal));
+        }
+        assert!(!WorkspaceRole::Member.can_manage_workspace(WorkspaceKind::Shared));
+        assert!(!WorkspaceRole::Viewer.can_manage_workspace(WorkspaceKind::Shared));
+
+        assert!(WorkspaceRole::Owner.can_transfer_ownership(WorkspaceKind::Shared));
+        assert!(!WorkspaceRole::Admin.can_transfer_ownership(WorkspaceKind::Shared));
+        assert!(!WorkspaceRole::Owner.can_transfer_ownership(WorkspaceKind::Personal));
     }
 
     #[test]

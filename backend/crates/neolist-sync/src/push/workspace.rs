@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use neolist_domain::{
-    validate_workspace_name, SyncOpResult, SyncOpType, SyncOperationInput, Workspace, WorkspaceKind,
+    validate_workspace_name, SyncOpResult, SyncOpType, SyncOperationInput, Workspace,
+    WorkspaceKind, WorkspaceRole,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -17,6 +18,8 @@ struct WorkspacePayload {
 
 pub(super) async fn apply_workspace_op(
     tx: &mut Transaction<'_, Postgres>,
+    user_id: Uuid,
+    role: WorkspaceRole,
     op: &SyncOperationInput,
 ) -> Result<SyncOpResult, sqlx::Error> {
     if op.op_type != SyncOpType::Update || op.entity_id != op.workspace_id {
@@ -93,6 +96,15 @@ pub(super) async fn apply_workspace_op(
         None => old_name,
     };
     let new_icon = payload.icon_key.unwrap_or(old_icon);
+
+    let kind = WorkspaceKind::from_db(&kind_str).unwrap_or(WorkspaceKind::Shared);
+    if user_id != owner_user_id && !role.can_manage_workspace(kind) {
+        return Ok(rejected(
+            op.operation_id,
+            "INSUFFICIENT_ROLE",
+            "only owners/admins can edit the workspace",
+        ));
+    }
 
     let (ver, seq) = sqlx::query_as::<_, (i64, i64)>(
         r#"

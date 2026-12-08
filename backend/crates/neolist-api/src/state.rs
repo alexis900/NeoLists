@@ -3,6 +3,8 @@ use std::sync::Arc;
 use neolist_auth::{JwtService, LocalPasswordProvider, NeoIdClient};
 use sqlx::PgPool;
 
+use crate::mail::MailGateway;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RegistrationMode {
     Open,
@@ -23,4 +25,5 @@ pub struct AppState {
     pub password_provider: LocalPasswordProvider,
     pub config: ApiConfig,
     pub neoid: Option<Arc<NeoIdClient>>,
+    pub mail_gateway: Option<Arc<MailGateway>>,
 }

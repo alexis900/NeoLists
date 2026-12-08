@@ -77,6 +77,20 @@ Creates a new `shared` workspace (rejects creating a second `personal` workspace
 ### `DELETE /v1/workspaces/{workspace_id}` *(Authenticated, `owner` on `shared` only)*
 Soft-deletes a shared workspace. Every membership is revoked, so each member's next pull returns the workspace in `revoked_workspace_ids` and the client purges its local copy. Pending invitations are revoked. `403` for personal workspaces or non-owners, `404` if the workspace is already gone.
 
+### `PATCH /v1/workspaces/{workspace_id}` *(Authenticated, `owner` or `admin` on `shared` only)*
+- **Request:** `{ "name": "Home", "icon_key": "home" }` (both optional, at least one)
+- **Response (`200 OK`):** updated workspace summary. Bumps `server_seq`, so other members receive the change on their next pull.
+
+### `GET /v1/workspaces/{workspace_id}/invitations` *(Authenticated, `owner` or `admin`)*
+Returns pending invitations (`id`, `invited_email`, `role`, `expires_at`, `created_at`). Raw invite codes are never stored, so they cannot be shown again.
+
+### `DELETE /v1/workspaces/{workspace_id}/invitations/{invitation_id}` *(Authenticated, `owner` or `admin`)*
+Revokes a pending invitation (`204`). Unknown or already-used invitations return `404`.
+
+### `POST /v1/workspaces/{workspace_id}/transfer` *(Authenticated, `owner`)*
+- **Request:** `{ "user_id": "<active member>" }`
+- **Response (`200 OK`):** updated workspace summary. The target becomes `owner`, the caller becomes `admin`, and `owner_user_id` changes. The caller must transfer ownership before leaving when they are the only owner.
+
 ### `GET /v1/workspaces/{workspace_id}/members` *(Authenticated)*
 Returns active members (`user_id`, `display_name`, `avatar_color`, `has_avatar`, `role`, `joined_at`).
 
@@ -86,6 +100,7 @@ Returns the member's profile image bytes, proxied from NeoID. Requires the calle
 ### `POST /v1/workspaces/{workspace_id}/invitations` *(Authenticated, `owner` or `admin` on `shared` only)*
 - **Request:** `{ "invited_email": "sam@example.com", "role": "member", "ttl_hours": 72 }` (`invited_email` optional for link/code invite)
 - **Response (`201 Created`):** `{ "invitation_id": "...", "invite_code": "...", "expires_at": "..." }` *(Raw code returned once on creation; only SHA-256 hash stored in DB.)*
+- When `invited_email` is present and `NEOLIST_MAIL_GATEWAY_URL` / `NEOLIST_MAIL_GATEWAY_TOKEN` are configured, NeoList asks NeoID to deliver the invitation. Email delivery is best effort: a gateway failure never rejects the invitation and the code remains available in the response.
 
 ### `POST /v1/invitations/accept` *(Authenticated)*
 - **Request:** `{ "invite_code": "..." }`

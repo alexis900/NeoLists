@@ -1,5 +1,6 @@
 pub mod error;
 pub mod extractors;
+pub mod mail;
 pub mod routes;
 pub mod state;
 
@@ -92,7 +93,8 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/workspaces/{workspace_id}",
-            delete(routes::workspaces::delete_workspace),
+            delete(routes::workspaces::delete_workspace)
+                .patch(routes::workspaces::update_workspace_details),
         )
         .route(
             "/workspaces/{workspace_id}/members",
@@ -108,7 +110,16 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/workspaces/{workspace_id}/invitations",
-            post(routes::workspaces::create_workspace_invitation),
+            get(routes::workspaces::list_invitations)
+                .post(routes::workspaces::create_workspace_invitation),
+        )
+        .route(
+            "/workspaces/{workspace_id}/invitations/{invitation_id}",
+            delete(routes::workspaces::revoke_workspace_invitation),
+        )
+        .route(
+            "/workspaces/{workspace_id}/transfer",
+            post(routes::workspaces::transfer_ownership),
         )
         .route(
             "/invitations/accept",

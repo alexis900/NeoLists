@@ -9,7 +9,9 @@ use neolist_auth::{generate_opaque_token, sha256_hex};
 use neolist_domain::{normalize_email, WorkspaceMember, WorkspaceRole};
 use neolist_persistence::workspace_repo::{
     accept_invitation, create_invitation, create_shared_workspace, delete_shared_workspace,
-    list_user_workspaces, list_workspace_members, remove_workspace_member, WorkspaceSummary,
+    list_pending_invitations, list_user_workspaces, list_workspace_members,
+    remove_workspace_member, revoke_invitation, transfer_workspace_ownership, update_workspace,
+    PendingInvitation, WorkspaceSummary,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -36,6 +38,22 @@ fn default_icon() -> String {
 #[derive(Debug, Serialize)]
 pub struct MembersResponse {
     pub members: Vec<WorkspaceMember>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateWorkspaceRequest {
+    pub name: Option<String>,
+    pub icon_key: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct InvitationsResponse {
+    pub invitations: Vec<PendingInvitation>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TransferOwnershipRequest {
+    pub user_id: Uuid,
 }
 
 #[derive(Debug, Deserialize)]
@@ -97,6 +115,52 @@ pub async fn delete_workspace(
 ) -> Result<StatusCode, ApiError> {
     delete_shared_workspace(&state.pool, auth.user_id, workspace_id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn update_workspace_details(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(workspace_id): Path<Uuid>,
+    Json(req): Json<UpdateWorkspaceRequest>,
+) -> Result<Json<WorkspaceSummary>, ApiError> {
+    let ws = update_workspace(
+        &state.pool,
+        auth.user_id,
+        workspace_id,
+        req.name,
+        req.icon_key,
+    )
+    .await?;
+    Ok(Json(ws))
+}
+
+pub async fn list_invitations(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(workspace_id): Path<Uuid>,
+) -> Result<Json<InvitationsResponse>, ApiError> {
+    let invitations = list_pending_invitations(&state.pool, auth.user_id, workspace_id).await?;
+    Ok(Json(InvitationsResponse { invitations }))
+}
+
+pub async fn revoke_workspace_invitation(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((workspace_id, invitation_id)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, ApiError> {
+    revoke_invitation(&state.pool, auth.user_id, workspace_id, invitation_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn transfer_ownership(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(workspace_id): Path<Uuid>,
+    Json(req): Json<TransferOwnershipRequest>,
+) -> Result<Json<WorkspaceSummary>, ApiError> {
+    let ws =
+        transfer_workspace_ownership(&state.pool, auth.user_id, workspace_id, req.user_id).await?;
+    Ok(Json(ws))
 }
 
 pub async fn list_members(
@@ -190,12 +254,40 @@ pub async fn create_workspace_invitation(
         &state.pool,
         auth.user_id,
         workspace_id,
-        invited_email,
+        invited_email.clone(),
         req.role,
         &token_hash,
         req.ttl_hours,
     )
     .await?;
+
+    if let (Some(email), Some(gateway)) = (invited_email, state.mail_gateway.as_ref()) {
+        let names = sqlx::query_as::<_, (String, String)>(
+            "SELECT w.name, u.display_name
+             FROM workspaces w, users u
+             WHERE w.id = $1 AND u.id = $2 AND w.deleted_at IS NULL",
+        )
+        .bind(workspace_id)
+        .bind(auth.user_id)
+        .fetch_optional(&state.pool)
+        .await?;
+        if let Some((workspace_name, inviter_name)) = names {
+            let expires = created.expires_at.format("%Y-%m-%d").to_string();
+            if let Err(error) = gateway
+                .send_workspace_invitation(
+                    &email,
+                    &workspace_name,
+                    &inviter_name,
+                    &invite_code,
+                    &expires,
+                    "es",
+                )
+                .await
+            {
+                tracing::warn!(%error, "cannot send the workspace invitation email");
+            }
+        }
+    }
 
     Ok((
         StatusCode::CREATED,

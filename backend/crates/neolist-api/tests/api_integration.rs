@@ -56,6 +56,7 @@ async fn setup_app() -> Option<Router> {
             max_sync_batch_size: 100,
         },
         neoid: None,
+        mail_gateway: None,
     };
 
     Some(build_router(state))
@@ -1022,6 +1023,138 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert!(revoked
         .iter()
         .any(|v| v == &json!(deletable_ws_id.to_string())));
+
+    // Workspace management: only owners/admins can edit or see invitations,
+    // and ownership can be transferred to another active member.
+    let managed_ws = Uuid::now_v7();
+    let (s, _) = json_req(
+        &app,
+        Method::POST,
+        "/v1/workspaces",
+        Some(&alex_tok),
+        Some(json!({ "id": managed_ws, "name": "Managed", "icon_key": "home" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+
+    let (s, inv) = json_req(
+        &app,
+        Method::POST,
+        &format!("/v1/workspaces/{managed_ws}/invitations"),
+        Some(&alex_tok),
+        Some(json!({ "role": "member" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    let invite_code = inv["invite_code"].as_str().unwrap().to_string();
+    let (s, _) = json_req(
+        &app,
+        Method::POST,
+        "/v1/invitations/accept",
+        Some(&sam_tok),
+        Some(json!({ "invite_code": invite_code })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+
+    // A second invitation stays pending for the listing/revocation checks.
+    let (s, pending_inv) = json_req(
+        &app,
+        Method::POST,
+        &format!("/v1/workspaces/{managed_ws}/invitations"),
+        Some(&alex_tok),
+        Some(json!({ "role": "member" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    let pending_invitation_id = pending_inv["invitation_id"].as_str().unwrap().to_string();
+
+    let (s, _) = json_req(
+        &app,
+        Method::GET,
+        &format!("/v1/workspaces/{managed_ws}/invitations"),
+        Some(&sam_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    let (s, pending) = json_req(
+        &app,
+        Method::GET,
+        &format!("/v1/workspaces/{managed_ws}/invitations"),
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(
+        pending["invitations"][0]["id"],
+        json!(pending_invitation_id)
+    );
+
+    let (s, patch_body) = json_req(
+        &app,
+        Method::PATCH,
+        &format!("/v1/workspaces/{managed_ws}"),
+        Some(&sam_tok),
+        Some(json!({ "name": "Hijacked" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "unexpected body: {patch_body}");
+
+    let (s, renamed) = json_req(
+        &app,
+        Method::PATCH,
+        &format!("/v1/workspaces/{managed_ws}"),
+        Some(&alex_tok),
+        Some(json!({ "name": "Managed renamed" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(renamed["name"], "Managed renamed");
+
+    let (s, _) = json_req(
+        &app,
+        Method::DELETE,
+        &format!("/v1/workspaces/{managed_ws}/invitations/{pending_invitation_id}"),
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, pending_after) = json_req(
+        &app,
+        Method::GET,
+        &format!("/v1/workspaces/{managed_ws}/invitations"),
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(pending_after["invitations"].as_array().unwrap().is_empty());
+
+    let (s, _) = json_req(
+        &app,
+        Method::POST,
+        &format!("/v1/workspaces/{managed_ws}/transfer"),
+        Some(&sam_tok),
+        Some(json!({ "user_id": sam_id })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    let (s, transferred) = json_req(
+        &app,
+        Method::POST,
+        &format!("/v1/workspaces/{managed_ws}/transfer"),
+        Some(&alex_tok),
+        Some(json!({ "user_id": sam_id })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(transferred["my_role"], "admin");
+    assert_eq!(transferred["owner_user_id"], json!(sam_id.to_string()));
 
     let _ = alex_id;
 }

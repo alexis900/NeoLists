@@ -30,6 +30,16 @@ pub struct CreatedInvitation {
     pub expires_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PendingInvitation {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub invited_email: Option<String>,
+    pub role: WorkspaceRole,
+    pub expires_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+}
+
 pub async fn list_user_workspaces(
     pool: &PgPool,
     user_id: Uuid,
@@ -550,4 +560,296 @@ pub async fn get_active_membership(
         ))),
         None => Ok(None),
     }
+}
+
+pub async fn update_workspace(
+    pool: &PgPool,
+    caller_user_id: Uuid,
+    workspace_id: Uuid,
+    name: Option<String>,
+    icon_key: Option<String>,
+) -> Result<WorkspaceSummary, PersistenceError> {
+    let Some((kind, role)) = get_active_membership(pool, workspace_id, caller_user_id).await?
+    else {
+        return Err(DomainError::Forbidden("not an active workspace member".into()).into());
+    };
+    if !role.can_manage_workspace(kind) {
+        return Err(DomainError::Forbidden(
+            "only owners/admins of shared workspaces can edit them".into(),
+        )
+        .into());
+    }
+
+    let name = match name {
+        Some(raw) => Some(validate_workspace_name(&raw)?),
+        None => None,
+    };
+    let icon = icon_key
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    if name.is_none() && icon.is_none() {
+        return Err(DomainError::Validation("nothing to update".into()).into());
+    }
+
+    let row = sqlx::query_as::<
+        _,
+        (
+            Uuid,
+            String,
+            String,
+            String,
+            Uuid,
+            i64,
+            i64,
+            DateTime<Utc>,
+            DateTime<Utc>,
+        ),
+    >(
+        r#"
+        UPDATE workspaces
+        SET name = COALESCE($2, name),
+            icon_key = COALESCE($3, icon_key),
+            version = version + 1,
+            server_seq = nextval('sync_global_seq'),
+            updated_at = now()
+        WHERE id = $1 AND deleted_at IS NULL
+        RETURNING id, kind, name, icon_key, owner_user_id, version, server_seq, created_at, updated_at
+        "#,
+    )
+    .bind(workspace_id)
+    .bind(&name)
+    .bind(&icon)
+    .fetch_optional(pool)
+    .await?;
+
+    let Some((
+        id,
+        kind,
+        name,
+        icon_key,
+        owner_user_id,
+        version,
+        server_seq,
+        created_at,
+        updated_at,
+    )) = row
+    else {
+        return Err(DomainError::NotFound("workspace not found".into()).into());
+    };
+
+    Ok(WorkspaceSummary {
+        id,
+        kind: WorkspaceKind::from_db(&kind)?,
+        name,
+        icon_key,
+        owner_user_id,
+        my_role: role,
+        version,
+        server_seq,
+        created_at,
+        updated_at,
+    })
+}
+
+pub async fn list_pending_invitations(
+    pool: &PgPool,
+    caller_user_id: Uuid,
+    workspace_id: Uuid,
+) -> Result<Vec<PendingInvitation>, PersistenceError> {
+    let Some((kind, role)) = get_active_membership(pool, workspace_id, caller_user_id).await?
+    else {
+        return Err(DomainError::Forbidden("not an active workspace member".into()).into());
+    };
+    if !role.can_manage_workspace(kind) {
+        return Err(DomainError::Forbidden(
+            "only owners/admins of shared workspaces can list invitations".into(),
+        )
+        .into());
+    }
+
+    let rows = sqlx::query_as::<
+        _,
+        (
+            Uuid,
+            Uuid,
+            Option<String>,
+            String,
+            DateTime<Utc>,
+            DateTime<Utc>,
+        ),
+    >(
+        r#"
+        SELECT id, workspace_id, invited_email, role, expires_at, created_at
+        FROM invitations
+        WHERE workspace_id = $1 AND status = 'pending'
+        ORDER BY created_at DESC
+        "#,
+    )
+    .bind(workspace_id)
+    .fetch_all(pool)
+    .await?;
+
+    let mut out = Vec::with_capacity(rows.len());
+    for (id, workspace_id, invited_email, role, expires_at, created_at) in rows {
+        out.push(PendingInvitation {
+            id,
+            workspace_id,
+            invited_email,
+            role: WorkspaceRole::from_db(&role)?,
+            expires_at,
+            created_at,
+        });
+    }
+    Ok(out)
+}
+
+pub async fn revoke_invitation(
+    pool: &PgPool,
+    caller_user_id: Uuid,
+    workspace_id: Uuid,
+    invitation_id: Uuid,
+) -> Result<(), PersistenceError> {
+    let Some((kind, role)) = get_active_membership(pool, workspace_id, caller_user_id).await?
+    else {
+        return Err(DomainError::Forbidden("not an active workspace member".into()).into());
+    };
+    if !role.can_manage_workspace(kind) {
+        return Err(DomainError::Forbidden(
+            "only owners/admins of shared workspaces can revoke invitations".into(),
+        )
+        .into());
+    }
+
+    let result = sqlx::query(
+        r#"
+        UPDATE invitations
+        SET status = 'revoked', updated_at = now()
+        WHERE id = $1 AND workspace_id = $2 AND status = 'pending'
+        "#,
+    )
+    .bind(invitation_id)
+    .bind(workspace_id)
+    .execute(pool)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(DomainError::NotFound("pending invitation not found".into()).into());
+    }
+    Ok(())
+}
+
+pub async fn transfer_workspace_ownership(
+    pool: &PgPool,
+    caller_user_id: Uuid,
+    workspace_id: Uuid,
+    target_user_id: Uuid,
+) -> Result<WorkspaceSummary, PersistenceError> {
+    let Some((kind, role)) = get_active_membership(pool, workspace_id, caller_user_id).await?
+    else {
+        return Err(DomainError::Forbidden("not an active workspace member".into()).into());
+    };
+    if !role.can_transfer_ownership(kind) {
+        return Err(DomainError::Forbidden(
+            "only the workspace owner can transfer ownership".into(),
+        )
+        .into());
+    }
+    if target_user_id == caller_user_id {
+        return Err(DomainError::Validation("you already own this workspace".into()).into());
+    }
+
+    let target = get_active_membership(pool, workspace_id, target_user_id).await?;
+    if target.is_none() {
+        return Err(DomainError::NotFound("target member not found".into()).into());
+    }
+
+    let mut tx = pool.begin().await?;
+
+    sqlx::query(
+        r#"
+        UPDATE workspace_members
+        SET role = 'owner',
+            version = version + 1,
+            server_seq = nextval('sync_global_seq'),
+            updated_at = now()
+        WHERE workspace_id = $1 AND user_id = $2 AND status = 'active' AND deleted_at IS NULL
+        "#,
+    )
+    .bind(workspace_id)
+    .bind(target_user_id)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        r#"
+        UPDATE workspace_members
+        SET role = 'admin',
+            version = version + 1,
+            server_seq = nextval('sync_global_seq'),
+            updated_at = now()
+        WHERE workspace_id = $1 AND user_id = $2 AND status = 'active' AND deleted_at IS NULL
+        "#,
+    )
+    .bind(workspace_id)
+    .bind(caller_user_id)
+    .execute(&mut *tx)
+    .await?;
+
+    let row = sqlx::query_as::<
+        _,
+        (
+            Uuid,
+            String,
+            String,
+            String,
+            Uuid,
+            i64,
+            i64,
+            DateTime<Utc>,
+            DateTime<Utc>,
+        ),
+    >(
+        r#"
+        UPDATE workspaces
+        SET owner_user_id = $2,
+            version = version + 1,
+            server_seq = nextval('sync_global_seq'),
+            updated_at = now()
+        WHERE id = $1 AND deleted_at IS NULL
+        RETURNING id, kind, name, icon_key, owner_user_id, version, server_seq, created_at, updated_at
+        "#,
+    )
+    .bind(workspace_id)
+    .bind(target_user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+
+    let Some((
+        id,
+        kind,
+        name,
+        icon_key,
+        owner_user_id,
+        version,
+        server_seq,
+        created_at,
+        updated_at,
+    )) = row
+    else {
+        return Err(DomainError::NotFound("workspace not found".into()).into());
+    };
+
+    Ok(WorkspaceSummary {
+        id,
+        kind: WorkspaceKind::from_db(&kind)?,
+        name,
+        icon_key,
+        owner_user_id,
+        my_role: WorkspaceRole::Admin,
+        version,
+        server_seq,
+        created_at,
+        updated_at,
+    })
 }

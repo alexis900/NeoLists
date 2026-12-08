@@ -28,3 +28,11 @@ enabled = true
 # redirect_uri = "http://127.0.0.1:53682/callback"
 # scopes = "openid profile email"
 # insecure_tls = true   # only for self-signed homelab issuers
+
+# Optional NeoID internal email gateway. When set, invitations created with an
+# invited_email are delivered by NeoID. `gateway_token` accepts the
+# NEOLIST_MAIL_GATEWAY_TOKEN or NEOLIST_MAIL_GATEWAY_TOKEN_FILE env vars.
+[mail]
+# gateway_url = "https://neoid.home.arpa"
+# gateway_token = "shared-secret-at-least-32-bytes-long"
+# insecure_tls = true   # only for self-signed homelab issuers

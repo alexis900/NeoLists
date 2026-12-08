@@ -110,7 +110,6 @@ async fn process_single_op(
             "you are not an active member of this workspace",
         ));
     };
-
     if !role.can_write_items() {
         return Ok(rejected(
             op.operation_id,
@@ -146,7 +145,7 @@ async fn process_single_op(
         SyncEntityType::Label => apply_label_op(&mut tx, user_id, &op).await?,
         SyncEntityType::List => apply_list_op(&mut tx, user_id, &op).await?,
         SyncEntityType::ListItem => apply_list_item_op(&mut tx, user_id, &op).await?,
-        SyncEntityType::Workspace => apply_workspace_op(&mut tx, &op).await?,
+        SyncEntityType::Workspace => apply_workspace_op(&mut tx, user_id, role, &op).await?,
     };
 
     let response_json = serde_json::to_value(&result).unwrap_or(Value::Null);

@@ -11,6 +11,7 @@ neolist-auth = { path = "../neolist-auth" }
 neolist-domain = { path = "../neolist-domain" }
 neolist-persistence = { path = "../neolist-persistence" }
 neolist-sync = { path = "../neolist-sync" }
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
