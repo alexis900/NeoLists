@@ -19,7 +19,7 @@ impl TaskStatus {
         }
     }
 
-    pub fn from_str(s: &str) -> Result<Self, DomainError> {
+    pub fn from_wire(s: &str) -> Result<Self, DomainError> {
         match s {
             "open" => Ok(Self::Open),
             "completed" => Ok(Self::Completed),
@@ -49,7 +49,7 @@ impl TaskPriority {
         }
     }
 
-    pub fn from_str(s: &str) -> Result<Self, DomainError> {
+    pub fn from_wire(s: &str) -> Result<Self, DomainError> {
         match s {
             "none" => Ok(Self::None),
             "low" => Ok(Self::Low),
@@ -77,7 +77,7 @@ impl ListKind {
         }
     }
 
-    pub fn from_str(s: &str) -> Result<Self, DomainError> {
+    pub fn from_wire(s: &str) -> Result<Self, DomainError> {
         match s {
             "checklist" => Ok(Self::Checklist),
             "shopping" => Ok(Self::Shopping),
@@ -94,6 +94,12 @@ pub struct Task {
     pub workspace_id: Uuid,
     pub created_by_user_id: Uuid,
     pub assigned_to_user_id: Option<Uuid>,
+    /// Parent task when this row is a subtask (one level only).
+    #[serde(default)]
+    pub parent_task_id: Option<Uuid>,
+    /// Recurrence rule: daily, weekdays, weekly, monthly or yearly.
+    #[serde(default)]
+    pub recurrence: Option<String>,
     pub updated_by_user_id: Uuid,
     pub title: String,
     pub notes: String,
@@ -103,6 +109,22 @@ pub struct Task {
     pub completed_at: Option<DateTime<Utc>>,
     pub completed_by_user_id: Option<Uuid>,
     pub position: f64,
+    pub version: i64,
+    pub server_seq: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub deleted_at: Option<DateTime<Utc>>,
+    /// Labels attached to this task.
+    #[serde(default)]
+    pub label_ids: Vec<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Label {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub name: String,
+    pub color_key: String,
     pub version: i64,
     pub server_seq: i64,
     pub created_at: DateTime<Utc>,
@@ -165,6 +187,16 @@ pub fn validate_task_notes(raw: &str) -> Result<String, DomainError> {
         ));
     }
     Ok(raw.to_string())
+}
+
+pub fn validate_label_name(raw: &str) -> Result<String, DomainError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 40 {
+        return Err(DomainError::Validation(
+            "label name must be between 1 and 40 characters".into(),
+        ));
+    }
+    Ok(trimmed.to_string())
 }
 
 pub fn validate_list_title(raw: &str) -> Result<String, DomainError> {

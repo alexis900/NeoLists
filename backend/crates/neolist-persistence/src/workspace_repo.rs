@@ -155,6 +155,71 @@ pub async fn create_shared_workspace(
     })
 }
 
+pub async fn delete_shared_workspace(
+    pool: &PgPool,
+    caller_user_id: Uuid,
+    workspace_id: Uuid,
+) -> Result<(), PersistenceError> {
+    let Some((kind, role)) = get_active_membership(pool, workspace_id, caller_user_id).await?
+    else {
+        return Err(DomainError::Forbidden("not an active workspace member".into()).into());
+    };
+
+    if kind == WorkspaceKind::Personal {
+        return Err(DomainError::Forbidden("cannot delete a personal workspace".into()).into());
+    }
+    if !role.can_delete_workspace(kind) {
+        return Err(DomainError::Forbidden("only the workspace owner can delete it".into()).into());
+    }
+
+    let mut tx = pool.begin().await?;
+
+    // Revoke every membership so each client sees the workspace in the
+    // revoked list of its next pull and purges the local copy.
+    sqlx::query(
+        r#"
+        UPDATE workspace_members
+        SET status = 'removed',
+            deleted_at = now(),
+            version = version + 1,
+            server_seq = nextval('sync_global_seq'),
+            updated_at = now()
+        WHERE workspace_id = $1 AND deleted_at IS NULL
+        "#,
+    )
+    .bind(workspace_id)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        r#"
+        UPDATE invitations
+        SET status = 'revoked', updated_at = now()
+        WHERE workspace_id = $1 AND status = 'pending'
+        "#,
+    )
+    .bind(workspace_id)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        r#"
+        UPDATE workspaces
+        SET deleted_at = now(),
+            version = version + 1,
+            server_seq = nextval('sync_global_seq'),
+            updated_at = now()
+        WHERE id = $1 AND deleted_at IS NULL
+        "#,
+    )
+    .bind(workspace_id)
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+    Ok(())
+}
+
 pub async fn list_workspace_members(
     pool: &PgPool,
     caller_user_id: Uuid,
@@ -174,6 +239,7 @@ pub async fn list_workspace_members(
             Uuid,
             String,
             String,
+            bool,
             String,
             String,
             DateTime<Utc>,
@@ -185,6 +251,7 @@ pub async fn list_workspace_members(
     >(
         r#"
         SELECT wm.id, wm.workspace_id, wm.user_id, u.display_name, u.avatar_color,
+               u.avatar_url IS NOT NULL,
                wm.role, wm.status, wm.joined_at, wm.version, wm.server_seq, wm.updated_at, wm.deleted_at
         FROM workspace_members wm
         JOIN users u ON u.id = wm.user_id
@@ -203,6 +270,7 @@ pub async fn list_workspace_members(
         user_id,
         display_name,
         avatar_color,
+        has_avatar,
         role,
         status,
         joined_at,
@@ -218,6 +286,7 @@ pub async fn list_workspace_members(
             user_id,
             display_name,
             avatar_color,
+            has_avatar,
             role: WorkspaceRole::from_db(&role)?,
             status,
             joined_at,

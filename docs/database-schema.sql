@@ -145,15 +145,23 @@ CREATE TABLE tasks (
     completed_at            TIMESTAMPTZ,
     completed_by_user_id    UUID REFERENCES users(id),
     position                DOUBLE PRECISION NOT NULL DEFAULT 0,
+    parent_task_id          UUID REFERENCES tasks(id) ON DELETE CASCADE,
+    recurrence              TEXT CHECK (
+        recurrence IS NULL
+        OR recurrence IN ('daily', 'weekdays', 'weekly', 'monthly', 'yearly')
+    ),
     version                 BIGINT NOT NULL DEFAULT 1,
     server_seq              BIGINT NOT NULL DEFAULT nextval('sync_global_seq'),
     created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
-    deleted_at              TIMESTAMPTZ
+    deleted_at              TIMESTAMPTZ,
+    CONSTRAINT tasks_not_own_parent CHECK (parent_task_id IS NULL OR parent_task_id <> id)
 );
 
 CREATE INDEX idx_tasks_workspace_seq ON tasks (workspace_id, server_seq);
 CREATE INDEX idx_tasks_workspace_active ON tasks (workspace_id, status, due_at) WHERE deleted_at IS NULL;
+CREATE INDEX idx_tasks_parent ON tasks (parent_task_id)
+    WHERE parent_task_id IS NOT NULL AND deleted_at IS NULL;
 
 CREATE TABLE lists (
     id                  UUID PRIMARY KEY,
@@ -196,6 +204,32 @@ CREATE TABLE list_items (
 CREATE INDEX idx_list_items_workspace_seq ON list_items (workspace_id, server_seq);
 CREATE INDEX idx_list_items_list_active ON list_items (list_id, is_checked, position) WHERE deleted_at IS NULL;
 
+CREATE TABLE labels (
+    id                  UUID PRIMARY KEY,
+    workspace_id        UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    name                TEXT NOT NULL CHECK (char_length(trim(name)) BETWEEN 1 AND 40),
+    color_key           TEXT NOT NULL DEFAULT 'emerald',
+    version             BIGINT NOT NULL DEFAULT 1,
+    server_seq          BIGINT NOT NULL DEFAULT nextval('sync_global_seq'),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at          TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX labels_workspace_name
+    ON labels (workspace_id, lower(name))
+    WHERE deleted_at IS NULL;
+CREATE INDEX idx_labels_workspace_seq ON labels (workspace_id, server_seq);
+
+CREATE TABLE task_labels (
+    task_id             UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    label_id            UUID NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+    workspace_id        UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    PRIMARY KEY (task_id, label_id)
+);
+
+CREATE INDEX idx_task_labels_label ON task_labels (label_id);
+
 -- ============================================================================
 -- 4. Idempotent Sync Operation Ledger
 -- ============================================================================
@@ -205,7 +239,7 @@ CREATE TABLE sync_operation_ledger (
     operation_id            UUID NOT NULL,
     user_id                 UUID NOT NULL REFERENCES users(id),
     device_id               UUID NOT NULL REFERENCES devices(id),
-    entity_type             TEXT NOT NULL CHECK (entity_type IN ('workspace', 'task', 'list', 'list_item')),
+    entity_type             TEXT NOT NULL CHECK (entity_type IN ('workspace', 'task', 'list', 'list_item', 'label')),
     entity_id               UUID NOT NULL,
     op_type                 TEXT NOT NULL CHECK (op_type IN ('create', 'update', 'delete')),
     result_status           TEXT NOT NULL CHECK (result_status IN ('applied', 'conflict_resolved', 'rejected')),

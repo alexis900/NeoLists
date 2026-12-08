@@ -79,6 +79,12 @@ impl WorkspaceRole {
         kind == WorkspaceKind::Shared && matches!(self, Self::Owner | Self::Admin)
     }
 
+    /// Only the owner can delete a shared workspace. Personal workspaces are
+    /// the account's default space and are never deleted this way.
+    pub fn can_delete_workspace(self, kind: WorkspaceKind) -> bool {
+        kind == WorkspaceKind::Shared && self == Self::Owner
+    }
+
     pub fn can_remove_member(self, target_role: WorkspaceRole, is_self: bool) -> bool {
         if is_self {
             return self != Self::Owner;
@@ -130,6 +136,9 @@ pub struct WorkspaceMember {
     pub user_id: Uuid,
     pub display_name: String,
     pub avatar_color: String,
+    /// Whether the member has a profile image that can be fetched from the server.
+    #[serde(default)]
+    pub has_avatar: bool,
     pub role: WorkspaceRole,
     pub status: String,
     pub joined_at: DateTime<Utc>,
@@ -199,6 +208,15 @@ mod tests {
         assert!(WorkspaceRole::Admin.can_manage_invitations(WorkspaceKind::Shared));
         assert!(!WorkspaceRole::Member.can_manage_invitations(WorkspaceKind::Shared));
         assert!(!WorkspaceRole::Viewer.can_manage_invitations(WorkspaceKind::Shared));
+    }
+
+    #[test]
+    fn only_the_owner_deletes_a_shared_workspace() {
+        assert!(WorkspaceRole::Owner.can_delete_workspace(WorkspaceKind::Shared));
+        assert!(!WorkspaceRole::Admin.can_delete_workspace(WorkspaceKind::Shared));
+        assert!(!WorkspaceRole::Member.can_delete_workspace(WorkspaceKind::Shared));
+        assert!(!WorkspaceRole::Viewer.can_delete_workspace(WorkspaceKind::Shared));
+        assert!(!WorkspaceRole::Owner.can_delete_workspace(WorkspaceKind::Personal));
     }
 
     #[test]

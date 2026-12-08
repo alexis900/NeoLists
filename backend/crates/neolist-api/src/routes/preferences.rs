@@ -5,14 +5,89 @@ use crate::error::ApiError;
 use crate::extractors::AuthUser;
 use crate::state::AppState;
 
+const DEFAULT_DUE_HOUR: i32 = 9;
+const DEFAULT_WEEK_START: &str = "monday";
+const DEFAULT_TASK_VIEW: &str = "all";
+const DEFAULT_QUIET_START: i32 = 23;
+const DEFAULT_QUIET_END: i32 = 8;
+const DEFAULT_TIME_FORMAT: &str = "24h";
+const DEFAULT_DATE_FORMAT: &str = "dmy";
+const DEFAULT_LANGUAGE: &str = "system";
+
 #[derive(Debug, Serialize)]
 pub struct PreferencesResponse {
     pub theme: String,
+    pub default_due_hour: i32,
+    pub week_start: String,
+    pub default_task_view: String,
+    pub quiet_hours_enabled: bool,
+    pub quiet_hours_start: i32,
+    pub quiet_hours_end: i32,
+    pub notification_sound: bool,
+    pub notification_vibration: bool,
+    pub time_format: String,
+    pub date_format: String,
+    pub language: String,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct UpdatePreferencesRequest {
     pub theme: String,
+    #[serde(default)]
+    pub default_due_hour: Option<i32>,
+    #[serde(default)]
+    pub week_start: Option<String>,
+    #[serde(default)]
+    pub default_task_view: Option<String>,
+    #[serde(default)]
+    pub quiet_hours_enabled: Option<bool>,
+    #[serde(default)]
+    pub quiet_hours_start: Option<i32>,
+    #[serde(default)]
+    pub quiet_hours_end: Option<i32>,
+    #[serde(default)]
+    pub notification_sound: Option<bool>,
+    #[serde(default)]
+    pub notification_vibration: Option<bool>,
+    #[serde(default)]
+    pub time_format: Option<String>,
+    #[serde(default)]
+    pub date_format: Option<String>,
+    #[serde(default)]
+    pub language: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct PreferencesRow {
+    theme: String,
+    default_due_hour: i32,
+    week_start: String,
+    default_task_view: String,
+    quiet_hours_enabled: bool,
+    quiet_hours_start: i32,
+    quiet_hours_end: i32,
+    notification_sound: bool,
+    notification_vibration: bool,
+    time_format: String,
+    date_format: String,
+    language: String,
+}
+
+fn defaults() -> PreferencesRow {
+    PreferencesRow {
+        theme: "system".to_owned(),
+        default_due_hour: DEFAULT_DUE_HOUR,
+        week_start: DEFAULT_WEEK_START.to_owned(),
+        default_task_view: DEFAULT_TASK_VIEW.to_owned(),
+        quiet_hours_enabled: false,
+        quiet_hours_start: DEFAULT_QUIET_START,
+        quiet_hours_end: DEFAULT_QUIET_END,
+        notification_sound: true,
+        notification_vibration: true,
+        time_format: DEFAULT_TIME_FORMAT.to_owned(),
+        date_format: DEFAULT_DATE_FORMAT.to_owned(),
+        language: DEFAULT_LANGUAGE.to_owned(),
+    }
 }
 
 fn validate_theme(theme: &str) -> Result<&str, ApiError> {
@@ -22,17 +97,81 @@ fn validate_theme(theme: &str) -> Result<&str, ApiError> {
     }
 }
 
+fn validate_hour(hour: i32, field: &str) -> Result<i32, ApiError> {
+    if (0..=23).contains(&hour) {
+        Ok(hour)
+    } else {
+        Err(ApiError::validation(format!(
+            "{field} must be between 0 and 23"
+        )))
+    }
+}
+
+fn validate_week_start(value: &str) -> Result<&str, ApiError> {
+    match value {
+        "monday" | "sunday" => Ok(value),
+        _ => Err(ApiError::validation("week_start must be monday or sunday")),
+    }
+}
+
+fn validate_task_view(value: &str) -> Result<&str, ApiError> {
+    match value {
+        "today" | "all" | "calendar" => Ok(value),
+        _ => Err(ApiError::validation(
+            "default_task_view must be today, all or calendar",
+        )),
+    }
+}
+
+fn validate_time_format(value: &str) -> Result<&str, ApiError> {
+    match value {
+        "24h" | "12h" => Ok(value),
+        _ => Err(ApiError::validation("time_format must be 24h or 12h")),
+    }
+}
+
+fn validate_date_format(value: &str) -> Result<&str, ApiError> {
+    match value {
+        "dmy" | "mdy" => Ok(value),
+        _ => Err(ApiError::validation("date_format must be dmy or mdy")),
+    }
+}
+
+fn validate_language(value: &str) -> Result<&str, ApiError> {
+    match value {
+        "system" | "es" | "en" => Ok(value),
+        _ => Err(ApiError::validation("language must be system, es or en")),
+    }
+}
+
 pub async fn get_preferences(
     State(state): State<AppState>,
     auth: AuthUser,
 ) -> Result<Json<PreferencesResponse>, ApiError> {
-    let theme: Option<String> =
-        sqlx::query_scalar("SELECT theme FROM user_preferences WHERE user_id = $1")
-            .bind(auth.user_id)
-            .fetch_optional(&state.pool)
-            .await?;
+    let row: Option<PreferencesRow> = sqlx::query_as(
+        "SELECT theme, default_due_hour, week_start, default_task_view,
+                quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
+                notification_sound, notification_vibration,
+                time_format, date_format, language
+         FROM user_preferences WHERE user_id = $1",
+    )
+    .bind(auth.user_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let row = row.unwrap_or_else(defaults);
     Ok(Json(PreferencesResponse {
-        theme: theme.unwrap_or_else(|| "system".to_owned()),
+        theme: row.theme,
+        default_due_hour: row.default_due_hour,
+        week_start: row.week_start,
+        default_task_view: row.default_task_view,
+        quiet_hours_enabled: row.quiet_hours_enabled,
+        quiet_hours_start: row.quiet_hours_start,
+        quiet_hours_end: row.quiet_hours_end,
+        notification_sound: row.notification_sound,
+        notification_vibration: row.notification_vibration,
+        time_format: row.time_format,
+        date_format: row.date_format,
+        language: row.language,
     }))
 }
 
@@ -42,17 +181,99 @@ pub async fn update_preferences(
     Json(request): Json<UpdatePreferencesRequest>,
 ) -> Result<Json<PreferencesResponse>, ApiError> {
     let theme = validate_theme(request.theme.trim())?;
-    sqlx::query(
-        "INSERT INTO user_preferences (user_id, theme)
-         VALUES ($1, $2)
+    let default_due_hour = match request.default_due_hour {
+        Some(hour) => Some(validate_hour(hour, "default_due_hour")?),
+        None => None,
+    };
+    let week_start = match request.week_start.as_deref().map(str::trim) {
+        Some(value) => Some(validate_week_start(value)?),
+        None => None,
+    };
+    let default_task_view = match request.default_task_view.as_deref().map(str::trim) {
+        Some(value) => Some(validate_task_view(value)?),
+        None => None,
+    };
+    let quiet_hours_start = match request.quiet_hours_start {
+        Some(hour) => Some(validate_hour(hour, "quiet_hours_start")?),
+        None => None,
+    };
+    let quiet_hours_end = match request.quiet_hours_end {
+        Some(hour) => Some(validate_hour(hour, "quiet_hours_end")?),
+        None => None,
+    };
+    let time_format = match request.time_format.as_deref().map(str::trim) {
+        Some(value) => Some(validate_time_format(value)?),
+        None => None,
+    };
+    let date_format = match request.date_format.as_deref().map(str::trim) {
+        Some(value) => Some(validate_date_format(value)?),
+        None => None,
+    };
+    let language = match request.language.as_deref().map(str::trim) {
+        Some(value) => Some(validate_language(value)?),
+        None => None,
+    };
+
+    let row: PreferencesRow = sqlx::query_as(
+        "INSERT INTO user_preferences (
+            user_id, theme, default_due_hour, week_start, default_task_view,
+            quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
+            notification_sound, notification_vibration,
+            time_format, date_format, language
+         )
+         VALUES ($1, $2, COALESCE($3::integer, 9), COALESCE($4::text, 'monday'),
+                 COALESCE($5::text, 'all'), COALESCE($6::boolean, false),
+                 COALESCE($7::integer, 23), COALESCE($8::integer, 8),
+                 COALESCE($9::boolean, true), COALESCE($10::boolean, true),
+                 COALESCE($11::text, '24h'), COALESCE($12::text, 'dmy'),
+                 COALESCE($13::text, 'system'))
          ON CONFLICT (user_id) DO UPDATE
-            SET theme = EXCLUDED.theme, updated_at = now()",
+            SET theme = EXCLUDED.theme,
+                default_due_hour = COALESCE($3::integer, user_preferences.default_due_hour),
+                week_start = COALESCE($4::text, user_preferences.week_start),
+                default_task_view = COALESCE($5::text, user_preferences.default_task_view),
+                quiet_hours_enabled = COALESCE($6::boolean, user_preferences.quiet_hours_enabled),
+                quiet_hours_start = COALESCE($7::integer, user_preferences.quiet_hours_start),
+                quiet_hours_end = COALESCE($8::integer, user_preferences.quiet_hours_end),
+                notification_sound = COALESCE($9::boolean, user_preferences.notification_sound),
+                notification_vibration = COALESCE($10::boolean, user_preferences.notification_vibration),
+                time_format = COALESCE($11::text, user_preferences.time_format),
+                date_format = COALESCE($12::text, user_preferences.date_format),
+                language = COALESCE($13::text, user_preferences.language),
+                updated_at = now()
+         RETURNING theme, default_due_hour, week_start, default_task_view,
+                   quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
+                   notification_sound, notification_vibration,
+                   time_format, date_format, language",
     )
     .bind(auth.user_id)
     .bind(theme)
-    .execute(&state.pool)
+    .bind(default_due_hour)
+    .bind(week_start)
+    .bind(default_task_view)
+    .bind(request.quiet_hours_enabled)
+    .bind(quiet_hours_start)
+    .bind(quiet_hours_end)
+    .bind(request.notification_sound)
+    .bind(request.notification_vibration)
+    .bind(time_format)
+    .bind(date_format)
+    .bind(language)
+    .fetch_one(&state.pool)
     .await?;
+
     Ok(Json(PreferencesResponse {
-        theme: theme.to_owned(),
+        theme: row.theme,
+        default_due_hour: row.default_due_hour,
+        week_start: row.week_start,
+        default_task_view: row.default_task_view,
+        quiet_hours_enabled: row.quiet_hours_enabled,
+        quiet_hours_start: row.quiet_hours_start,
+        quiet_hours_end: row.quiet_hours_end,
+        notification_sound: row.notification_sound,
+        notification_vibration: row.notification_vibration,
+        time_format: row.time_format,
+        date_format: row.date_format,
+        language: row.language,
     }))
 }

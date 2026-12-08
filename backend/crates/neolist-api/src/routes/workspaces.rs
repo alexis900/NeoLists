@@ -1,14 +1,15 @@
 use axum::{
     extract::{Path, State},
-    http::StatusCode,
+    http::{header, StatusCode},
+    response::{IntoResponse, Response},
     Json,
 };
 use chrono::{DateTime, Utc};
 use neolist_auth::{generate_opaque_token, sha256_hex};
 use neolist_domain::{normalize_email, WorkspaceMember, WorkspaceRole};
 use neolist_persistence::workspace_repo::{
-    accept_invitation, create_invitation, create_shared_workspace, list_user_workspaces,
-    list_workspace_members, remove_workspace_member, WorkspaceSummary,
+    accept_invitation, create_invitation, create_shared_workspace, delete_shared_workspace,
+    list_user_workspaces, list_workspace_members, remove_workspace_member, WorkspaceSummary,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -87,6 +88,17 @@ pub async fn create_workspace(
     Ok((StatusCode::CREATED, Json(ws)))
 }
 
+/// Soft-deletes a shared workspace. Only the owner may do it; personal
+/// workspaces are never deletable.
+pub async fn delete_workspace(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(workspace_id): Path<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    delete_shared_workspace(&state.pool, auth.user_id, workspace_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn list_members(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -94,6 +106,70 @@ pub async fn list_members(
 ) -> Result<Json<MembersResponse>, ApiError> {
     let members = list_workspace_members(&state.pool, auth.user_id, workspace_id).await?;
     Ok(Json(MembersResponse { members }))
+}
+
+/// Proxies another member's NeoID profile image to an authenticated workspace member.
+pub async fn member_avatar(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((workspace_id, user_id)): Path<(Uuid, Uuid)>,
+) -> Result<Response, ApiError> {
+    let Some(neoid) = state.neoid.as_ref() else {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "NEODID_DISABLED",
+            "NeoID authentication is not configured on this server",
+        ));
+    };
+    let is_member: Option<i64> = sqlx::query_scalar(
+        "SELECT 1::bigint FROM workspace_members
+         WHERE workspace_id = $1 AND user_id = $2 AND status = 'active' AND deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(auth.user_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    if is_member.is_none() {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "WORKSPACE_ACCESS_REVOKED",
+            "you are not an active member of this workspace",
+        ));
+    }
+    let url: Option<String> = sqlx::query_scalar::<_, Option<String>>(
+        "SELECT u.avatar_url FROM users u
+         JOIN workspace_members wm ON wm.user_id = u.id
+         WHERE wm.workspace_id = $1 AND wm.user_id = $2
+           AND wm.status = 'active' AND wm.deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(user_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .flatten();
+    let Some(url) = url else {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "AVATAR_NOT_FOUND",
+            "this member has no profile image",
+        ));
+    };
+    let (content_type, bytes) = neoid.fetch_avatar(&url).await.map_err(|error| {
+        tracing::warn!("cannot fetch the NeoID member avatar: {error}");
+        ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "AVATAR_UNAVAILABLE",
+            "the profile image is not available",
+        )
+    })?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "private, max-age=300".to_string()),
+        ],
+        bytes,
+    )
+        .into_response())
 }
 
 pub async fn create_workspace_invitation(

@@ -74,8 +74,14 @@ Creates a new `shared` workspace (rejects creating a second `personal` workspace
 - **Request:** `{ "id": "0193...", "name": "Home", "icon_key": "home" }`
 - **Response (`201 Created`):** Workspace object with `owner` membership.
 
+### `DELETE /v1/workspaces/{workspace_id}` *(Authenticated, `owner` on `shared` only)*
+Soft-deletes a shared workspace. Every membership is revoked, so each member's next pull returns the workspace in `revoked_workspace_ids` and the client purges its local copy. Pending invitations are revoked. `403` for personal workspaces or non-owners, `404` if the workspace is already gone.
+
 ### `GET /v1/workspaces/{workspace_id}/members` *(Authenticated)*
-Returns active members (`user_id`, `display_name`, `avatar_color`, `role`, `joined_at`).
+Returns active members (`user_id`, `display_name`, `avatar_color`, `has_avatar`, `role`, `joined_at`).
+
+### `GET /v1/workspaces/{workspace_id}/members/{user_id}/avatar` *(Authenticated member)*
+Returns the member's profile image bytes, proxied from NeoID. Requires the caller to be an active member of the workspace. `404 AVATAR_NOT_FOUND` when the member has no image; `404 NEODID_DISABLED` when NeoID is not configured.
 
 ### `POST /v1/workspaces/{workspace_id}/invitations` *(Authenticated, `owner` or `admin` on `shared` only)*
 - **Request:** `{ "invited_email": "sam@example.com", "role": "member", "ttl_hours": 72 }` (`invited_email` optional for link/code invite)
@@ -117,7 +123,10 @@ Applies a batch of client-queued `SyncOperation`s (max 100 ops per request).
           "priority": "medium",
           "due_at": "2026-12-06T18:00:00Z",
           "assigned_to_user_id": "0193u2...",
-          "position": 1000.0
+          "position": 1000.0,
+          "label_ids": ["0193c0..."],
+          "parent_task_id": null,
+          "recurrence": null
         }
       },
       {
@@ -163,6 +172,7 @@ Applies a batch of client-queued `SyncOperation`s (max 100 ops per request).
   - `applied`: Mutation committed cleanly (or idempotent replay of an already-applied `operation_id`).
   - `conflict_resolved`: `base_version` was stale, server applied resolution policy (e.g., field-level merge or LWW) and returns authoritative entity snapshot in `conflict.server_entity`.
   - `rejected`: Authorization error (`WORKSPACE_ACCESS_REVOKED`, `INSUFFICIENT_ROLE`), invalid parent (`LIST_NOT_FOUND`), or validation failure (`VALIDATION_ERROR`). Rejected ops must NOT be retried blindly by client.
+- **Nullable fields:** `due_at`, `assigned_to_user_id`, `archived_at`, `quantity_text` and `category` are cleared by sending an explicit JSON `null`; omitting the field leaves the current value unchanged.
 
 ### `GET /v1/sync/pull?cursor=400&limit=200` *(Authenticated)*
 Returns incremental deltas across all workspaces where the user is currently an active member (`server_seq > cursor`).
@@ -180,15 +190,29 @@ Returns incremental deltas across all workspaces where the user is currently an 
       "workspace_members": [ ... ],
       "tasks": [ ... ],
       "lists": [ ... ],
-      "list_items": [ ... ]
+      "list_items": [ ... ],
+      "labels": [ ... ]
     }
   }
   ```
+- **Task labels:** tasks carry a `label_ids` array. Labels are workspace-scoped entities (`entity_type: "label"`) with `name` and `color_key`; names are unique per workspace (case-insensitive) and duplicates are rejected. Deleting a label tombstones it; clients hide it and drop the association when the task is next edited.
+- **Subtasks:** tasks carry an optional `parent_task_id` pointing to another task in the same workspace. Only one level is allowed (a subtask cannot have subtasks, and a task with subtasks cannot become a subtask). Deleting a parent soft-deletes its subtasks with new `server_seq` values so clients receive the tombstones on `pull`.
+- **Recurrence:** tasks may carry `recurrence` as `daily`, `weekdays`, `weekly`, `monthly` or `yearly`; `null` means no recurrence. Recurring tasks require a due date. The client advances the due date on completion; the server stores the rule and validates the combination.
 - **Cold start / stale cursor:** If `cursor=0` (fresh install), server streams active non-deleted entities (plus recent tombstones). If `cursor` is older than tombstone retention window (90 days), server returns `full_resync_required: true` so the client wipes & rebuilds its local cache from `cursor=0`.
 
 ---
 
-## 5. Health & Metadata
+## 5. User preferences
+
+- `GET /v1/preferences` *(Authenticated)*: returns the syncable preferences.
+  ```json
+  {"theme":"system","default_due_hour":9,"week_start":"monday","default_task_view":"all"}
+  ```
+- `PUT /v1/preferences` *(Authenticated)*: updates them. `theme` is required; the other fields are optional and keep their current value when omitted. Values: `theme` `system|light|dark`, `default_due_hour` 0..23, `week_start` `monday|sunday`, `default_task_view` `today|all|calendar`.
+
+---
+
+## 6. Health & Metadata
 
 - `GET /healthz`: Liveness (`200 OK`)
 - `GET /readyz`: Readiness including PostgreSQL ping (`200 OK` / `503`)

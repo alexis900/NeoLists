@@ -91,12 +91,20 @@ pub fn build_router(state: AppState) -> Router {
             get(routes::workspaces::list_workspaces).post(routes::workspaces::create_workspace),
         )
         .route(
+            "/workspaces/{workspace_id}",
+            delete(routes::workspaces::delete_workspace),
+        )
+        .route(
             "/workspaces/{workspace_id}/members",
             get(routes::workspaces::list_members),
         )
         .route(
             "/workspaces/{workspace_id}/members/{user_id}",
             delete(routes::workspaces::delete_member),
+        )
+        .route(
+            "/workspaces/{workspace_id}/members/{user_id}/avatar",
+            get(routes::workspaces::member_avatar),
         )
         .route(
             "/workspaces/{workspace_id}/invitations",

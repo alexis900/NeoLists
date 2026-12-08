@@ -1,11 +1,11 @@
 use chrono::{DateTime, Utc};
 use neolist_domain::{
-    SyncChanges, SyncPullResponse, Workspace, WorkspaceKind, WorkspaceMember, WorkspaceRole,
+    Label, SyncChanges, SyncPullResponse, Workspace, WorkspaceKind, WorkspaceMember, WorkspaceRole,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::push::{ListItemRow, ListRow, TaskRow};
+use crate::push::{LabelRow, ListItemRow, ListRow, TaskRow};
 
 pub async fn pull_deltas(
     pool: &PgPool,
@@ -64,7 +64,7 @@ pub async fn pull_deltas(
         });
     }
 
-    // Compute a gap-free window_max_seq across all 5 synced tables so pagination never skips records
+    // Compute a gap-free window_max_seq across all synced tables so pagination never skips records
     let window_seqs = sqlx::query_scalar::<_, i64>(
         r#"
         SELECT server_seq FROM (
@@ -77,6 +77,8 @@ pub async fn pull_deltas(
             SELECT server_seq FROM lists WHERE workspace_id = ANY($1) AND server_seq > $2
             UNION ALL
             SELECT server_seq FROM list_items WHERE workspace_id = ANY($1) AND server_seq > $2
+            UNION ALL
+            SELECT server_seq FROM labels WHERE workspace_id = ANY($1) AND server_seq > $2
         ) s
         ORDER BY server_seq ASC
         LIMIT $3
@@ -169,6 +171,7 @@ pub async fn pull_deltas(
             Uuid,
             String,
             String,
+            bool,
             String,
             String,
             DateTime<Utc>,
@@ -180,6 +183,7 @@ pub async fn pull_deltas(
     >(
         r#"
         SELECT wm.id, wm.workspace_id, wm.user_id, u.display_name, u.avatar_color,
+               u.avatar_url IS NOT NULL,
                wm.role, wm.status, wm.joined_at, wm.version, wm.server_seq, wm.updated_at, wm.deleted_at
         FROM workspace_members wm
         JOIN users u ON u.id = wm.user_id
@@ -202,6 +206,7 @@ pub async fn pull_deltas(
                 user_id,
                 display_name,
                 avatar_color,
+                has_avatar,
                 role,
                 status,
                 joined_at,
@@ -215,6 +220,7 @@ pub async fn pull_deltas(
                 user_id,
                 display_name,
                 avatar_color,
+                has_avatar,
                 role: WorkspaceRole::from_db(&role).unwrap_or(WorkspaceRole::Member),
                 status,
                 joined_at,
@@ -226,12 +232,51 @@ pub async fn pull_deltas(
         )
         .collect();
 
-    let tasks = sqlx::query_as::<_, TaskRow>(
+    let task_rows = sqlx::query_as::<_, TaskRow>(
         r#"
-        SELECT id, workspace_id, created_by_user_id, assigned_to_user_id, updated_by_user_id,
-               title, notes, status, priority, due_at, completed_at, completed_by_user_id,
-               position, version, server_seq, created_at, updated_at, deleted_at
+        SELECT id, workspace_id, created_by_user_id, assigned_to_user_id, parent_task_id,
+               recurrence, updated_by_user_id, title, notes, status, priority, due_at,
+               completed_at, completed_by_user_id, position, version, server_seq, created_at,
+               updated_at, deleted_at
         FROM tasks
+        WHERE workspace_id = ANY($1) AND server_seq > $2 AND server_seq <= $3
+        ORDER BY server_seq ASC
+        "#,
+    )
+    .bind(&active_workspace_ids)
+    .bind(cursor)
+    .bind(window_max_seq)
+    .fetch_all(pool)
+    .await?;
+
+    let task_ids: Vec<Uuid> = task_rows.iter().map(|row| row.id).collect();
+    let mut labels_by_task: std::collections::HashMap<Uuid, Vec<Uuid>> =
+        std::collections::HashMap::new();
+    if !task_ids.is_empty() {
+        let associations = sqlx::query_as::<_, (Uuid, Uuid)>(
+            "SELECT task_id, label_id FROM task_labels WHERE task_id = ANY($1)",
+        )
+        .bind(&task_ids)
+        .fetch_all(pool)
+        .await?;
+        for (task_id, label_id) in associations {
+            labels_by_task.entry(task_id).or_default().push(label_id);
+        }
+    }
+    let tasks = task_rows
+        .into_iter()
+        .map(|row| {
+            let mut task: neolist_domain::Task = row.into();
+            task.label_ids = labels_by_task.remove(&task.id).unwrap_or_default();
+            task
+        })
+        .collect();
+
+    let labels = sqlx::query_as::<_, LabelRow>(
+        r#"
+        SELECT id, workspace_id, name, color_key, version, server_seq,
+               created_at, updated_at, deleted_at
+        FROM labels
         WHERE workspace_id = ANY($1) AND server_seq > $2 AND server_seq <= $3
         ORDER BY server_seq ASC
         "#,
@@ -243,7 +288,7 @@ pub async fn pull_deltas(
     .await?
     .into_iter()
     .map(Into::into)
-    .collect();
+    .collect::<Vec<Label>>();
 
     let lists = sqlx::query_as::<_, ListRow>(
         r#"
@@ -294,6 +339,7 @@ pub async fn pull_deltas(
             tasks,
             lists,
             list_items,
+            labels,
         },
     })
 }

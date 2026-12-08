@@ -104,6 +104,8 @@ Individual or shared actionable item.
 - `workspace_id`: FK -> `workspaces.id`
 - `created_by_user_id`: FK -> `users.id`
 - `assigned_to_user_id`: Nullable FK -> `users.id` (must be active member of `workspace_id` if set)
+- `parent_task_id`: Nullable FK -> `tasks.id`; when set, the task is a subtask (one level only, same workspace)
+- `recurrence`: Nullable rule (`daily | weekdays | weekly | monthly | yearly`); requires `due_at`
 - `updated_by_user_id`: FK -> `users.id`
 - `title`: Non-empty string (1..300 chars)
 - `notes`: Optional markdown/plain text (up to 10,000 chars)
@@ -113,9 +115,29 @@ Individual or shared actionable item.
 - `completed_at`: Nullable UTC timestamp
 - `completed_by_user_id`: Nullable FK -> `users.id`
 - `position`: Float/LexoRank or integer sort order
+- `label_ids`: Labels attached to the task (many-to-many via `task_labels`)
 - `version`, `server_seq`, `created_at`, `updated_at`, `deleted_at`
 
-### 2.9 `List` (`lists`)
+Subtasks are tasks with `parent_task_id` set. Only one level is allowed; a task with subtasks cannot become a subtask of another one, and deleting a parent soft-deletes its subtasks.
+
+Recurring tasks keep `status = open`: completing one advances `due_at` to the next occurrence instead of marking it completed, and the client reschedules the reminder.
+
+### 2.9 `Label` (`labels`)
+Workspace-scoped tag that can be attached to any task in the same workspace.
+- `id`: UUIDv7 (PK)
+- `workspace_id`: FK -> `workspaces.id`
+- `name`: Non-empty string (1..40 chars, unique per workspace, case-insensitive)
+- `color_key`: Neo accent key (`emerald`, `blue`, `violet`, `amber`, `rose`, `slate`, `teal`, `orange`)
+- `version`, `server_seq`, `created_at`, `updated_at`, `deleted_at`
+
+### 2.9.1 `TaskLabel` (`task_labels`)
+Join table between tasks and labels. Both rows must belong to the same workspace.
+- `task_id`: FK -> `tasks.id` (on delete cascade)
+- `label_id`: FK -> `labels.id` (on delete cascade)
+- `workspace_id`: Denormalized FK -> `workspaces.id`
+- PK: `(task_id, label_id)`
+
+### 2.10 `List` (`lists`)
 Structured collection (shopping list, packing list, household chores checklist).
 - `id`: UUIDv7 (PK)
 - `workspace_id`: FK -> `workspaces.id`
@@ -127,7 +149,7 @@ Structured collection (shopping list, packing list, household chores checklist).
 - `archived_at`: Nullable UTC timestamp
 - `version`, `server_seq`, `created_at`, `updated_at`, `deleted_at`
 
-### 2.10 `ListItem` (`list_items`)
+### 2.11 `ListItem` (`list_items`)
 Entry inside a `List`.
 - `id`: UUIDv7 (PK)
 - `list_id`: FK -> `lists.id`
@@ -141,7 +163,7 @@ Entry inside a `List`.
 - `position`: Double/BIGINT sort order
 - `version`, `server_seq`, `created_at`, `updated_at`, `deleted_at`
 
-### 2.11 `SyncOperation`
+### 2.12 `SyncOperation`
 Exists on **both** client and server with distinct roles:
 - **Android Local (`sync_operations` outbox table):**
   - `operation_id`: UUIDv7 (PK, idempotency key)

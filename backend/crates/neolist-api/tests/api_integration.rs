@@ -422,6 +422,81 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     .await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(prefs["theme"], "dark");
+    assert_eq!(prefs["default_due_hour"], 9);
+    assert_eq!(prefs["week_start"], "monday");
+    assert_eq!(prefs["default_task_view"], "all");
+    assert_eq!(prefs["quiet_hours_enabled"], false);
+    assert_eq!(prefs["quiet_hours_start"], 23);
+    assert_eq!(prefs["quiet_hours_end"], 8);
+    assert_eq!(prefs["notification_sound"], true);
+    assert_eq!(prefs["notification_vibration"], true);
+    assert_eq!(prefs["time_format"], "24h");
+    assert_eq!(prefs["date_format"], "dmy");
+    assert_eq!(prefs["language"], "system");
+
+    let (s, prefs) = json_req(
+        &app,
+        Method::PUT,
+        "/v1/preferences",
+        Some(&alex_tok),
+        Some(json!({
+            "theme": "dark",
+            "default_due_hour": 7,
+            "week_start": "sunday",
+            "default_task_view": "calendar",
+            "quiet_hours_enabled": true,
+            "quiet_hours_start": 22,
+            "quiet_hours_end": 7,
+            "notification_sound": false,
+            "notification_vibration": true,
+            "time_format": "12h",
+            "date_format": "mdy",
+            "language": "es"
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(prefs["default_due_hour"], 7);
+    assert_eq!(prefs["week_start"], "sunday");
+    assert_eq!(prefs["default_task_view"], "calendar");
+    assert_eq!(prefs["quiet_hours_enabled"], true);
+    assert_eq!(prefs["quiet_hours_start"], 22);
+    assert_eq!(prefs["quiet_hours_end"], 7);
+    assert_eq!(prefs["notification_sound"], false);
+    assert_eq!(prefs["notification_vibration"], true);
+    assert_eq!(prefs["time_format"], "12h");
+    assert_eq!(prefs["date_format"], "mdy");
+    assert_eq!(prefs["language"], "es");
+
+    let (s, _) = json_req(
+        &app,
+        Method::PUT,
+        "/v1/preferences",
+        Some(&alex_tok),
+        Some(json!({ "theme": "dark", "default_due_hour": 24 })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let (s, _) = json_req(
+        &app,
+        Method::PUT,
+        "/v1/preferences",
+        Some(&alex_tok),
+        Some(json!({ "theme": "dark", "quiet_hours_start": 24 })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let (s, _) = json_req(
+        &app,
+        Method::PUT,
+        "/v1/preferences",
+        Some(&alex_tok),
+        Some(json!({ "theme": "dark", "time_format": "xx" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
 
     let (s, sam_prefs) = json_req(&app, Method::GET, "/v1/preferences", Some(&sam_tok), None).await;
     assert_eq!(s, StatusCode::OK);
@@ -436,6 +511,517 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // 10. Workspace labels: create, attach to a task, reject duplicates, update and delete.
+    let label_id = Uuid::now_v7();
+    let (s, label_push) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "label",
+                "entity_id": label_id,
+                "op_type": "create",
+                "base_version": null,
+                "payload": { "name": "Home", "color_key": "blue" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "label push failed: {label_push}");
+    assert_eq!(label_push["results"][0]["status"], "applied");
+
+    let (s, duplicate) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "label",
+                "entity_id": Uuid::now_v7(),
+                "op_type": "create",
+                "base_version": null,
+                "payload": { "name": "home", "color_key": "rose" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(duplicate["results"][0]["status"], "rejected");
+    assert_eq!(
+        duplicate["results"][0]["error_code"],
+        "DUPLICATE_LABEL_NAME"
+    );
+
+    let labelled_task_id = Uuid::now_v7();
+    let (s, task_push) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "task",
+                "entity_id": labelled_task_id,
+                "op_type": "create",
+                "base_version": null,
+                "payload": { "title": "Water plants", "label_ids": [label_id] }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "labelled task push failed: {task_push}");
+    assert_eq!(task_push["results"][0]["status"], "applied");
+
+    let (s, pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let labels = pull["changes"]["labels"].as_array().unwrap();
+    assert!(labels.iter().any(|label| {
+        label["id"] == json!(label_id.to_string())
+            && label["name"] == "Home"
+            && label["color_key"] == "blue"
+    }));
+    let tasks = pull["changes"]["tasks"].as_array().unwrap();
+    let labelled_task = tasks
+        .iter()
+        .find(|task| task["id"] == json!(labelled_task_id.to_string()))
+        .expect("labelled task in pull");
+    assert!(labelled_task["label_ids"]
+        .as_array()
+        .unwrap()
+        .contains(&json!(label_id.to_string())));
+
+    // Clearing an optional field must persist as null instead of keeping the old value.
+    let (s, due_set) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "task",
+                "entity_id": labelled_task_id,
+                "op_type": "update",
+                "base_version": 1,
+                "payload": { "due_at": "2026-12-20T09:00:00Z" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(due_set["results"][0]["status"], "applied");
+
+    let (s, due_cleared) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "task",
+                "entity_id": labelled_task_id,
+                "op_type": "update",
+                "base_version": 2,
+                "payload": { "due_at": null }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(due_cleared["results"][0]["status"], "applied");
+
+    let (s, pull_cleared) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let cleared_task = pull_cleared["changes"]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|task| task["id"] == json!(labelled_task_id.to_string()))
+        .expect("task after clearing due date");
+    assert!(cleared_task["due_at"].is_null());
+
+    // Subtasks: one level, same workspace, and cascade on parent delete.
+    let subtask_id = Uuid::now_v7();
+    let (s, subtask_push) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "task",
+                "entity_id": subtask_id,
+                "op_type": "create",
+                "base_version": null,
+                "payload": { "title": "Barrer", "parent_task_id": labelled_task_id }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "subtask push failed: {subtask_push}");
+    assert_eq!(subtask_push["results"][0]["status"], "applied");
+
+    let (s, nested_push) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "task",
+                "entity_id": Uuid::now_v7(),
+                "op_type": "create",
+                "base_version": null,
+                "payload": { "title": "Fregar", "parent_task_id": subtask_id }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(nested_push["results"][0]["status"], "rejected");
+    assert_eq!(nested_push["results"][0]["error_code"], "VALIDATION_ERROR");
+
+    let (s, pull_subtask) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let subtask = pull_subtask["changes"]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|task| task["id"] == json!(subtask_id.to_string()))
+        .expect("subtask in pull");
+    assert_eq!(
+        subtask["parent_task_id"],
+        json!(labelled_task_id.to_string())
+    );
+
+    // Recurrence requires a due date and round-trips through sync.
+    let recurring_id = Uuid::now_v7();
+    let (s, recurrence_push) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "task",
+                "entity_id": recurring_id,
+                "op_type": "create",
+                "base_version": null,
+                "payload": {
+                    "title": "Regar plantas",
+                    "due_at": "2026-12-10T09:00:00Z",
+                    "recurrence": "weekly"
+                }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(recurrence_push["results"][0]["status"], "applied");
+
+    let (s, recurrence_rejected) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "task",
+                "entity_id": Uuid::now_v7(),
+                "op_type": "create",
+                "base_version": null,
+                "payload": { "title": "Sin fecha", "recurrence": "daily" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(recurrence_rejected["results"][0]["status"], "rejected");
+    assert_eq!(
+        recurrence_rejected["results"][0]["error_code"],
+        "VALIDATION_ERROR"
+    );
+
+    let (s, pull_recurrence) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let recurring = pull_recurrence["changes"]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|task| task["id"] == json!(recurring_id.to_string()))
+        .expect("recurring task in pull");
+    assert_eq!(recurring["recurrence"], "weekly");
+
+    let (s, clear_recurrence) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "task",
+                "entity_id": recurring_id,
+                "op_type": "update",
+                "base_version": 1,
+                "payload": { "recurrence": null }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(clear_recurrence["results"][0]["status"], "applied");
+
+    let (s, update_push) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "label",
+                "entity_id": label_id,
+                "op_type": "update",
+                "base_version": 1,
+                "payload": { "name": "Casa", "color_key": "rose" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(update_push["results"][0]["status"], "applied");
+
+    let (s, delete_push) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "label",
+                "entity_id": label_id,
+                "op_type": "delete",
+                "base_version": 2,
+                "payload": {}
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(delete_push["results"][0]["status"], "applied");
+
+    let (s, pull_after_delete) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let deleted_label = pull_after_delete["changes"]["labels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|label| label["id"] == json!(label_id.to_string()))
+        .expect("deleted label tombstone in pull");
+    assert!(deleted_label["deleted_at"].is_string());
+
+    // Deleting a parent soft-deletes its subtasks on the next pull.
+    let (s, delete_parent) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "task",
+                "entity_id": labelled_task_id,
+                "op_type": "delete",
+                "base_version": 3,
+                "payload": {}
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(delete_parent["results"][0]["status"], "applied");
+
+    let (s, pull_after_parent_delete) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let deleted_subtask = pull_after_parent_delete["changes"]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|task| task["id"] == json!(subtask_id.to_string()))
+        .expect("subtask tombstone in pull");
+    assert!(deleted_subtask["deleted_at"].is_string());
+
+    // Only the owner can delete a shared workspace; deleting it revokes every
+    // membership so each member's pull reports the workspace as revoked.
+    let deletable_ws_id = Uuid::now_v7();
+    let (s, _) = json_req(
+        &app,
+        Method::POST,
+        "/v1/workspaces",
+        Some(&alex_tok),
+        Some(json!({ "id": deletable_ws_id, "name": "Temporary", "icon_key": "home" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+
+    let (s, inv) = json_req(
+        &app,
+        Method::POST,
+        &format!("/v1/workspaces/{deletable_ws_id}/invitations"),
+        Some(&alex_tok),
+        Some(json!({ "role": "member" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    let invite_code = inv["invite_code"].as_str().unwrap().to_string();
+    let (s, _) = json_req(
+        &app,
+        Method::POST,
+        "/v1/invitations/accept",
+        Some(&sam_tok),
+        Some(json!({ "invite_code": invite_code })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+
+    let (s, _) = json_req(
+        &app,
+        Method::DELETE,
+        &format!("/v1/workspaces/{deletable_ws_id}"),
+        Some(&sam_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    let (s, _) = json_req(
+        &app,
+        Method::DELETE,
+        &format!("/v1/workspaces/{alex_personal_id}"),
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    let (s, _) = json_req(
+        &app,
+        Method::DELETE,
+        &format!("/v1/workspaces/{deletable_ws_id}"),
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+
+    let (s, alex_after_delete) =
+        json_req(&app, Method::GET, "/v1/workspaces", Some(&alex_tok), None).await;
+    assert_eq!(s, StatusCode::OK);
+    let remaining: Vec<&str> = alex_after_delete["workspaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|ws| ws["id"].as_str().unwrap())
+        .collect();
+    assert!(!remaining.contains(&deletable_ws_id.to_string().as_str()));
+
+    let (s, pull_after_ws_delete) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&sam_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let revoked = pull_after_ws_delete["revoked_workspace_ids"]
+        .as_array()
+        .unwrap();
+    assert!(revoked
+        .iter()
+        .any(|v| v == &json!(deletable_ws_id.to_string())));
 
     let _ = alex_id;
 }
