@@ -48,11 +48,15 @@ impl MailGateway {
         base_url: impl Into<String>,
         token: impl Into<String>,
         insecure_tls: bool,
+        ca_cert_pem: Option<Vec<u8>>,
     ) -> Result<Self, reqwest::Error> {
-        let http = reqwest::Client::builder()
+        let mut builder = reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
-            .danger_accept_invalid_certs(insecure_tls)
-            .build()?;
+            .danger_accept_invalid_certs(insecure_tls);
+        if let Some(pem) = ca_cert_pem.as_ref() {
+            builder = builder.add_root_certificate(reqwest::Certificate::from_pem(pem)?);
+        }
+        let http = builder.build()?;
         Ok(Self {
             base_url: base_url.into().trim_end_matches('/').to_owned(),
             token: token.into(),

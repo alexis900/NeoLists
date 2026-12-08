@@ -13,6 +13,8 @@
   en la app.
 - El gateway usa `NEOLIST_MAIL_GATEWAY_URL` y `NEOLIST_MAIL_GATEWAY_TOKEN`
   (o `_FILE`); sin configurar, el comportamiento es el actual.
+- El backend confía en la CA del homelab con `NEOLIST_CA_CERT_FILE` y añade
+  scripts de copia de seguridad y simulacro de restauración.
 
 ### Changed
 

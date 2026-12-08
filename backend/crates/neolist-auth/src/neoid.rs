@@ -14,6 +14,8 @@ pub struct NeoIdConfig {
     pub redirect_uri: String,
     pub scopes: String,
     pub insecure_tls: bool,
+    /// Extra PEM root certificate for self-hosted issuers.
+    pub ca_cert_pem: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Error)]
@@ -81,6 +83,11 @@ impl NeoIdClient {
             .redirect(reqwest::redirect::Policy::none());
         if config.insecure_tls {
             builder = builder.danger_accept_invalid_certs(true);
+        }
+        if let Some(pem) = config.ca_cert_pem.as_ref() {
+            let certificate = reqwest::Certificate::from_pem(pem)
+                .map_err(|e| NeoIdError::Upstream(e.to_string()))?;
+            builder = builder.add_root_certificate(certificate);
         }
         let http = builder
             .build()

@@ -36,6 +36,13 @@ services:
       NEOLIST_MAIL_GATEWAY_TOKEN: ${NEOLIST_MAIL_GATEWAY_TOKEN:-}
       NEOLIST_MAIL_GATEWAY_TOKEN_FILE: ${NEOLIST_MAIL_GATEWAY_TOKEN_FILE:-}
       NEOLIST_MAIL_GATEWAY_INSECURE_TLS: ${NEOLIST_MAIL_GATEWAY_INSECURE_TLS:-false}
+      NEOLIST_CA_CERT_FILE: ${NEOLIST_CA_CERT_FILE:-}
+    secrets:
+      - homelab_ca
+
+secrets:
+  homelab_ca:
+    file: ${NEOLIST_CA_CERT_PATH:-/dev/null}
 
 volumes:
   neolist_pg_data:

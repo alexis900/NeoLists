@@ -134,6 +134,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|s| s.max_sync_batch_size)
         .unwrap_or(100);
 
+    let ca_cert_pem = match env::var("NEOLIST_CA_CERT_FILE") {
+        Ok(path) if !path.trim().is_empty() => Some(fs::read(path.trim())?),
+        _ => None,
+    };
+
     let neoid = {
         let issuer = env::var("NEOLIST_NEODID_ISSUER")
             .ok()
@@ -167,6 +172,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     redirect_uri,
                     scopes,
                     insecure_tls,
+                    ca_cert_pem: ca_cert_pem.clone(),
                 })?))
             }
             _ => None,
@@ -185,9 +191,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .or_else(|| file_cfg.mail.as_ref().and_then(|m| m.insecure_tls))
             .unwrap_or(false);
         match (url, token) {
-            (Some(url), Some(token)) if !url.trim().is_empty() && !token.trim().is_empty() => Some(
-                Arc::new(MailGateway::new(url.trim(), token.trim(), insecure_tls)?),
-            ),
+            (Some(url), Some(token)) if !url.trim().is_empty() && !token.trim().is_empty() => {
+                Some(Arc::new(MailGateway::new(
+                    url.trim(),
+                    token.trim(),
+                    insecure_tls,
+                    ca_cert_pem.clone(),
+                )?))
+            }
             _ => None,
         }
     };
