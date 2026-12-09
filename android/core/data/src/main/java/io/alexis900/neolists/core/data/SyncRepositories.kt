@@ -97,6 +97,7 @@ class SyncRepositoryImpl @Inject constructor(
     private val syncStateDao: SyncStateDao
 ) : SyncRepository {
     override val syncSummaryFlow: Flow<SyncSummary> = syncEngine.syncSummaryFlow
+    override val pendingCountFlow: Flow<Int> = syncEngine.pendingCountFlow
 
     override fun observeConflicts(): Flow<List<SyncConflictNotice>> =
         syncStateDao.observeConflicts().map { list ->

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.2
+
+### Fixed
+
+- Los cambios locales se envían en cuanto la app está en primer plano: un
+  observador del outbox dispara la sincronización inmediata si hay operaciones
+  pendientes, sin esperar a WorkManager (que podía tardar más de 5 s).
+
 ## 0.17.1
 
 ### Fixed

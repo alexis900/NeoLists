@@ -78,6 +78,8 @@ class SyncEngine @Inject constructor(
     private val isSyncing = MutableStateFlow(false)
     private val lastError = MutableStateFlow<String?>(null)
 
+    val pendingCountFlow: Flow<Int> = outboxDao.observePendingCount()
+
     val syncSummaryFlow: Flow<SyncSummary> = combine(
         isSyncing,
         outboxDao.observePendingCount(),

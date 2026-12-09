@@ -242,6 +242,7 @@ interface ServerInfoRepository {
 
 interface SyncRepository {
     val syncSummaryFlow: Flow<SyncSummary>
+    val pendingCountFlow: Flow<Int>
     fun observeConflicts(): Flow<List<SyncConflictNotice>>
     suspend fun dismissConflict(conflictId: String)
     suspend fun triggerSyncNow(): Result<Unit>

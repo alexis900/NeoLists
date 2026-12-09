@@ -78,6 +78,7 @@ import io.alexis900.neolists.feature.workspaces.SettingsScreen
 import io.alexis900.neolists.feature.workspaces.WorkspacesScreen
 import io.alexis900.neolists.widget.TaskWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -149,8 +150,23 @@ class MainViewModel @Inject constructor(
             } catch (_: Throwable) {
                 // Reconnect below.
             }
-            kotlinx.coroutines.delay(5_000)
+            kotlinx.coroutines.delay(2_000)
             syncRepository.triggerSyncNow()
+        }
+    }
+
+    /** Pushes local outbox operations as soon as the app is in the foreground. */
+    suspend fun pushPendingChanges() {
+        while (true) {
+            val pending = syncRepository.pendingCountFlow.first()
+            if (pending > 0) {
+                syncRepository.triggerSyncNow()
+                if (syncRepository.pendingCountFlow.first() > 0) {
+                    kotlinx.coroutines.delay(1_000)
+                }
+            } else {
+                syncRepository.pendingCountFlow.first { it > 0 }
+            }
         }
     }
 
@@ -427,6 +443,13 @@ private fun NeoListRoot(
     val biometricReady = remember(context) { biometricAvailable(context) }
     var editingServer by rememberSaveable { mutableStateOf(false) }
     val sessionUserId = (rootState as? AppRootState.SignedIn)?.session?.userId
+    LaunchedEffect(foregroundLifecycleOwner, sessionUserId) {
+        if (sessionUserId != null) {
+            foregroundLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                viewModel.pushPendingChanges()
+            }
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     var backgroundedAt by remember { mutableStateOf<Long?>(null) }
 
