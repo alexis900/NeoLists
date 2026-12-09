@@ -118,6 +118,17 @@ interface TaskDao {
     @Query(
         """
         SELECT * FROM tasks
+        WHERE deletedAtMillis IS NOT NULL
+          AND (:workspaceId IS NULL OR workspaceId = :workspaceId)
+        ORDER BY deletedAtMillis DESC
+        LIMIT 200
+        """
+    )
+    fun observeDeletedTasks(workspaceId: String?): Flow<List<TaskEntity>>
+
+    @Query(
+        """
+        SELECT * FROM tasks
         WHERE deletedAtMillis IS NULL
           AND parentTaskId IS NOT NULL
           AND (:workspaceId IS NULL OR workspaceId = :workspaceId)

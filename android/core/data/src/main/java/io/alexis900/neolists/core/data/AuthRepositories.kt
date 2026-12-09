@@ -295,6 +295,24 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun changeServer(raw: String): Result<UserSession> = runCatching {
+        val baseUrl = Validation.normalizeServerUrl(raw).getOrThrow()
+        val current = sessionStore.getStoredSession() ?: error("No active session")
+        val previous = current.serverUrl
+        dynamicBaseUrl.setBaseUrl(baseUrl)
+        try {
+            api.serverMeta()
+        } catch (error: Throwable) {
+            dynamicBaseUrl.setBaseUrl(previous)
+            throw error
+        }
+        val updated = current.copy(serverUrl = baseUrl)
+        sessionStore.saveSession(updated)
+        sessionStore.saveServerUrl(baseUrl)
+        syncEngine.syncNow()
+        updated.toDomain()
+    }
+
     override suspend fun logout() {
         // The lock screen can sign out while the session is still encrypted, so
         // fall back to the persisted device id and server URL to revoke it.

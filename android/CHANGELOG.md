@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.17.1
+
+### Fixed
+
+- Publicación automática en NeoStore desde GitHub Releases y sincronización
+  push mediante SSE.
+- Límite de subida de APK en la API de NeoStore y separación entre envío y
+  aprobación.
+
+## 0.17.0
+
+### Changed
+
+- **Sincronización push** con Server-Sent Events: el servidor avisa a los
+  clientes abiertos cuando otro miembro cambia un espacio, en lugar de esperar
+  al sondeo de 5 s. Si el canal falla o el servidor no lo soporta, la app vuelve
+  al sondeo cada 5 s. En segundo plano sigue WorkManager.
+
+## 0.16.0
+
+### Changed
+
+- **Sincronización rápida en primer plano**: mientras la app está abierta
+  consulta cambios al servidor cada 5 segundos, por LAN o por Internet, para
+  que otra persona los vea casi al instante. En segundo plano se mantiene la
+  sincronización periódica de WorkManager.
+
+## 0.15.0
+
+### Added
+
+- **Archivo**: la vista de completadas pasa a llamarse Archivo y mantiene la
+  paginación de 30.
+- **Papelera** con las tareas eliminadas y botón **Restaurar**. La restauración
+  se sincroniza con el servidor mediante la operación `restore`; las subtareas
+  se restauran por separado.
+- El backend acepta `op_type: "restore"` para tareas y lo propaga a los demás
+  clientes.
+
+## 0.14.0
+
+### Changed
+
+- **Android 17**: `compileSdk` y `targetSdk` 37, AGP 9.1.1, Gradle 9.3.1 y
+  Kotlin 2.2.10 con Kotlin integrado.
+- La app solicita **acceso a la red local** (`ACCESS_LOCAL_NETWORK`) al
+  abrirse. Sin ese permiso no puede conectar con el servidor en la LAN.
+- **Cambiar servidor** desde Ajustes → Cuenta sin cerrar la sesión; acepta
+  URLs con `/v1` y lo elimina antes de guardar.
+
+## 0.13.0
+
+### Added
+
+- **Widget de inicio** con las tareas de hoy (y vencidas), botón de
+  **Nueva tarea** para abrir la captura rápida y acceso a la app.
+- **Atajo "Nueva tarea"** al mantener pulsado el icono de NeoList; abre la app
+  directamente en el formulario de creación.
+
 ## 0.12.0
 
 ### Added

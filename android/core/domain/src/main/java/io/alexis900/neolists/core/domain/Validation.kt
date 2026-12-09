@@ -15,7 +15,12 @@ object Validation {
             val scheme = if (isLocalHost(host)) "http" else "https"
             "$scheme://$trimmed"
         }
-        val normalized = "${withScheme.trimEnd('/')}/"
+        // The app appends v1/... to every call; accept a pasted version suffix.
+        val base = withScheme
+            .trimEnd('/')
+            .removeSuffix("/v1")
+            .removeSuffix("/api/v1")
+        val normalized = "${base.trimEnd('/')}/"
         val host = runCatching { URI(normalized).host }.getOrNull()
         if (host.isNullOrBlank()) {
             return Result.failure(IllegalArgumentException("Enter a valid server URL"))

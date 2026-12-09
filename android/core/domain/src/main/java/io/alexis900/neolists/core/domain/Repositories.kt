@@ -48,6 +48,9 @@ interface AuthRepository {
 
     suspend fun linkedAuthProviders(): Result<List<String>>
 
+    /** Points the current session at another URL for the same backend. */
+    suspend fun changeServer(raw: String): Result<UserSession>
+
     /** NeoID profile image proxied by the server, or null when there is none. */
     suspend fun loadAvatar(): Result<ByteArray?>
 
@@ -146,6 +149,9 @@ interface TaskRepository {
     /** All subtasks (open and completed) for progress and detail. */
     fun observeSubtasks(workspaceId: String?): Flow<List<Task>>
 
+    /** Soft-deleted tasks, newest first, for the trash view. */
+    fun observeDeletedTasks(workspaceId: String?): Flow<List<Task>>
+
     /** Top-level tasks with a due date in [startMillis, endMillis), for the calendar. */
     fun observeTasksDueBetween(
         workspaceId: String?,
@@ -166,6 +172,9 @@ interface TaskRepository {
     ): Result<String>
 
     suspend fun toggleTaskCompleted(taskId: String): Result<Unit>
+
+    /** Restores a soft-deleted task and queues the sync operation. */
+    suspend fun restoreTask(taskId: String): Result<Unit>
 
     suspend fun updateTask(
         taskId: String,

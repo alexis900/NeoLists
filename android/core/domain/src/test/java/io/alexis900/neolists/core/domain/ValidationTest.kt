@@ -30,6 +30,18 @@ class ValidationTest {
     }
 
     @Test
+    fun `pasted api version suffix is removed`() {
+        assertEquals(
+            "https://neolist.home.arpa/",
+            Validation.normalizeServerUrl("https://neolist.home.arpa/v1").getOrThrow()
+        )
+        assertEquals(
+            "https://10.0.1.10/neolist/",
+            Validation.normalizeServerUrl("https://10.0.1.10/neolist/v1/").getOrThrow()
+        )
+    }
+
+    @Test
     fun `malformed server url fails validation`() {
         assertTrue(Validation.normalizeServerUrl("   ").isFailure)
         assertTrue(Validation.normalizeServerUrl("http://").isFailure)

@@ -2,7 +2,6 @@ import java.util.concurrent.TimeUnit
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
@@ -42,14 +41,14 @@ val releaseKeyPassword = providers.environmentVariable("NEOLIST_KEY_PASSWORD").o
 
 android {
     namespace = "io.alexis900.neolists"
-    compileSdk = 34
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "io.alexis900.neolists"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 32
-        versionName = "0.12.0"
+        targetSdk = 37
+        versionCode = 38
+        versionName = "0.17.1"
         buildConfigField("String", "GIT_COMMIT", "\"${resolveGitCommit()}\"")
     }
 
@@ -81,10 +80,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
@@ -96,6 +91,7 @@ dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:data"))
     implementation(project(":core:sync"))
+    implementation(project(":core:network"))
     implementation(project(":core:auth"))
     implementation(project(":core:designsystem"))
 

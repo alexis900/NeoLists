@@ -62,9 +62,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,15 +138,18 @@ private fun priorityFilterLabel(priority: TaskPriority?): String = when (priorit
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksScreen(
+    quickAddRequest: Int = 0,
     viewModel: TasksViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateSheet by remember { mutableStateOf(false) }
+    var consumedQuickAdd by rememberSaveable { mutableIntStateOf(0) }
     var pendingDelete by remember { mutableStateOf<Task?>(null) }
     var detailTask by remember { mutableStateOf<Task?>(null) }
     var showPriorityMenu by remember { mutableStateOf(false) }
     var showLabelMenu by remember { mutableStateOf(false) }
     var showLabelManager by remember { mutableStateOf(false) }
+    var showTrash by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -157,6 +163,13 @@ fun TasksScreen(
             ) != PackageManager.PERMISSION_GRANTED
         ) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(quickAddRequest, state.workspaces) {
+        if (quickAddRequest > consumedQuickAdd && state.workspaces.isNotEmpty()) {
+            showCreateSheet = true
+            consumedQuickAdd = quickAddRequest
         }
     }
 
@@ -177,6 +190,12 @@ fun TasksScreen(
                         Icon(
                             Icons.Rounded.Label,
                             contentDescription = stringResource(R.string.labels_manage)
+                        )
+                    }
+                    IconButton(onClick = { showTrash = true }) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = stringResource(R.string.tasks_trash)
                         )
                     }
                     SyncStatusPill(
@@ -475,6 +494,15 @@ fun TasksScreen(
                 viewModel.createTask(wsId, title, notes, priority, dueAt, labelIds, recurrence)
                 showCreateSheet = false
             }
+        )
+    }
+
+    if (showTrash) {
+        TrashDialog(
+            tasks = state.deletedTasks,
+            workspaces = state.workspaces,
+            onDismiss = { showTrash = false },
+            onRestore = viewModel::restoreTask
         )
     }
 

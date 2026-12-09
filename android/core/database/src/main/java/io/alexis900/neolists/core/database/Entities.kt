@@ -126,7 +126,8 @@ data class TaskEntity(
         localSyncState = LocalSyncState.valueOf(localSyncState),
         labelIds = decodeLabelIds(labelIds),
         parentTaskId = parentTaskId,
-        recurrence = TaskRecurrence.fromWire(recurrence)
+        recurrence = TaskRecurrence.fromWire(recurrence),
+        deletedAtMillis = deletedAtMillis
     )
 }
 

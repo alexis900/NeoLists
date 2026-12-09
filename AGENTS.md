@@ -35,9 +35,9 @@ NEOLIST_TEST_DATABASE_URL=postgres://neolist:neolist_dev_change_me@localhost:543
   cargo test -p neolist-api --test api_integration
 ```
 
-Android, from `android/`: no Gradle wrapper is committed and Gradle/JDK are not guaranteed on `PATH`. Use JDK 17 + Gradle 8.9 (AGP 8.5.2, Kotlin 2.0.21), then `gradle :app:assembleDebug` or `gradle test`. Unit tests exist only in `core:model`, `core:domain`, and `core:sync`; there are no instrumented tests. Dependency versions live in `gradle/libs.versions.toml` — add libraries there, not inline in module build files.
+Android, from `android/`: no Gradle wrapper is committed and Gradle/JDK are not guaranteed on `PATH`. Use JDK 17 + Gradle 9.3.1 (AGP 9.1.1, Kotlin 2.2.10 with built-in Kotlin), then `gradle :app:assembleDebug` or `gradle test`. Unit tests exist only in `core:model`, `core:domain`, and `core:sync`; there are no instrumented tests. Dependency versions live in `gradle/libs.versions.toml` — add libraries there, not inline in module build files.
 
-This checkout's toolchain is installed at `~/.local/opt/jdk17` and `~/.gradle/wrapper/dists/gradle-8.9-bin/...`. Incremental builds are much faster on the homelab (`10.0.1.10`), which has JDK 17, SDK 34, and Gradle 8.9 installed:
+This checkout's toolchain is installed at `~/.local/opt/jdk17` and `~/.local/opt/gradle-9.3.1`. Incremental builds are much faster on the homelab (`10.0.1.10`), which has JDK 17, SDK 37, and Gradle 9.3.1 installed:
 
 ```bash
 rsync -az --delete --exclude build --exclude .gradle --exclude local.properties \
@@ -45,7 +45,7 @@ rsync -az --delete --exclude build --exclude .gradle --exclude local.properties 
 ssh 10.0.1.10 "cd ~/Proyectos/NeoLists/android && \
   JAVA_HOME=~/.local/opt/jdk17 ANDROID_HOME=~/Android/Sdk \
   GIT_COMMIT=$(git rev-parse --short=12 HEAD) \
-  ~/.local/opt/gradle-8.9/bin/gradle :app:assembleDebug"
+  ~/.local/opt/gradle-9.3.1/bin/gradle :app:assembleDebug"
 ```
 
 The APK lands in `app/build/outputs/apk/debug/app-debug.apk`; install it with `adb install -r`.
@@ -83,6 +83,13 @@ NeoID login is optional and configured through `NEOLIST_NEODID_ISSUER`, `NEOLIST
 - The server configuration screen stores the chosen URL in DataStore and is prefilled with `https://neolist.home.arpa` (needs local DNS and the homelab CA installed in the phone's user store); `https://10.0.1.10/neolist` remains the no-DNS fallback. Debug builds allow cleartext LAN traffic; release builds are HTTPS-only and trust user-installed CAs for the homelab CA.
 - Task due dates live in `dueAtMillis` and already travel in the sync `due_at` payload. Reminders are one `TaskReminderWorker` per task (`core:sync/TaskReminders.kt`, `ExistingWorkPolicy.REPLACE`) fired at 09:00 local; the worker re-reads the task so completed/deleted/re-dated tasks never notify. Completing or deleting cancels the work and the notification.
 - UI strings live in each module's `res/values/strings.xml`, with Spanish translations in `res/values-es/` and a per-app `locales_config.xml`. Add new user-facing text as a resource, not a literal in Compose.
+
+## Versioning
+
+- `versionCode` increments for every build published to NeoStore; Android requires it.
+- `versionName` moves slower: patch (`0.16.x`) for fixes and small adjustments, minor (`0.17.0`) for a feature block.
+- Intermediate builds go to the Beta/Dev store channel; stable only moves when the block is closed.
+- The backend keeps its own version and bumps when a functional block is deployed.
 
 ## Current state
 

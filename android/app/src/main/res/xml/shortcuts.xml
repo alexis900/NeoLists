@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="new_task"
+        android:shortcutLongLabel="@string/shortcut_new_task"
+        android:shortcutShortLabel="@string/shortcut_new_task">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="io.alexis900.neolists.MainActivity"
+            android:targetPackage="io.alexis900.neolists">
+            <extra
+                android:name="io.alexis900.neolists.extra.QUICK_ADD"
+                android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

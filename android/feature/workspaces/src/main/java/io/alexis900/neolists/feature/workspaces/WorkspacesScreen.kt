@@ -314,6 +314,17 @@ class WorkspacesViewModel @Inject constructor(
     fun logout() {
         viewModelScope.launch { authRepository.logout() }
     }
+
+    fun changeServer(url: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            authRepository.changeServer(url).fold(
+                onSuccess = { onResult(null) },
+                onFailure = {
+                    onResult(it.message ?: context.getString(R.string.settings_change_server_failed))
+                }
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

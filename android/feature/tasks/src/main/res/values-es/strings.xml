@@ -3,7 +3,7 @@
     <string name="tasks_title">Tareas</string>
     <string name="tasks_new_task_cd">Nueva tarea</string>
     <string name="tasks_filter_open">Abiertas</string>
-    <string name="tasks_filter_completed">Completadas</string>
+    <string name="tasks_filter_completed">Archivo</string>
     <string name="tasks_filter_all">Todas</string>
     <string name="tasks_empty">Nada pendiente — pulsa + para añadir una tarea</string>
     <string name="tasks_pending_sync">Pendiente de sincronizar</string>
@@ -45,7 +45,7 @@
     <string name="tasks_empty_today">Nada para hoy</string>
     <string name="tasks_empty_upcoming">Nada próximamente</string>
     <string name="tasks_empty_search">No hay tareas que coincidan</string>
-    <string name="tasks_empty_completed">No hay tareas completadas</string>
+    <string name="tasks_empty_completed">No hay tareas archivadas</string>
     <string name="tasks_load_more">Cargar más</string>
 
     <string name="tasks_priority_filter">Prioridad</string>
@@ -90,4 +90,9 @@
     <string name="calendar_previous_month">Mes anterior</string>
     <string name="calendar_next_month">Mes siguiente</string>
     <string name="calendar_no_tasks">Sin tareas este día</string>
+    <string name="tasks_trash">Papelera</string>
+    <string name="tasks_trash_empty">La papelera está vacía</string>
+    <string name="tasks_restore">Restaurar</string>
+    <string name="tasks_deleted_on">Eliminada el %1$s</string>
+    <string name="tasks_close">Cerrar</string>
 </resources>

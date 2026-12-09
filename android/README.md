@@ -6,8 +6,8 @@ NeoID OIDC en un Custom Tab.
 ## Requisitos
 
 - JDK 17.
-- Android SDK con `compileSdk 34`.
-- Gradle 8.9 (el proyecto no incluye wrapper).
+- Android SDK con `compileSdk 37` y `targetSdk 37`.
+- Gradle 9.3.1 + AGP 9.1.1 + Kotlin 2.2.10 con Kotlin integrado (el proyecto no incluye wrapper).
 - `local.properties` con `sdk.dir` apuntando al SDK.
 
 ## Compilar
@@ -33,6 +33,10 @@ JAVA_HOME=/ruta/jdk17 /ruta/gradle-8.9/bin/gradle :app:assembleRelease
 
 Sin esas variables se genera un release sin firmar. El APK firmado queda en
 `app/build/outputs/apk/release/app-release.apk`.
+
+## Permisos
+
+En Android 17 la app solicita `ACCESS_LOCAL_NETWORK` al abrirse, porque el servidor está en la LAN. Si se deniega, no puede sincronizar.
 
 ## Ajustes
 

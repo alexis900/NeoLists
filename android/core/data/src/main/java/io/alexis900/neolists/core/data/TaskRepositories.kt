@@ -115,6 +115,9 @@ class TaskRepositoryImpl @Inject constructor(
     override fun observeSubtasks(workspaceId: String?): Flow<List<Task>> =
         taskDao.observeSubtasks(workspaceId).map { list -> list.map { it.toDomain() } }
 
+    override fun observeDeletedTasks(workspaceId: String?): Flow<List<Task>> =
+        taskDao.observeDeletedTasks(workspaceId).map { list -> list.map { it.toDomain() } }
+
     override fun observeTasksDueBetween(
         workspaceId: String?,
         startMillis: Long,
@@ -373,6 +376,46 @@ class TaskRepositoryImpl @Inject constructor(
         syncScheduler.enqueueImmediateSync()
         reminderScheduler.cancel(taskId)
         taskDao.getById(taskId)?.parentTaskId?.let { parentId -> refreshReminder(parentId) }
+    }
+
+    override suspend fun restoreTask(taskId: String): Result<Unit> = runCatching {
+        val userId = sessionStore.getStoredSession()?.userId ?: "local"
+        val now = System.currentTimeMillis()
+        var restored: TaskEntity? = null
+        db.withTransaction {
+            val current = taskDao.getById(taskId) ?: return@withTransaction
+            if (current.deletedAtMillis == null) {
+                restored = current
+                return@withTransaction
+            }
+            outboxDao.deletePendingForEntity(current.id)
+            val updated = current.copy(
+                deletedAtMillis = null,
+                updatedByUserId = userId,
+                updatedAtMillis = now,
+                localSyncState = LocalSyncState.PENDING_UPDATE.name
+            )
+            taskDao.upsert(updated)
+            outboxDao.insert(
+                SyncOperationEntity(
+                    operationId = UuidV7.generate(),
+                    workspaceId = current.workspaceId,
+                    entityType = "task",
+                    entityId = current.id,
+                    opType = "restore",
+                    baseVersion = current.version.takeIf { it > 0 },
+                    payloadJson = JsonObject(emptyMap()).toString(),
+                    status = "pending",
+                    createdAtMillis = now
+                )
+            )
+            restored = updated
+            updated.parentTaskId?.let { parentId ->
+                refreshParentCompletion(parentId, userId, now)
+            }
+        }
+        syncScheduler.enqueueImmediateSync()
+        restored?.let { reminderScheduler.refresh(it.id, it.dueAtMillis, it.status, it.deletedAtMillis) }
     }
 
     override suspend fun reorderTasks(orderedIds: List<String>): Result<Unit> = runCatching {

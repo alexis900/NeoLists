@@ -1,9 +1,14 @@
 package io.alexis900.neolists
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -45,6 +50,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -56,18 +62,22 @@ import io.alexis900.neolists.core.designsystem.theme.NeoListTheme
 import io.alexis900.neolists.core.domain.AuthRepository
 import io.alexis900.neolists.core.domain.PreferencesRepository
 import io.alexis900.neolists.core.domain.SettingsRepository
+import io.alexis900.neolists.core.domain.SyncRepository
 import io.alexis900.neolists.core.model.AppLanguage
 import io.alexis900.neolists.core.model.DateFormat
 import io.alexis900.neolists.core.model.DefaultTaskView
 import io.alexis900.neolists.core.model.TimeFormat
 import io.alexis900.neolists.core.model.UserSession
 import io.alexis900.neolists.core.model.WeekStart
+import io.alexis900.neolists.core.network.SyncEventsClient
 import io.alexis900.neolists.feature.auth.AuthScreen
 import io.alexis900.neolists.feature.auth.ServerSetupScreen
 import io.alexis900.neolists.feature.lists.ListsScreen
 import io.alexis900.neolists.feature.tasks.TasksScreen
 import io.alexis900.neolists.feature.workspaces.SettingsScreen
 import io.alexis900.neolists.feature.workspaces.WorkspacesScreen
+import io.alexis900.neolists.widget.TaskWidgetProvider
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -92,7 +102,9 @@ class MainViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val sessionStore: SessionStore,
     private val preferencesRepository: PreferencesRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val syncRepository: SyncRepository,
+    private val syncEvents: SyncEventsClient
 ) : ViewModel() {
     val rootState: StateFlow<AppRootState> = combine(
         authRepository.sessionFlow,
@@ -124,6 +136,23 @@ class MainViewModel @Inject constructor(
             SharingStarted.WhileSubscribed(5_000),
             SessionStore.DEFAULT_REMINDER_REPEAT_MINUTES
         )
+
+    /**
+     * Keeps a server-sent events connection while the app is in the foreground.
+     * If the event channel is unavailable it falls back to polling every 5 s.
+     */
+    suspend fun runRealtimeSync() {
+        syncRepository.triggerSyncNow()
+        while (true) {
+            try {
+                syncEvents.events().collect { syncRepository.triggerSyncNow() }
+            } catch (_: Throwable) {
+                // Reconnect below.
+            }
+            kotlinx.coroutines.delay(5_000)
+            syncRepository.triggerSyncNow()
+        }
+    }
 
     fun setReminderRepeat(minutes: Int) {
         viewModelScope.launch { sessionStore.setReminderRepeatMinutes(minutes) }
@@ -272,8 +301,20 @@ class MainViewModel @Inject constructor(
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
+    private val quickAddRequests = MutableStateFlow(0)
+    private val networkPermissionResolved = MutableStateFlow(false)
+    private val localNetworkPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (!granted) {
+                Toast.makeText(this, R.string.local_network_denied, Toast.LENGTH_LONG).show()
+            }
+            networkPermissionResolved.value = true
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIntent(intent)
+        requestLocalNetworkPermissionIfNeeded()
         enableEdgeToEdge()
         setContent {
             val viewModel: MainViewModel = hiltViewModel()
@@ -289,6 +330,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 AppCompatDelegate.setApplicationLocales(locales)
             }
+            val quickAddRequest by quickAddRequests.collectAsStateWithLifecycle()
+            val networkReady by networkPermissionResolved.collectAsStateWithLifecycle()
             val darkTheme = when (theme) {
                 "light" -> false
                 "dark" -> true
@@ -302,16 +345,57 @@ class MainActivity : AppCompatActivity() {
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background
                     ) {
-                        NeoListRoot(viewModel = viewModel)
+                        if (!networkReady) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        } else {
+                            NeoListRoot(
+                                viewModel = viewModel,
+                                quickAddRequest = quickAddRequest
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        TaskWidgetProvider.refresh(this)
+    }
+
+    private fun requestLocalNetworkPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < 37 ||
+            checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            networkPermissionResolved.value = true
+            return
+        }
+        localNetworkPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(TaskWidgetProvider.EXTRA_QUICK_ADD, false) == true) {
+            quickAddRequests.value += 1
         }
     }
 }
 
 @Composable
 private fun NeoListRoot(
+    quickAddRequest: Int,
     viewModel: MainViewModel = hiltViewModel()
 ) {
     val rootState by viewModel.rootState.collectAsStateWithLifecycle()
@@ -329,6 +413,14 @@ private fun NeoListRoot(
     val timeFormat by viewModel.timeFormat.collectAsStateWithLifecycle()
     val dateFormat by viewModel.dateFormat.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
+    val foregroundLifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(foregroundLifecycleOwner) {
+        foregroundLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                viewModel.runRealtimeSync()
+            }
+        }
+    }
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context as? FragmentActivity
@@ -413,6 +505,7 @@ private fun NeoListRoot(
         }
         is AppRootState.SignedIn -> {
             HomeScaffold(
+                quickAddRequest = quickAddRequest,
                 biometricEnabled = biometricEnabled,
                 biometricAvailable = biometricReady,
                 biometricTimeoutSeconds = biometricTimeoutSeconds,
@@ -476,6 +569,7 @@ private fun NeoListRoot(
 
 @Composable
 private fun HomeScaffold(
+    quickAddRequest: Int,
     biometricEnabled: Boolean,
     biometricAvailable: Boolean,
     biometricTimeoutSeconds: Int,
@@ -510,6 +604,10 @@ private fun HomeScaffold(
     onLockNow: () -> Unit,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(quickAddRequest) {
+        if (quickAddRequest > 0) selectedTab = 0
+    }
 
     Scaffold(
         bottomBar = {
@@ -567,7 +665,7 @@ private fun HomeScaffold(
                 .padding(innerPadding)
         ) {
             when (selectedTab) {
-                0 -> TasksScreen()
+                0 -> TasksScreen(quickAddRequest = quickAddRequest)
                 1 -> ListsScreen()
                 2 -> WorkspacesScreen()
                 else -> SettingsScreen(

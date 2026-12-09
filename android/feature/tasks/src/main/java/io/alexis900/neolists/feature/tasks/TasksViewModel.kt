@@ -129,6 +129,7 @@ data class TasksUiState(
     val selectedWorkspaceId: String? = null,
     val tasks: List<Task> = emptyList(),
     val membersByWorkspace: Map<String, List<WorkspaceMember>> = emptyMap(),
+    val deletedTasks: List<Task> = emptyList(),
     val statusFilter: TaskStatusFilter = TaskStatusFilter.OPEN,
     val syncSummary: SyncSummary = SyncSummary.Synced,
     val view: TaskView = TaskView.ALL,
@@ -194,6 +195,10 @@ class TasksViewModel @Inject constructor(
         taskRepository.observeSubtasks(wsId)
     }
 
+    private val deletedTasksFlow = selectedWorkspaceId.flatMapLatest { wsId ->
+        taskRepository.observeDeletedTasks(wsId)
+    }
+
     private val calendarTasksFlow =
         combine(selectedWorkspaceId, visibleMonth) { wsId, month -> wsId to month }
             .flatMapLatest { (wsId, month) ->
@@ -237,7 +242,8 @@ class TasksViewModel @Inject constructor(
         calendarTasksFlow,
         visibleMonth,
         settingsRepository.defaultDueHourFlow,
-        settingsRepository.weekStartFlow
+        settingsRepository.weekStartFlow,
+        deletedTasksFlow
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val workspaces = values[0] as List<Workspace>
@@ -266,6 +272,8 @@ class TasksViewModel @Inject constructor(
         val visibleMonthValue = values[16] as YearMonth
         val defaultDueHour = values[17] as Int
         val weekStart = values[18] as WeekStart
+        @Suppress("UNCHECKED_CAST")
+        val deletedTasks = values[19] as List<Task>
 
         val zone = ZoneId.systemDefault()
         val endOfToday = LocalDate.now(zone)
@@ -321,6 +329,7 @@ class TasksViewModel @Inject constructor(
             selectedWorkspaceId = selWs,
             tasks = byLabel,
             membersByWorkspace = members,
+            deletedTasks = deletedTasks,
             statusFilter = statusFilterValue,
             syncSummary = syncSummary,
             view = currentView,
@@ -387,6 +396,10 @@ class TasksViewModel @Inject constructor(
 
     fun selectWorkspace(workspaceId: String?) {
         selectedWorkspaceId.value = workspaceId
+    }
+
+    fun restoreTask(taskId: String) {
+        viewModelScope.launch { taskRepository.restoreTask(taskId) }
     }
 
     fun setStatusFilter(value: TaskStatusFilter) {

@@ -145,7 +145,8 @@ data class Task(
     val localSyncState: LocalSyncState,
     val labelIds: List<String> = emptyList(),
     val parentTaskId: String? = null,
-    val recurrence: TaskRecurrence? = null
+    val recurrence: TaskRecurrence? = null,
+    val deletedAtMillis: Long? = null
 )
 
 /** A workspace-scoped tag that can be attached to tasks. */

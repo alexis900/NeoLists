@@ -140,4 +140,7 @@
     <string name="settings_language_system">System</string>
     <string name="settings_language_spanish">Español</string>
     <string name="settings_language_english">English</string>
+    <string name="settings_change_server">Change server</string>
+    <string name="settings_change_server_title">Server URL</string>
+    <string name="settings_change_server_failed">Could not change the server</string>
 </resources>

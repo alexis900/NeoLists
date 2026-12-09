@@ -141,6 +141,7 @@ fun SettingsScreen(
             )
             SettingsSection.ACCOUNT -> AccountSection(
                 state = state,
+                onChangeServer = viewModel::changeServer,
                 onSignOut = viewModel::logout,
                 modifier = modifier
             )

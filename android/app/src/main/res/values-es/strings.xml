@@ -16,4 +16,9 @@
     <string name="biometric_enable_title">Activar bloqueo biométrico</string>
     <string name="biometric_enable_subtitle">Confirma con tu huella o cara.</string>
     <string name="biometric_enable_failed">No se pudo activar el bloqueo biométrico.</string>
+    <string name="widget_title">Hoy</string>
+    <string name="widget_empty">No hay tareas para hoy</string>
+    <string name="widget_add">Nueva tarea</string>
+    <string name="shortcut_new_task">Nueva tarea</string>
+    <string name="local_network_denied">NeoList necesita acceso a la red local para conectar con tu servidor.</string>
 </resources>

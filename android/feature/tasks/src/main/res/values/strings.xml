@@ -3,7 +3,7 @@
     <string name="tasks_title">Tasks</string>
     <string name="tasks_new_task_cd">New task</string>
     <string name="tasks_filter_open">Open</string>
-    <string name="tasks_filter_completed">Completed</string>
+    <string name="tasks_filter_completed">Archive</string>
     <string name="tasks_filter_all">All</string>
     <string name="tasks_empty">Nothing to do yet — tap + to add a task</string>
     <string name="tasks_pending_sync">Pending sync</string>
@@ -45,7 +45,7 @@
     <string name="tasks_empty_today">Nothing for today</string>
     <string name="tasks_empty_upcoming">Nothing upcoming</string>
     <string name="tasks_empty_search">No matching tasks</string>
-    <string name="tasks_empty_completed">No completed tasks</string>
+    <string name="tasks_empty_completed">No archived tasks</string>
     <string name="tasks_load_more">Load more</string>
 
     <string name="tasks_priority_filter">Priority</string>
@@ -90,4 +90,9 @@
     <string name="calendar_previous_month">Previous month</string>
     <string name="calendar_next_month">Next month</string>
     <string name="calendar_no_tasks">No tasks for this day</string>
+    <string name="tasks_trash">Trash</string>
+    <string name="tasks_trash_empty">Trash is empty</string>
+    <string name="tasks_restore">Restore</string>
+    <string name="tasks_deleted_on">Deleted %1$s</string>
+    <string name="tasks_close">Close</string>
 </resources>
