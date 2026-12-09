@@ -57,6 +57,7 @@ async fn setup_app() -> Option<Router> {
         },
         neoid: None,
         mail_gateway: None,
+        sync_events: tokio::sync::broadcast::channel(16).0,
     };
 
     Some(build_router(state))
@@ -1155,6 +1156,99 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(transferred["my_role"], "admin");
     assert_eq!(transferred["owner_user_id"], json!(sam_id.to_string()));
+
+    // A soft-deleted task can be restored explicitly; subtasks are not restored
+    // with the parent, so each one can be recovered independently.
+    let restorable_id = Uuid::now_v7();
+    let (s, created_restorable) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "task",
+                "entity_id": restorable_id,
+                "op_type": "create",
+                "base_version": null,
+                "payload": { "title": "Restore me" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let version = created_restorable["results"][0]["entity_version"]
+        .as_i64()
+        .unwrap();
+
+    let (s, deleted_restorable) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "task",
+                "entity_id": restorable_id,
+                "op_type": "delete",
+                "base_version": version,
+                "payload": {}
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let deleted_version = deleted_restorable["results"][0]["entity_version"]
+        .as_i64()
+        .unwrap();
+
+    let (s, restored) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": home_ws_id,
+                "entity_type": "task",
+                "entity_id": restorable_id,
+                "op_type": "restore",
+                "base_version": deleted_version,
+                "payload": {}
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(
+        restored["results"][0]["status"], "applied",
+        "restore body: {restored}"
+    );
+
+    let (s, pull_after_restore) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let restored_task = pull_after_restore["changes"]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|task| task["id"] == json!(restorable_id.to_string()))
+        .expect("restored task in pull");
+    assert!(restored_task["deleted_at"].is_null());
 
     let _ = alex_id;
 }

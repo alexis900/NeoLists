@@ -361,6 +361,36 @@ pub(super) async fn apply_task_op(
             .await?;
             Ok(applied(op.operation_id, version, seq))
         }
+        SyncOpType::Restore => {
+            let Some(current) = fetch_task_for_update(tx, op.workspace_id, op.entity_id).await?
+            else {
+                return Ok(rejected(op.operation_id, "NOT_FOUND", "task not found"));
+            };
+            if current.deleted_at.is_none() {
+                return Ok(applied(
+                    op.operation_id,
+                    current.version,
+                    current.server_seq,
+                ));
+            }
+            let (version, seq) = sqlx::query_as::<_, (i64, i64)>(
+                r#"
+                UPDATE tasks
+                SET deleted_at = NULL,
+                    updated_by_user_id = $2,
+                    version = version + 1,
+                    server_seq = nextval('sync_global_seq'),
+                    updated_at = now()
+                WHERE id = $1
+                RETURNING version, server_seq
+                "#,
+            )
+            .bind(op.entity_id)
+            .bind(user_id)
+            .fetch_one(&mut **tx)
+            .await?;
+            Ok(applied(op.operation_id, version, seq))
+        }
     }
 }
 

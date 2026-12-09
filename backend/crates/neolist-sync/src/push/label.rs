@@ -172,6 +172,11 @@ pub(super) async fn apply_label_op(
             .await?;
             Ok(applied(op.operation_id, version, seq))
         }
+        SyncOpType::Restore => Ok(rejected(
+            op.operation_id,
+            "UNSUPPORTED_OPERATION",
+            "restore is only supported for tasks",
+        )),
     }
 }
 

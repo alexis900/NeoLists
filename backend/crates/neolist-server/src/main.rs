@@ -221,6 +221,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         neoid,
         mail_gateway,
+        sync_events: tokio::sync::broadcast::channel(256).0,
     };
 
     let app = build_router(state);

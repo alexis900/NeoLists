@@ -33,6 +33,7 @@ pub enum SyncOpType {
     Create,
     Update,
     Delete,
+    Restore,
 }
 
 impl SyncOpType {
@@ -41,6 +42,7 @@ impl SyncOpType {
             Self::Create => "create",
             Self::Update => "update",
             Self::Delete => "delete",
+            Self::Restore => "restore",
         }
     }
 }

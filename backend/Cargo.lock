@@ -1001,7 +1001,7 @@ dependencies = [
 
 [[package]]
 name = "neolist-api"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1016,6 +1016,7 @@ dependencies = [
  "sqlx",
  "thiserror",
  "tokio",
+ "tokio-stream",
  "tower",
  "tower-http",
  "tracing",
@@ -1025,7 +1026,7 @@ dependencies = [
 
 [[package]]
 name = "neolist-auth"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "argon2",
  "chrono",
@@ -1043,7 +1044,7 @@ dependencies = [
 
 [[package]]
 name = "neolist-domain"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1054,7 +1055,7 @@ dependencies = [
 
 [[package]]
 name = "neolist-persistence"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "chrono",
  "neolist-domain",
@@ -1067,7 +1068,7 @@ dependencies = [
 
 [[package]]
 name = "neolist-server"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "axum",
  "neolist-api",
@@ -1083,7 +1084,7 @@ dependencies = [
 
 [[package]]
 name = "neolist-sync"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "chrono",
  "neolist-domain",
@@ -2178,6 +2179,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a3d06f0b082ba57c26b79407372e57cf2a1e28124f78e9479fe80322cf53420b"
 dependencies = [
  "futures-core",
+ "pin-project-lite",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "tokio-util"
+version = "0.7.20"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e464cf451ba96ebfc6f9b6542f17ee8b8956e33f1e40d9690624e59d7a7f8a4b"
+dependencies = [
+ "bytes",
+ "futures-core",
+ "futures-sink",
  "pin-project-lite",
  "tokio",
 ]

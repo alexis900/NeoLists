@@ -160,6 +160,7 @@ Applies a batch of client-queued `SyncOperation`s (max 100 ops per request).
   }
   ```
 
+- Task operations also accept `op_type: "restore"`, which clears `deleted_at` for a soft-deleted task. Subtasks are restored independently, not with the parent.
 - **Response (`200 OK`):**
   ```json
   {
@@ -188,6 +189,9 @@ Applies a batch of client-queued `SyncOperation`s (max 100 ops per request).
   - `conflict_resolved`: `base_version` was stale, server applied resolution policy (e.g., field-level merge or LWW) and returns authoritative entity snapshot in `conflict.server_entity`.
   - `rejected`: Authorization error (`WORKSPACE_ACCESS_REVOKED`, `INSUFFICIENT_ROLE`), invalid parent (`LIST_NOT_FOUND`), or validation failure (`VALIDATION_ERROR`). Rejected ops must NOT be retried blindly by client.
 - **Nullable fields:** `due_at`, `assigned_to_user_id`, `archived_at`, `quantity_text` and `category` are cleared by sending an explicit JSON `null`; omitting the field leaves the current value unchanged.
+
+### `GET /v1/sync/events` *(Authenticated, SSE)*
+Long-lived `text/event-stream` connection. Emits `event: sync` with the workspace id whenever a push changes a workspace the caller belongs to. Clients pull deltas on each event. The app keeps it open only in the foreground and falls back to polling if the stream fails.
 
 ### `GET /v1/sync/pull?cursor=400&limit=200` *(Authenticated)*
 Returns incremental deltas across all workspaces where the user is currently an active member (`server_seq > cursor`).

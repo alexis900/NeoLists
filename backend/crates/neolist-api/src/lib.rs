@@ -126,6 +126,7 @@ pub fn build_router(state: AppState) -> Router {
             post(routes::workspaces::accept_workspace_invitation),
         )
         .route("/sync/push", post(routes::sync::push))
+        .route("/sync/events", get(routes::sync::events))
         .route("/sync/pull", get(routes::sync::pull));
 
     Router::new()

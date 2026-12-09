@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use neolist_auth::{JwtService, LocalPasswordProvider, NeoIdClient};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use crate::mail::MailGateway;
 
@@ -26,4 +27,11 @@ pub struct AppState {
     pub config: ApiConfig,
     pub neoid: Option<Arc<NeoIdClient>>,
     pub mail_gateway: Option<Arc<MailGateway>>,
+    /// Notifies connected clients that a workspace changed.
+    pub sync_events: tokio::sync::broadcast::Sender<SyncEvent>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SyncEvent {
+    pub workspace_id: Uuid,
 }
