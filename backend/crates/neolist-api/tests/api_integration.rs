@@ -57,6 +57,7 @@ async fn setup_app() -> Option<Router> {
         },
         neoid: None,
         mail_gateway: None,
+        avatars: neolist_api::avatars::AvatarCache::default(),
         sync_events: tokio::sync::broadcast::channel(16).0,
     };
 

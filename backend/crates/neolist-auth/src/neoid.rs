@@ -24,6 +24,8 @@ pub enum NeoIdError {
     InvalidConfiguration,
     #[error("NeoID is temporarily unavailable: {0}")]
     Upstream(String),
+    #[error("NeoID does not have this resource")]
+    NotFound,
     #[error("invalid NeoID token: {0}")]
     InvalidToken(String),
     #[error("NeoID nonce does not match")]
@@ -124,6 +126,11 @@ impl NeoIdClient {
             .send()
             .await
             .map_err(|e| NeoIdError::Upstream(e.to_string()))?;
+        // NeoID rotates the avatar token whenever the picture changes and drops
+        // the previous file, so a 404 means the caller holds a stale URL.
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Err(NeoIdError::NotFound);
+        }
         if !response.status().is_success() {
             return Err(NeoIdError::Upstream(format!(
                 "avatar endpoint returned {}",

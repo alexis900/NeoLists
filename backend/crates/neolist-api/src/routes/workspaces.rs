@@ -1,7 +1,7 @@
 use axum::{
     extract::{Path, State},
-    http::{header, StatusCode},
-    response::{IntoResponse, Response},
+    http::{HeaderMap, StatusCode},
+    response::Response,
     Json,
 };
 use chrono::{DateTime, Utc};
@@ -16,7 +16,7 @@ use neolist_persistence::workspace_repo::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{error::ApiError, extractors::AuthUser, state::AppState};
+use crate::{avatars::proxy_avatar, error::ApiError, extractors::AuthUser, state::AppState};
 
 #[derive(Debug, Serialize)]
 pub struct WorkspacesResponse {
@@ -177,14 +177,8 @@ pub async fn member_avatar(
     State(state): State<AppState>,
     auth: AuthUser,
     Path((workspace_id, user_id)): Path<(Uuid, Uuid)>,
+    headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let Some(neoid) = state.neoid.as_ref() else {
-        return Err(ApiError::new(
-            StatusCode::NOT_FOUND,
-            "NEODID_DISABLED",
-            "NeoID authentication is not configured on this server",
-        ));
-    };
     let is_member: Option<i64> = sqlx::query_scalar(
         "SELECT 1::bigint FROM workspace_members
          WHERE workspace_id = $1 AND user_id = $2 AND status = 'active' AND deleted_at IS NULL",
@@ -211,29 +205,7 @@ pub async fn member_avatar(
     .fetch_optional(&state.pool)
     .await?
     .flatten();
-    let Some(url) = url else {
-        return Err(ApiError::new(
-            StatusCode::NOT_FOUND,
-            "AVATAR_NOT_FOUND",
-            "this member has no profile image",
-        ));
-    };
-    let (content_type, bytes) = neoid.fetch_avatar(&url).await.map_err(|error| {
-        tracing::warn!("cannot fetch the NeoID member avatar: {error}");
-        ApiError::new(
-            StatusCode::BAD_GATEWAY,
-            "AVATAR_UNAVAILABLE",
-            "the profile image is not available",
-        )
-    })?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, content_type),
-            (header::CACHE_CONTROL, "private, max-age=300".to_string()),
-        ],
-        bytes,
-    )
-        .into_response())
+    proxy_avatar(&state, user_id, url, &headers).await
 }
 
 pub async fn create_workspace_invitation(
