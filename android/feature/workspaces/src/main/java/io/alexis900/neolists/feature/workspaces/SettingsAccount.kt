@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.alexis900.neolists.core.domain.ExportFormat
 import io.alexis900.neolists.core.model.TaskCompletionSummary
 import io.alexis900.neolists.core.designsystem.components.ProfileAvatar
 
@@ -184,6 +185,7 @@ internal fun AboutSection(
     appCommit: String,
     state: WorkspacesUiState,
     completion: TaskCompletionSummary,
+    onExport: (ExportFormat) -> Unit,
     onSyncNow: () -> Unit,
     onDismissConflict: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -220,6 +222,39 @@ internal fun AboutSection(
                 )
             }
         }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_export_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = stringResource(R.string.settings_export_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { onExport(ExportFormat.JSON) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.settings_export_json))
+                    }
+                    OutlinedButton(
+                        onClick = { onExport(ExportFormat.MARKDOWN) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.settings_export_markdown))
+                    }
+                }
+            }
+        }
+
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(
                 modifier = Modifier

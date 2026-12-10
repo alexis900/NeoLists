@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Exportación** desde Ajustes → Acerca de: copia de espacios, miembros, tareas, listas, ítems y
+  etiquetas en JSON o Markdown, compartida con la hoja del sistema (archivos, correo, nube).
+
+
 ## 0.22.0
 
 ### Fixed

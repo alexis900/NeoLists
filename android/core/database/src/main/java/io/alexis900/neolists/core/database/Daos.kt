@@ -384,3 +384,25 @@ interface SyncResetDao {
         clearConflicts()
     }
 }
+
+/** Read-only snapshot for the export feature. */
+@Dao
+interface ExportDao {
+    @Query("SELECT * FROM workspaces WHERE deletedAtMillis IS NULL")
+    suspend fun workspaces(): List<WorkspaceEntity>
+
+    @Query("SELECT * FROM workspace_members WHERE deletedAtMillis IS NULL")
+    suspend fun members(): List<WorkspaceMemberEntity>
+
+    @Query("SELECT * FROM tasks WHERE deletedAtMillis IS NULL")
+    suspend fun tasks(): List<TaskEntity>
+
+    @Query("SELECT * FROM lists WHERE deletedAtMillis IS NULL")
+    suspend fun lists(): List<TaskListEntity>
+
+    @Query("SELECT * FROM list_items WHERE deletedAtMillis IS NULL")
+    suspend fun listItems(): List<ListItemEntity>
+
+    @Query("SELECT * FROM labels WHERE deletedAtMillis IS NULL")
+    suspend fun labels(): List<LabelEntity>
+}

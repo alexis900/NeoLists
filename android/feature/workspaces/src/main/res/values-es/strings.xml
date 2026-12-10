@@ -162,4 +162,10 @@
     <string name="settings_completion_today">Hoy</string>
     <string name="settings_completion_week">Últimos 7 días</string>
     <string name="settings_completion_month">Últimos 30 días</string>
+    <string name="settings_export_title">Copia de seguridad</string>
+    <string name="settings_export_body">Exporta espacios, tareas, listas y etiquetas de este dispositivo.</string>
+    <string name="settings_export_json">Exportar JSON</string>
+    <string name="settings_export_markdown">Exportar Markdown</string>
+    <string name="settings_export_share">Compartir copia de NeoList</string>
+    <string name="settings_export_failed">No se pudo generar la copia</string>
 </resources>

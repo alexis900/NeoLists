@@ -60,6 +60,9 @@ import io.alexis900.neolists.core.designsystem.components.MemberAvatar
 import io.alexis900.neolists.core.designsystem.components.SpaceKindBadge
 import io.alexis900.neolists.core.designsystem.components.SyncStatusPill
 import io.alexis900.neolists.core.domain.AuthRepository
+import io.alexis900.neolists.core.domain.ExportDocument
+import io.alexis900.neolists.core.domain.ExportFormat
+import io.alexis900.neolists.core.domain.ExportRepository
 import io.alexis900.neolists.core.domain.ServerInfoRepository
 import io.alexis900.neolists.core.domain.SyncRepository
 import io.alexis900.neolists.core.domain.TaskRepository
@@ -98,7 +101,8 @@ data class WorkspacesUiState(
     val avatar: ByteArray? = null,
     val pendingSyncCount: Int = 0,
     val lastSyncedAtMillis: Long? = null,
-    val completion: TaskCompletionSummary = TaskCompletionSummary()
+    val completion: TaskCompletionSummary = TaskCompletionSummary(),
+    val exportDocument: ExportDocument? = null
 )
 
 @HiltViewModel
@@ -107,6 +111,7 @@ class WorkspacesViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val workspaceRepository: WorkspaceRepository,
     private val taskRepository: TaskRepository,
+    private val exportRepository: ExportRepository,
     private val syncRepository: SyncRepository,
     private val serverInfoRepository: ServerInfoRepository
 ) : ViewModel() {
@@ -118,6 +123,7 @@ class WorkspacesViewModel @Inject constructor(
     private val avatarBytes = MutableStateFlow<ByteArray?>(null)
     private val invitationsByWorkspace =
         MutableStateFlow<Map<String, List<PendingInvitation>>>(emptyMap())
+    private val exportDocument = MutableStateFlow<ExportDocument?>(null)
 
     val uiState: StateFlow<WorkspacesUiState> = combine(
         authRepository.sessionFlow,
@@ -134,7 +140,8 @@ class WorkspacesViewModel @Inject constructor(
         invitationsByWorkspace,
         syncRepository.pendingCountFlow,
         syncRepository.observeLastSyncedAtMillis(),
-        taskRepository.observeCompletionSummary()
+        taskRepository.observeCompletionSummary(),
+        exportDocument
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         WorkspacesUiState(
@@ -152,7 +159,8 @@ class WorkspacesViewModel @Inject constructor(
             invitationsByWorkspace = values[11] as Map<String, List<PendingInvitation>>,
             pendingSyncCount = values[12] as Int,
             lastSyncedAtMillis = values[13] as Long?,
-            completion = values[14] as TaskCompletionSummary
+            completion = values[14] as TaskCompletionSummary,
+            exportDocument = values[15] as ExportDocument?
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkspacesUiState())
 
@@ -325,6 +333,20 @@ class WorkspacesViewModel @Inject constructor(
 
     fun syncNow() {
         viewModelScope.launch { syncRepository.triggerSyncNow() }
+    }
+
+    fun export(format: ExportFormat) {
+        viewModelScope.launch {
+            runCatching { exportRepository.export(format) }
+                .onSuccess { exportDocument.value = it }
+                .onFailure {
+                    message.value = it.message ?: context.getString(R.string.settings_export_failed)
+                }
+        }
+    }
+
+    fun clearExport() {
+        exportDocument.value = null
     }
 
     fun dismissConflict(conflictId: String) {
