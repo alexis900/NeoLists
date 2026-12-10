@@ -34,7 +34,7 @@ Crea usuario, identidad local, workspace personal, dispositivo y refresh inicial
   "email": "alex@example.com",
   "password": "correct-horse-battery-staple",
   "display_name": "Alex",
-  "device": { "id": "0193...", "name": "Pixel 8", "platform": "android", "app_version": "0.21.0" }
+  "device": { "id": "0193...", "name": "Pixel 8", "platform": "android", "app_version": "0.22.0" }
 }
 ```
 
@@ -86,9 +86,13 @@ La respuesta lleva `Cache-Control: private, max-age=300` y un `ETag` derivado de
 `If-None-Match` el servidor responde `304`. Los bytes se guardan en memoria cinco minutos para no
 volver a descargarlos en cada pantalla.
 
-NeoID rota el token de la imagen cada vez que se cambia la foto y borra el fichero anterior. Si la URL
-guardada responde `404`, el servidor pone `avatar_url = NULL` y devuelve `AVATAR_NOT_FOUND` en vez de
-`AVATAR_UNAVAILABLE`; la foto vuelve en el siguiente login con NeoID, que reescribe `avatar_url`.
+NeoID mantiene un token estable por identidad y sobrescribe los bytes al cambiar la foto, así que
+`avatar_url` deja de caducar. Si aun así la URL guardada responde `404`, el servidor pone
+`avatar_url = NULL` y devuelve `AVATAR_NOT_FOUND` en vez de `AVATAR_UNAVAILABLE`; la foto vuelve en el
+siguiente login con NeoID, que reescribe `avatar_url`.
+
+La caché del proxy dura cinco minutos y la app la iguala en memoria: una foto nueva se ve sin volver a
+iniciar sesión, como mucho tras ese margen.
 
 ### `GET /v1/auth/neoid/config`
 

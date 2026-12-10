@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.0
+
+### Fixed
+
+- La caché en memoria de avatares caduca a los cinco minutos. Con la URL estable de NeoID, una foto
+  nueva aparece sin reiniciar la app ni volver a iniciar sesión.
+
+
 ## 0.21.0
 
 ### Added
