@@ -701,7 +701,7 @@ private fun HomeScaffold(
         ) {
             when (selectedTab) {
                 0 -> TasksScreen(quickAddRequest = quickAddRequest)
-                1 -> io.alexis900.neolists.feature.tasks.HabitsScreen()
+                1 -> io.alexis900.neolists.feature.habits.HabitsScreen()
                 2 -> ListsScreen()
                 3 -> WorkspacesScreen()
                 else -> SettingsScreen(
