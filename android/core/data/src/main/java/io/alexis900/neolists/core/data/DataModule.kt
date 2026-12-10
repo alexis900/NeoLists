@@ -29,6 +29,7 @@ import io.alexis900.neolists.core.domain.ListRepository
 import io.alexis900.neolists.core.domain.PreferencesRepository
 import io.alexis900.neolists.core.domain.ServerInfoRepository
 import io.alexis900.neolists.core.domain.SettingsRepository
+import io.alexis900.neolists.core.domain.ExportRepository
 import io.alexis900.neolists.core.domain.SyncRepository
 import io.alexis900.neolists.core.domain.TaskRepository
 import io.alexis900.neolists.core.domain.Validation
@@ -120,5 +121,8 @@ abstract class DataModule {
 
     @Binds
     abstract fun bindSyncRepository(impl: SyncRepositoryImpl): SyncRepository
+
+    @Binds
+    abstract fun bindExportRepository(impl: ExportRepositoryImpl): ExportRepository
 }
 

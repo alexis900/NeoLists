@@ -162,4 +162,10 @@
     <string name="settings_completion_today">Today</string>
     <string name="settings_completion_week">Last 7 days</string>
     <string name="settings_completion_month">Last 30 days</string>
+    <string name="settings_export_title">Backup</string>
+    <string name="settings_export_body">Exports spaces, tasks, lists and labels from this device.</string>
+    <string name="settings_export_json">Export JSON</string>
+    <string name="settings_export_markdown">Export Markdown</string>
+    <string name="settings_export_share">Share NeoList backup</string>
+    <string name="settings_export_failed">The backup could not be generated</string>
 </resources>

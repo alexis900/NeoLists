@@ -79,6 +79,18 @@ El APK queda en `app/build/outputs/apk/debug/app-debug.apk`; se instala con `adb
 backend, y build + tests unitarios en Android; `.github/workflows/release.yml` publica releases. Aun
 así, el test de integración local sigue siendo obligatorio antes de un cambio de contrato.
 
+## Versiones
+
+No se sube la versión en cada cambio. `versionName`/`versionCode` de Android y `version` del workspace
+Rust solo se mueven al **preparar una release**, no por commit:
+
+- Durante el desarrollo, los cambios van a `android/CHANGELOG.md` bajo `## Unreleased`.
+- Al publicar, se agrupan los cambios pendientes en una sola versión: minor si hay funcionalidad
+  nueva, patch si solo hay correcciones. `versionCode` sube de uno en uno por release.
+- Los cambios de solo documentación, CI o refactor sin efecto visible no justifican versión propia.
+- Al cerrar la release se actualizan a la vez `android/app/build.gradle.kts`, `android/CHANGELOG.md`,
+  `backend/Cargo.toml`, `README.md`, `PLAN.md` y `docs/operations.md`.
+
 ## Notas del backend
 
 - Precedencia de configuración: las variables `NEOLIST_*` sobrescriben un TOML opcional cargado con
