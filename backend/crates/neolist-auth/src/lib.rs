@@ -82,10 +82,65 @@ impl LocalPasswordProvider {
     }
 }
 
+/// Passwords that appear at the top of every leak list, rejected as-is.
+const COMMON_PASSWORDS: &[&str] = &[
+    "123456789012",
+    "1234567890123",
+    "password1234",
+    "password12345",
+    "qwertyuiop12",
+    "qwerty123456",
+    "iloveyou1234",
+    "administrator",
+    "letmein12345",
+    "welcome12345",
+    "contraseña123",
+    "contrasena123",
+    "000000000000",
+    "111111111111",
+    "abc123456789",
+    "changeme1234",
+    "neolist12345",
+];
+
 pub fn validate_password_policy(password: &str) -> Result<(), AuthError> {
-    if password.chars().count() < 8 || password.len() > 256 {
+    let length = password.chars().count();
+    if length < 12 || password.len() > 256 {
         return Err(AuthError::Validation(DomainError::Validation(
-            "password must be between 8 and 256 characters".into(),
+            "password must be between 12 and 256 characters".into(),
+        )));
+    }
+    let lowered = password.to_lowercase();
+    if COMMON_PASSWORDS.contains(&lowered.as_str()) {
+        return Err(AuthError::Validation(DomainError::Validation(
+            "password is too common".into(),
+        )));
+    }
+    let mut distinct = lowered.chars().collect::<Vec<_>>();
+    distinct.sort_unstable();
+    distinct.dedup();
+    if distinct.len() < 4 {
+        return Err(AuthError::Validation(DomainError::Validation(
+            "password must not repeat the same few characters".into(),
+        )));
+    }
+    Ok(())
+}
+
+/// Rejects a password built from the account's own email or display name.
+pub fn validate_password_against_identity(
+    password: &str,
+    email: &str,
+    display_name: &str,
+) -> Result<(), AuthError> {
+    let lowered = password.to_lowercase();
+    let local_part = email.split('@').next().unwrap_or_default().to_lowercase();
+    let name = display_name.trim().to_lowercase();
+    let mentions_identity = (local_part.len() >= 4 && lowered.contains(&local_part))
+        || (name.len() >= 4 && lowered.contains(&name));
+    if mentions_identity {
+        return Err(AuthError::Validation(DomainError::Validation(
+            "password must not contain your name or email".into(),
         )));
     }
     Ok(())
@@ -160,6 +215,28 @@ pub fn sha256_hex(raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn password_policy_rejects_weak_passwords() {
+        assert!(validate_password_policy("short-pass1").is_err());
+        assert!(validate_password_policy("password1234").is_err());
+        assert!(validate_password_policy("aaaaaaaaaaaa").is_err());
+        assert!(validate_password_policy("correct-horse-battery").is_ok());
+    }
+
+    #[test]
+    fn password_policy_rejects_the_account_identity() {
+        assert!(
+            validate_password_against_identity("alexandermp-2026", "alex@example.com", "Alex")
+                .is_err()
+        );
+        assert!(validate_password_against_identity(
+            "correct-horse-battery",
+            "alex@example.com",
+            "Alex"
+        )
+        .is_ok());
+    }
 
     #[test]
     fn argon2id_round_trip() {

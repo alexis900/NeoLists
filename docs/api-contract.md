@@ -34,7 +34,7 @@ Crea usuario, identidad local, workspace personal, dispositivo y refresh inicial
   "email": "alex@example.com",
   "password": "correct-horse-battery-staple",
   "display_name": "Alex",
-  "device": { "id": "0193...", "name": "Pixel 8", "platform": "android", "app_version": "0.19.0" }
+  "device": { "id": "0193...", "name": "Pixel 8", "platform": "android", "app_version": "0.20.0" }
 }
 ```
 
@@ -243,8 +243,11 @@ Devuelve deltas de todos los workspaces con membresía activa (`server_seq > cur
 - **Subtareas:** `parent_task_id` en el mismo workspace, un solo nivel; borrar el padre genera
   tombstones con nuevo `server_seq`.
 - **Recurrencia:** `daily`, `weekdays`, `weekly`, `monthly`, `yearly`; requiere `due_at`.
-- **Cursor antiguo:** si supera la retención de tombstones (90 días), devuelve
-  `full_resync_required: true` y el cliente reconstruye desde `cursor=0`.
+- **Cursor antiguo:** si el cursor queda por debajo del suelo de compactación (retención de
+  tombstones de 90 días), devuelve `full_resync_required: true` y `next_cursor` con ese suelo. El
+  cliente vacía su copia local (respetando la cola de operaciones pendientes) y repite la petición con
+  `cursor=0&reset=true`; `reset` salta el control una vez y devuelve el delta completo de lo que sigue
+  vivo.
 
 ## Preferencias
 

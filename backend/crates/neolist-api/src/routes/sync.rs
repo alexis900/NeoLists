@@ -35,6 +35,10 @@ pub struct SyncPullQuery {
     pub cursor: i64,
     #[serde(default = "default_pull_limit")]
     pub limit: i64,
+    /// Set by a client that has just discarded its local copy after a
+    /// `full_resync_required`; it bypasses the compaction floor once.
+    #[serde(default)]
+    pub reset: bool,
 }
 
 fn default_pull_limit() -> i64 {
@@ -119,6 +123,13 @@ pub async fn pull(
     if query.cursor < 0 {
         return Err(ApiError::validation("cursor must be non-negative"));
     }
-    let resp = pull_deltas(&state.pool, auth.user_id, query.cursor, query.limit).await?;
+    let resp = pull_deltas(
+        &state.pool,
+        auth.user_id,
+        query.cursor,
+        query.limit,
+        query.reset,
+    )
+    .await?;
     Ok(Json(resp))
 }

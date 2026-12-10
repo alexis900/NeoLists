@@ -16,7 +16,7 @@ use neolist_persistence::workspace_repo::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{avatars::proxy_avatar, error::ApiError, extractors::AuthUser, state::AppState};
+use crate::{audit, avatars::proxy_avatar, error::ApiError, extractors::AuthUser, state::AppState};
 
 #[derive(Debug, Serialize)]
 pub struct WorkspacesResponse {
@@ -112,8 +112,18 @@ pub async fn delete_workspace(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(workspace_id): Path<Uuid>,
+    headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
     delete_shared_workspace(&state.pool, auth.user_id, workspace_id).await?;
+    audit::record_simple(
+        &state.pool,
+        Some(auth.user_id),
+        "workspace.deleted",
+        Some("workspace"),
+        Some(workspace_id),
+        Some(&headers),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -147,8 +157,18 @@ pub async fn revoke_workspace_invitation(
     State(state): State<AppState>,
     auth: AuthUser,
     Path((workspace_id, invitation_id)): Path<(Uuid, Uuid)>,
+    headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
     revoke_invitation(&state.pool, auth.user_id, workspace_id, invitation_id).await?;
+    audit::record_simple(
+        &state.pool,
+        Some(auth.user_id),
+        "invitation.revoked",
+        Some("invitation"),
+        Some(invitation_id),
+        Some(&headers),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -156,10 +176,21 @@ pub async fn transfer_ownership(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(workspace_id): Path<Uuid>,
+    headers: HeaderMap,
     Json(req): Json<TransferOwnershipRequest>,
 ) -> Result<Json<WorkspaceSummary>, ApiError> {
     let ws =
         transfer_workspace_ownership(&state.pool, auth.user_id, workspace_id, req.user_id).await?;
+    audit::record(
+        &state.pool,
+        Some(auth.user_id),
+        "workspace.transferred",
+        Some("workspace"),
+        Some(workspace_id),
+        serde_json::json!({ "owner": ws.owner_user_id }),
+        Some(&headers),
+    )
+    .await;
     Ok(Json(ws))
 }
 
@@ -212,6 +243,7 @@ pub async fn create_workspace_invitation(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(workspace_id): Path<Uuid>,
+    headers: HeaderMap,
     Json(req): Json<CreateInvitationRequest>,
 ) -> Result<(StatusCode, Json<CreateInvitationResponse>), ApiError> {
     let invited_email = match req.invited_email {
@@ -222,6 +254,7 @@ pub async fn create_workspace_invitation(
     let invite_code = generate_opaque_token("nlt_inv_");
     let token_hash = sha256_hex(&invite_code);
 
+    let audit_email = invited_email.clone();
     let created = create_invitation(
         &state.pool,
         auth.user_id,
@@ -261,6 +294,17 @@ pub async fn create_workspace_invitation(
         }
     }
 
+    audit::record(
+        &state.pool,
+        Some(auth.user_id),
+        "invitation.created",
+        Some("invitation"),
+        Some(created.invitation_id),
+        serde_json::json!({ "email": audit_email }),
+        Some(&headers),
+    )
+    .await;
+
     Ok((
         StatusCode::CREATED,
         Json(CreateInvitationResponse {
@@ -276,6 +320,7 @@ pub async fn create_workspace_invitation(
 pub async fn accept_workspace_invitation(
     State(state): State<AppState>,
     auth: AuthUser,
+    headers: HeaderMap,
     Json(req): Json<AcceptInvitationRequest>,
 ) -> Result<Json<WorkspaceSummary>, ApiError> {
     let code = req.invite_code.trim();
@@ -296,6 +341,15 @@ pub async fn accept_workspace_invitation(
         &token_hash,
     )
     .await?;
+    audit::record_simple(
+        &state.pool,
+        Some(auth.user_id),
+        "invitation.accepted",
+        Some("workspace"),
+        Some(ws.id),
+        Some(&headers),
+    )
+    .await;
     Ok(Json(ws))
 }
 
@@ -303,7 +357,23 @@ pub async fn delete_member(
     State(state): State<AppState>,
     auth: AuthUser,
     Path((workspace_id, target_user_id)): Path<(Uuid, Uuid)>,
+    headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
     remove_workspace_member(&state.pool, auth.user_id, workspace_id, target_user_id).await?;
+    let leaving = auth.user_id == target_user_id;
+    audit::record(
+        &state.pool,
+        Some(auth.user_id),
+        if leaving {
+            "member.left"
+        } else {
+            "member.removed"
+        },
+        Some("user"),
+        Some(target_user_id),
+        serde_json::json!({ "workspace": workspace_id }),
+        Some(&headers),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }

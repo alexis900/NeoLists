@@ -9,6 +9,7 @@ axum.workspace = true
 neolist-api = { path = "../neolist-api" }
 neolist-auth = { path = "../neolist-auth" }
 neolist-persistence = { path = "../neolist-persistence" }
+neolist-sync = { path = "../neolist-sync" }
 serde.workspace = true
 sqlx.workspace = true
 tokio.workspace = true

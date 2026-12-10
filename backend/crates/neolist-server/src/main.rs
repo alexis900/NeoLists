@@ -26,6 +26,8 @@ struct FileConfig {
 struct ServerSection {
     bind_addr: Option<String>,
     max_sync_batch_size: Option<usize>,
+    tombstone_retention_days: Option<i64>,
+    compaction_interval_hours: Option<u64>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -94,8 +96,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|d| d.max_connections)
         .unwrap_or(10);
 
-    let jwt_secret = env::var("NEOLIST_JWT_SECRET")
-        .unwrap_or_else(|_| "dev-insecure-secret-change-in-production-32bytes".to_string());
+    // Fail closed: every deployment that reaches the network must bring its own
+    // secret, otherwise anyone could forge access tokens.
+    let jwt_secret = match env::var("NEOLIST_JWT_SECRET") {
+        Ok(value) if !value.trim().is_empty() && value.len() >= 32 => value,
+        Ok(_) => {
+            return Err("NEOLIST_JWT_SECRET must be at least 32 characters long".into());
+        }
+        Err(_) if env::var("NEOLIST_ALLOW_INSECURE_JWT_SECRET").as_deref() == Ok("1") => {
+            tracing::warn!("using the development JWT secret; never expose this server");
+            "dev-insecure-secret-change-in-production-32bytes".to_string()
+        }
+        Err(_) => {
+            return Err(
+                "NEOLIST_JWT_SECRET is not set; export a random 32+ character secret \
+                 (NEOLIST_ALLOW_INSECURE_JWT_SECRET=1 only for throwaway local runs)"
+                    .into(),
+            );
+        }
+    };
 
     let jwt_issuer = file_cfg
         .auth
@@ -142,6 +161,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|s| s.max_sync_batch_size)
         .unwrap_or(100);
 
+    let tombstone_retention_days = env::var("NEOLIST_TOMBSTONE_RETENTION_DAYS")
+        .ok()
+        .and_then(|value| value.trim().parse::<i64>().ok())
+        .or_else(|| {
+            file_cfg
+                .server
+                .as_ref()
+                .and_then(|s| s.tombstone_retention_days)
+        })
+        .unwrap_or(90);
+
+    let compaction_interval_hours = env::var("NEOLIST_COMPACTION_INTERVAL_HOURS")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .or_else(|| {
+            file_cfg
+                .server
+                .as_ref()
+                .and_then(|s| s.compaction_interval_hours)
+        })
+        .unwrap_or(6)
+        .max(1);
+
     let ca_cert_pem = match env::var("NEOLIST_CA_CERT_FILE") {
         Ok(path) if !path.trim().is_empty() => Some(fs::read(path.trim())?),
         _ => None,
@@ -186,6 +228,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             _ => None,
         }
     };
+
+    if auth_mode.local_password_enabled() {
+        tracing::warn!(
+            "local password sign-in is enabled; it has no second factor, so keep it for \
+             break-glass use and prefer NEOLIST_AUTH_MODE=neoid"
+        );
+    }
 
     if auth_mode == AuthMode::NeoId && neoid.is_none() {
         return Err(
@@ -243,7 +292,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         sync_events: tokio::sync::broadcast::channel(256).0,
     };
 
+    let compaction_pool = state.pool.clone();
     let app = build_router(state);
+
+    tracing::info!(
+        retention_days = tombstone_retention_days,
+        interval_hours = compaction_interval_hours,
+        "tombstone compaction scheduled"
+    );
+    tokio::spawn(async move {
+        let period = std::time::Duration::from_secs(compaction_interval_hours * 3600);
+        loop {
+            match neolist_sync::compact_tombstones(&compaction_pool, tombstone_retention_days).await
+            {
+                Ok(report) if report.removed_anything() => {
+                    tracing::info!(?report, "purged sync tombstones");
+                }
+                Ok(_) => {}
+                Err(error) => tracing::warn!(%error, "tombstone compaction failed"),
+            }
+            tokio::time::sleep(period).await;
+        }
+    });
+
     tracing::info!("NeoList server listening on http://{bind_addr}");
     let listener = tokio::net::TcpListener::bind(bind_addr).await?;
     axum::serve(
