@@ -1,33 +1,51 @@
-# AGENTS.md
+# NeoList — Guía del repositorio
 
-NeoList is two independent codebases with no shared generated code: an Android app (`android/`, Kotlin + Compose Material 3) and a self-hostable Rust backend (`backend/`). `docs/` is the design/contract source of truth; whenever the API changes, update backend DTOs, `docs/api-contract.md`, and the Android network DTOs together.
+NeoList son dos codebases independientes sin código generado compartido: una app Android
+(`android/`, Kotlin + Compose Material 3) y un backend Rust autohospedable (`backend/`). `docs/` es
+la fuente de verdad del diseño y del contrato: cuando cambia la API se actualizan a la vez los DTOs
+del backend, `docs/api-contract.md` y los DTOs de red de Android.
 
-Repository: https://github.com/alexis900/NeoLists (private). The app shows app version, build commit, and the server version from `/v1/meta` in **Spaces → About**. Commit injection prefers `GIT_COMMIT`/`-PgitCommit`; when building from a synced copy without `.git` (e.g. the homelab), pass `GIT_COMMIT=$(git rev-parse --short=12 HEAD)`.
+Repositorio: <https://github.com/alexis900/NeoLists> (privado). La app muestra la versión, el commit
+de build y la versión del servidor desde `/v1/meta` en **Spaces → About**. La inyección del commit
+usa `GIT_COMMIT`/`-PgitCommit`; al compilar desde una copia sin `.git` (por ejemplo el homelab), pasa
+`GIT_COMMIT=$(git rev-parse --short=12 HEAD)`.
 
-## Layout
+## Estructura
 
-- `backend/` — Rust modular monolith (Cargo workspace). Dependency direction: `neolist-api` → `neolist-domain`/`neolist-auth`/`neolist-persistence`/`neolist-sync`; `neolist-sync` → `neolist-domain` + `neolist-persistence`; `neolist-domain` is pure rules with no I/O. `neolist-server` is the only binary and owns config, pool, migrations, and startup.
-- `android/` — Gradle multi-module app, package `io.alexis900.neolists`. Modules: `core:{model,domain,data,database,network,sync,auth,designsystem}` and `feature:{auth,workspaces,tasks,lists}`. `feature:*` may depend on `core:domain`/`core:model`/`core:designsystem` but never on Room entities or Retrofit DTOs; `core:domain` is pure JVM Kotlin. DI is Hilt throughout.
-- `backend/migrations/` — executable schema; forward-only.
+- `backend/` — monolito modular Rust (workspace Cargo). Dirección de dependencias:
+  `neolist-api` → `neolist-domain`/`neolist-auth`/`neolist-persistence`/`neolist-sync`;
+  `neolist-sync` → `neolist-domain` + `neolist-persistence`; `neolist-domain` son reglas puras sin
+  E/S. `neolist-server` es el único binario y posee configuración, pool, migraciones y arranque.
+- `android/` — app Gradle multi-módulo, paquete `io.alexis900.neolists`. Módulos:
+  `core:{model,domain,data,database,network,sync,auth,designsystem}` y
+  `feature:{auth,workspaces,tasks,lists}`. `feature:*` puede depender de `core:domain`,
+  `core:model` y `core:designsystem`, pero nunca de entidades Room ni DTOs Retrofit; `core:domain`
+  es Kotlin puro de JVM. La inyección de dependencias es Hilt en todo el proyecto.
+- `backend/migrations/` — esquema ejecutable, forward-only.
+- `docs/` — arquitectura, contrato, sync, seguridad, UX, operación y ADRs.
 
-## Code organization
+## Organización del código
 
-- Keep files focused and small. When a source file grows past roughly 400–500 lines or starts mixing unrelated responsibilities, split it into smaller files (for example separate Composables, mappers, or helpers) instead of letting it keep growing. Move reusable UI into `core:designsystem` and keep one clear responsibility per file.
+- Ficheros pequeños y con una responsabilidad. Cuando un fichero pase de ~400–500 líneas o mezcle
+  responsabilidades, se divide (Composables, mappers o helpers) en lugar de dejarlo crecer. La UI
+  reutilizable va a `core:designsystem`.
 
-## Commands
+## Comandos
 
-Backend, from `backend/`:
+Backend, desde `backend/`:
 
 ```bash
 cargo check --workspace --all-targets
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
-cargo fmt --all -- --check          # cargo fmt --all to fix
-cargo run -p neolist-server         # with NEOLIST_DATABASE_URL set
-podman compose up -d postgres       # or docker compose, if installed
+cargo fmt --all -- --check          # cargo fmt --all para corregir
+cargo run -p neolist-server         # con NEOLIST_DATABASE_URL definida
+podman compose up -d postgres       # o docker compose
 ```
 
-The integration test is skipped silently unless `NEOLIST_TEST_DATABASE_URL` is set, so a green `cargo test` does not prove the API works. Run it explicitly against a disposable database — it truncates every table:
+El test de integración se omite en silencio si no existe `NEOLIST_TEST_DATABASE_URL`, así que un
+`cargo test` verde no demuestra que la API funcione. Ejecútalo contra una base desechable: trunca
+todas las tablas.
 
 ```bash
 cd backend
@@ -35,9 +53,15 @@ NEOLIST_TEST_DATABASE_URL=postgres://neolist:neolist_dev_change_me@localhost:543
   cargo test -p neolist-api --test api_integration
 ```
 
-Android, from `android/`: no Gradle wrapper is committed and Gradle/JDK are not guaranteed on `PATH`. Use JDK 17 + Gradle 9.3.1 (AGP 9.1.1, Kotlin 2.2.10 with built-in Kotlin), then `gradle :app:assembleDebug` or `gradle test`. Unit tests exist only in `core:model`, `core:domain`, and `core:sync`; there are no instrumented tests. Dependency versions live in `gradle/libs.versions.toml` — add libraries there, not inline in module build files.
+Android, desde `android/`: no hay Gradle wrapper y Gradle/JDK no están garantizados en `PATH`. Usa
+JDK 17 + Gradle 9.3.1 (AGP 9.1.1, Kotlin 2.2.10 con Kotlin integrado) y ejecuta
+`gradle :app:assembleDebug` o `gradle test`. Hay tests unitarios solo en `core:model`,
+`core:domain` y `core:sync`; no hay tests instrumentados. Las versiones de dependencias viven en
+`gradle/libs.versions.toml`, no inline en los módulos.
 
-This checkout's toolchain is installed at `~/.local/opt/jdk17` and `~/.local/opt/gradle-9.3.1`. Incremental builds are much faster on the homelab (`10.0.1.10`), which has JDK 17, SDK 37, and Gradle 9.3.1 installed:
+En este checkout el toolchain está en `~/.local/opt/jdk17` y `~/.local/opt/gradle-9.3.1`. Las
+compilaciones incrementales son mucho más rápidas en el homelab (`10.0.1.10`), que tiene JDK 17,
+SDK 37 y Gradle 9.3.1:
 
 ```bash
 rsync -az --delete --exclude build --exclude .gradle --exclude local.properties \
@@ -48,49 +72,72 @@ ssh 10.0.1.10 "cd ~/Proyectos/NeoLists/android && \
   ~/.local/opt/gradle-9.3.1/bin/gradle :app:assembleDebug"
 ```
 
-The APK lands in `app/build/outputs/apk/debug/app-debug.apk`; install it with `adb install -r`.
+El APK queda en `app/build/outputs/apk/debug/app-debug.apk`; se instala con `adb install -r`.
 
-No CI is configured; run the checks locally.
+**CI:** `.github/workflows/ci.yml` ejecuta fmt, clippy, tests e integración con PostgreSQL 16 en
+backend, y build + tests unitarios en Android; `.github/workflows/release.yml` publica releases. Aun
+así, el test de integración local sigue siendo obligatorio antes de un cambio de contrato.
 
-## Backend notes
+## Notas del backend
 
-- Config precedence: `NEOLIST_*` env vars override an optional TOML file loaded via `NEOLIST_CONFIG`; defaults are development-insecure (bind `0.0.0.0:8080`, dev JWT secret). `neolist.toml` is gitignored — start from `neolist.toml.example`.
-- Migrations run automatically at startup. `sqlx::migrate!("../../migrations")` embeds them at compile time: add a new numbered file, never edit an applied migration, and rebuild after adding one.
-- SQL uses runtime-bound `sqlx::query`/`query_scalar`, not the compile-time `query!` macros, so builds do not need `DATABASE_URL`. The `sqlx` dependency still needs the `macros` feature (not just `derive`) for `sqlx::migrate!` to resolve.
-- Sync contract: push returns per-operation statuses `applied`, `conflict_resolved`, or `rejected`. The Android `SyncEngine` matches those strings; idempotency is keyed by `(workspace_id, operation_id)` and `server_seq` comes from the global `sync_global_seq`. Keep backend, docs, and Android DTOs aligned; `SyncDtoContractTest` guards the Android side.
-- All routes are registered in `neolist-api/src/lib.rs::build_router`; handlers live in `src/routes/`. Error responses are `{"error":{"code","message"}}`.
-- IDs are UUIDv7, generated on the client so offline creation works without remapping. Timestamps are UTC. `uuid` is pinned to `=1.16.0` in the workspace manifest.
+- Precedencia de configuración: las variables `NEOLIST_*` sobrescriben un TOML opcional cargado con
+  `NEOLIST_CONFIG`; los valores por defecto son inseguros para desarrollo (bind `0.0.0.0:8080`,
+  secreto JWT de desarrollo). `neolist.toml` está ignorado; parte de `neolist.toml.example`.
+- Las migraciones se aplican al arrancar. `sqlx::migrate!("../../migrations")` las embebe en
+  compilación: añade un fichero numerado, nunca edites una migración aplicada y recompila.
+- SQL con `sqlx::query`/`query_scalar` enlazado en ejecución, no con las macros `query!`, para no
+  necesitar `DATABASE_URL` al compilar. La dependencia `sqlx` necesita la feature `macros` (no solo
+  `derive`) para resolver `sqlx::migrate!`.
+- Contrato de sync: push devuelve estados por operación `applied`, `conflict_resolved` o `rejected`.
+  El `SyncEngine` de Android compara esas cadenas; la idempotencia se basa en
+  `(workspace_id, operation_id)` y `server_seq` sale de `sync_global_seq`. Mantén backend, docs y
+  DTOs de Android alineados; `SyncDtoContractTest` protege el lado Android.
+- Todas las rutas se registran en `neolist-api/src/lib.rs::build_router`; los handlers viven en
+  `src/routes/`. Los errores son `{"error":{"code","message"}}`.
+- Los IDs son UUIDv7 generados en el cliente para que la creación offline no requiera remapeo. Las
+  marcas de tiempo son UTC. `uuid` está fijado a `=1.16.0` en el manifiesto del workspace.
 
 ## NeoID / OIDC
 
-NeoID login is optional and configured through `NEOLIST_NEODID_ISSUER`, `NEOLIST_NEODID_CLIENT_ID`, `NEOLIST_NEODID_REDIRECT_URI`, `NEOLIST_NEODID_SCOPES` and `NEOLIST_NEODID_INSECURE_TLS` (the last one is only for self-signed homelab issuers). Leave the issuer unset to keep local-password-only behaviour.
+El login con NeoID es opcional y se configura con `NEOLIST_NEODID_ISSUER`,
+`NEOLIST_NEODID_CLIENT_ID`, `NEOLIST_NEODID_REDIRECT_URI`, `NEOLIST_NEODID_SCOPES` y
+`NEOLIST_NEODID_INSECURE_TLS` (solo para emisores con CA propia). Sin issuer, la app mantiene solo
+contraseña local.
 
-- The Android app runs Authorization Code + PKCE in a Custom Tab. The redirect is the loopback `http://127.0.0.1:53682/callback`, which the app listens on; NeoID only allows HTTPS or loopback redirects, not custom schemes.
-- The app sends the code and verifier to `POST /v1/auth/neoid/exchange`. The backend exchanges it at NeoID, verifies the ID token (RS256 via JWKS, issuer, audience and nonce) and provisions/links `auth_identities(provider = 'oidc_neoid', provider_subject = '<issuer>|<sub>')`. Verified emails may link to an existing local account.
-- The NeoID client is a public client (`client_id = neolist`) with `require_pkce = true` and the exact loopback redirect registered.
-- `GET /v1/auth/me` returns the linked providers; Spaces shows "NeoID: connected" when `oidc_neoid` is present.
-- NeoList still issues its own 15-minute access JWT and 30-day rotating refresh token. NeoID tokens are used only during the exchange and are not stored, so a NeoID login does not extend the app session beyond the normal `refresh_token_ttl_days`.
+- La app ejecuta Authorization Code + PKCE en una Custom Tab. La redirect es el loopback
+  `http://127.0.0.1:53682/callback`, que la app escucha; NeoID solo permite HTTPS o loopback, no
+  esquemas personalizados.
+- La app envía el código y el verifier a `POST /v1/auth/neoid/exchange`. El backend canjea en NeoID,
+  verifica el ID token (RS256 vía JWKS, issuer, audience y nonce) y aprovisiona o enlaza
+  `auth_identities(provider = 'oidc_neoid', provider_subject = '<issuer>|<sub>')`. Un email
+  verificado puede enlazar con una cuenta local existente.
+- El cliente de NeoID es público (`client_id = neolist`), `require_pkce = true` y redirect loopback
+  exacta.
+- `GET /v1/auth/me` devuelve los proveedores enlazados; Spaces muestra "NeoID: connected" cuando
+  existe `oidc_neoid`.
+- NeoList sigue emitiendo su propio JWT de acceso de 15 minutos y refresh rotatorio de 30 días. Los
+  tokens de NeoID solo se usan durante el intercambio y no se almacenan, así que un login con NeoID
+  no alarga la sesión más allá de `refresh_token_ttl_days`.
 
-## Android notes
+## Notas de Android
 
-- Offline-first invariant: a local mutation must write its Room row and insert into `sync_operations` inside one `@Transaction`; pull must not overwrite entities that still have pending outbox operations.
-- The Room database is version 7 with `exportSchema = false` and `fallbackToDestructiveMigration()`. Migrations live in `NeoListDatabase.kt` (`MIGRATION_1_2` adds labels, `MIGRATION_2_3` subtasks, `MIGRATION_3_4` recurrence, `MIGRATION_4_5` completion indices, `MIGRATION_5_6` the due-date index for the calendar, `MIGRATION_6_7` the member avatar flag); changing entities without adding a migration discards local data.
-- Auth tokens and the device id are stored with Tink AEAD + Android Keystore + DataStore. Do not use `EncryptedSharedPreferences`.
-- The server URL is runtime-configurable through an OkHttp interceptor; Retrofit's `http://10.0.1.10:8080/` is only a placeholder. The release security config forbids cleartext; the debug source-set override permits plain HTTP for LAN development.
-- The Neo Material 3 theme uses a fixed palette; dynamic color is off by default. The Activity also needs the XML `Theme.NeoList` (NoActionBar) and the root `Surface`; without them the platform ActionBar and window background leak through with the wrong colors.
-- When a library module's public types extend a dependency (e.g. `NeoListDatabase : RoomDatabase`, `DynamicBaseUrlInterceptor : okhttp3.Interceptor`), expose that dependency with `api`, not `implementation`, or downstream modules fail to compile.
-- The app disables WorkManager's default startup initializer on purpose so `NeoListApp`'s `Configuration.Provider` supplies `HiltWorkerFactory`. Do not remove that manifest block or `SyncWorker` cannot be instantiated and the outbox stays pending forever.
-- The server configuration screen stores the chosen URL in DataStore and is prefilled with `https://neolist.home.arpa` (needs local DNS and the homelab CA installed in the phone's user store); `https://10.0.1.10/neolist` remains the no-DNS fallback. Debug builds allow cleartext LAN traffic; release builds are HTTPS-only and trust user-installed CAs for the homelab CA.
-- Task due dates live in `dueAtMillis` and already travel in the sync `due_at` payload. Reminders are one `TaskReminderWorker` per task (`core:sync/TaskReminders.kt`, `ExistingWorkPolicy.REPLACE`) fired at 09:00 local; the worker re-reads the task so completed/deleted/re-dated tasks never notify. Completing or deleting cancels the work and the notification.
-- UI strings live in each module's `res/values/strings.xml`, with Spanish translations in `res/values-es/` and a per-app `locales_config.xml`. Add new user-facing text as a resource, not a literal in Compose.
+- Invariante offline-first: una mutación local escribe su fila Room y su fila en `sync_operations`
+  dentro de la misma `@Transaction`; el pull no sobrescribe entidades con operaciones pendientes.
+- La base Room está en versión 7, con `exportSchema = false` y `fallbackToDestructiveMigration()`.
+  Las migraciones viven en `NeoListDatabase.kt` (`MIGRATION_1_2` etiquetas, `2_3` subtareas, `3_4`
+  recurrencia, `4_5` índices de completado, `5_6` índice de vencimiento para el calendario, `6_7`
+  avatar de miembro); cambiar entidades sin migración descarta datos locales.
+- Los tokens y el `device_id` se guardan con Tink AEAD + Android Keystore + DataStore. No uses
+  `EncryptedSharedPreferences`.
+- La URL del servidor es configurable en ejecución con un interceptor de OkHttp; el
+  `http://10.0.1.10:8080/` de Retrofit es solo un placeholder. La configuración de release prohíbe
+  tráfico en claro; el source-set de debug permite HTTP para desarrollo en LAN.
+- El tema Neo Material 3 usa una paleta fija; el color dinámico está desactivado por defecto. La
+  Activity necesita el `Theme.NeoList` (NoActionBar) y el `Surface` raíz; sin ellos aparecen la
+  ActionBar y el fondo de ventana con colores incorrectos.
 
-## Versioning
+## Idioma
 
-- `versionCode` increments for every build published to NeoStore; Android requires it.
-- `versionName` moves slower: patch (`0.16.x`) for fixes and small adjustments, minor (`0.17.0`) for a feature block.
-- Intermediate builds go to the Beta/Dev store channel; stable only moves when the block is closed.
-- The backend keeps its own version and bumps when a functional block is deployed.
-
-## Current state
-
-`README.md` still labels the project Phase 0, but milestone 1 functionality is implemented: local auth, workspaces/invitations, task and list CRUD, and push/pull sync. `PLAN.md` holds the milestones, risks, and open decisions. Test coverage is deliberately thin — add a negative/authorization case with each behavior change.
+Documentación y textos de producto en español. Identificadores, tablas, columnas, códigos de error
+y código en inglés. En la app, todo texto visible pasa por los recursos de cadena; no se hardcodea
+en Composables.

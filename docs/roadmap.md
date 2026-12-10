@@ -1,50 +1,61 @@
-# NeoList — Development Roadmap
+# Roadmap
 
-## Milestone 0: Foundational Architecture & Skeleton (Current)
-- Ecosystem inspection (`neodos`, `neodos-web`, `NeoUI` tokens, `android-34` SDK).
-- Architecture, tech stack, PostgreSQL DDL, API contract, sync protocol, security model, UX spec, and `/plan`.
-- Initial multi-module Android (`io.alexis900.neolists`) & Rust backend (`crates/*`) skeleton.
-- **Gate:** User review & approval of architecture and open decisions in [PLAN.md](../PLAN.md).
+Estado real, contrastado con el código y el CI. Los hitos cerrados se conservan como referencia; lo
+pendiente vive en GitHub Issues.
 
----
+## M0 — Fundaciones · completado
 
-## Milestone 1: Core Offline-First MVP
-**Goal:** Two people can install the Android app, register independently on the Rust backend, create/join a shared space, and reliably create/edit/complete tasks & shopping lists offline and online.
+- Arquitectura, stack, DDL de PostgreSQL, contrato de API, protocolo de sync, modelo de seguridad,
+  especificación de UX y plan.
+- Esqueleto multi-módulo de Android y workspace Rust del backend.
+- **Puerta cumplida:** documentos revisados y decisiones de `PLAN.md` resueltas.
 
-### Backend Track
-1. `neolist-server` configuration (`neolist.toml` + env overrides), tracing, health endpoints (`/healthz`, `/readyz`), SQLx migration runner.
-2. `neolist-auth`: `IdentityProvider` trait + `LocalPasswordProvider` (Argon2id), JWT signing (Ed25519/HS256), `Device` + `RefreshSession` rotation & reuse detection.
-3. `neolist-domain` & `neolist-persistence`: User + Personal Workspace atomic registration, Shared Workspace CRUD, Invite token generation/acceptance, RBAC guards.
-4. `neolist-sync` & `neolist-api`: `POST /v1/sync/push` (idempotency ledger + `server_seq` + conflict resolution) and `GET /v1/sync/pull` (cursor delta + revocation detection).
-5. Automated integration test suite (Testcontainers/Postgres: personal isolation, invite flow, concurrent conflict resolution, idempotent retry).
+## M1 — MVP offline-first · completado
 
-### Android Track
-1. Gradle build setup (`libs.versions.toml`, Hilt, Room, Compose Material 3, Tink + DataStore, Retrofit/OkHttp, WorkManager).
-2. `core:designsystem`: Material 3 Neo Light/Dark theme, typography, reusable workspace/sync/avatar components.
-3. `core:auth` & `core:network`: Encrypted session storage, login/register/server-URL screens, OkHttp `Authenticator` for 401 refresh.
-4. `core:database` & `core:data`: Room schema + DAOs + Transactional Outbox (`sync_operations`).
-5. `core:sync`: `SyncEngine` (push then pull), `WorkManager` worker, lifecycle/mutation triggers, `Flow<SyncSummary>`.
-6. `feature:workspaces`, `feature:tasks`, `feature:lists`: Workspace switcher, invites, task CRUD + quick-add sheet, shopping & checklist UI.
-7. Automated tests: Domain & conflict JVM tests, Room DAO & Outbox tests, SyncEngine mock-server tests.
+- Backend: configuración TOML + entorno, `/healthz` y `/readyz`, migraciones embebidas.
+- Auth local: Argon2id, JWT de acceso, refresh opaco con rotación y detección de reutilización.
+- Espacios: personal automático, compartidos, invitaciones con token hasheado, roles y expulsión.
+- Sync: `POST /v1/sync/push` con ledger de idempotencia y `GET /v1/sync/pull` con cursor
+  `server_seq`; revocación de espacios y `full_resync_required`.
+- Android: Room + outbox transaccional, `SyncEngine`, WorkManager, pantallas de auth, espacios,
+  tareas y listas.
+- **Puerta cumplida:** dos usuarios comparten un espacio y sincronizan sin pérdida de datos con
+  ediciones concurrentes.
 
----
+## M2 — Colaboración y tiempo real · completado
 
-## Milestone 2: Collaboration Polish & Real-Time Hints
-- SSE (`GET /v1/sync/events`) wake-up channel while app is foregrounded -> triggers immediate `pull`.
-- Lightweight workspace activity feed ("Sam added Olive Oil · 5m ago").
-- Task recurrence (daily/weekly/monthly chores) & local Android notifications (`WorkManager` / `AlarmManager`).
-- Explicit "Move to Shared / Move to Personal" action.
-- Android home-screen widget (Glance Compose) for quick grocery check-off & task capture.
+- SSE `GET /v1/sync/events` como aviso de "pull ahora"; REST sigue siendo la fuente de verdad.
+- Recurrencia de tareas, subtareas de un nivel, etiquetas por espacio y preferencias.
+- Avatares de miembro proxificados desde NeoID.
+- Restauración de tareas borradas y transferencia de propiedad del espacio.
+- **Puerta cumplida:** cambios visibles en el otro dispositivo al volver a primer plano o por SSE.
 
----
+## M3 — NeoID opcional · completado
 
-## Milestone 3: Platform Evolution & Optional NeoID
-- Implement `OidcIdentityProvider` in `neolist-auth` so users on a Neo community deployment can optionally sign in or link their NeoID account via OIDC + PKCE.
-- Shopping list category/aisle sorting & saved templates.
-- JSON/Markdown export & backup.
-- Multi-device conflict review UI.
+- `OidcIdentityProvider` en el backend mediante broker: Authorization Code + PKCE en la app,
+  intercambio y validación del ID token en servidor, enlace por `(issuer, sub)`.
+- Vinculación por email verificado, logout RP-initiated y avatares.
+- Gateway de correo de NeoID para invitaciones, best effort.
+- **Puerta cumplida:** un usuario entra con contraseña local y otro con NeoID en el mismo espacio,
+  sin cambios en tareas, listas ni sync.
 
----
+## M4 — Endurecimiento y producción · pendiente
 
-## Milestone 4: Hardening & Production Readiness
-- Security audit, strict rate-limiting, tombstone compaction job (`>90 days` retention), optional mTLS/cert-pinning guide for homelab reverse proxies, chaos sync test suite.
+- Rate limiting por IP y por cuenta en login, invitaciones y push.
+- Auditoría de eventos sensibles (login, revocación de dispositivo, cambios de rol).
+- Compactación de tombstones con retención de 90 días y respuesta `full_resync_required`.
+- Revisión de seguridad, guía de TLS con CA interna y pruebas de caos de sincronización.
+- Pantalla de diagnóstico de conflictos multi-dispositivo.
+- **Puerta:** auditoría sin hallazgos críticos; límites activos y probados; restauración verificada.
+
+## Después de M4
+
+- Cifrado de la base local con SQLCipher (decisión abierta en `PLAN.md`).
+- Notificaciones push opcionales, solo si se acepta la dependencia externa.
+- Exportación y copia de seguridad en JSON/Markdown.
+- Widget de pantalla de inicio y captura rápida.
+
+## Fuera de alcance
+
+Escritorio, iOS, web, edición colaborativa carácter a carácter, adjuntos, pagos y federación de
+identidades más allá de NeoID.

@@ -1,70 +1,71 @@
-# NeoList — Security & Privacy Model
+# Seguridad y privacidad
 
-## 1. Core Security Guarantees
+## Garantías
 
-1. **Zero Cross-User Leakage of Personal Data:**
-   - Every query, mutation, and `pull` delta strictly filters by `workspace_members` (`user_id = caller.id AND status = 'active'`).
-   - `personal` workspaces have a database-enforced single-owner constraint and reject all invitation creation/acceptance calls at both domain and persistence layers.
-2. **Modular Authentication (NeoID-Independent):**
-   - M1 ships with `LocalPasswordProvider`: email + password verified via **Argon2id** (`m=19456 KiB, t=2, p=1` minimum OWASP baseline, configurable).
-   - `neolist-auth` defines an `IdentityProvider` trait/port. Future NeoID integration (`OidcIdentityProvider`) authenticates via OIDC Authorization Code + PKCE and maps `(iss, sub)` in `auth_identities` to a NeoList `user_id` without altering tasks, lists, or sync APIs.
+1. **Sin fuga entre usuarios.** Toda consulta, mutación y delta de pull filtra por
+   `workspace_members` con `user_id = llamante` y `status = 'active'`.
+2. **Espacio personal inviolable.** Un workspace `personal` tiene un solo miembro por restricción de
+   base de datos y rechaza invitaciones en dominio y persistencia.
+3. **Identidad modular.** `LocalPasswordProvider` con Argon2id (mínimo OWASP: `m=19456 KiB`, `t=2`,
+   `p=1`, configurable) detrás de un puerto `IdentityProvider`. NeoID es un proveedor opcional que
+   enlaza `(iss, sub)` en `auth_identities` sin alterar tareas, listas ni sync.
 
----
+## Sesión y tokens
 
-## 2. Session & Token Architecture
-
-| Token | Format | Lifetime | Storage (Client) | Storage (Server) |
+| Artefacto | Formato | Vida | Cliente | Servidor |
 |---|---|---|---|---|
-| **Access Token** | Signed JWT (EdDSA/Ed25519 or HS256 rotated key; Ed25519 preferred) | **15 minutes** | In-memory + encrypted DataStore | Stateless verification |
-| **Refresh Token** | 256-bit CSPRNG opaque string (`nlt_rt_...`) | **30 days** (sliding on rotation) | **DataStore encrypted via Tink AEAD + Android Keystore** | SHA-256 hash in `refresh_sessions` |
+| Access token | JWT firmado (HS256) | 15 min | Memoria + DataStore cifrado | Verificación sin estado |
+| Refresh token | Opaco de 256 bits (`nlt_rt_…`) | 30 días, deslizante | DataStore cifrado con Tink + Keystore | SHA-256 en `refresh_sessions` |
 
-### Refresh Token Rotation & Reuse Detection
-- Each login creates a `family_id` bound to `(user_id, device_id)`.
-- Every `POST /v1/auth/refresh` issues a new refresh token in the same `family_id` and marks the old row `rotated_at = now()`.
-- If an already-rotated token is presented again (indicating theft or replay), the server **immediately revokes the entire `family_id`** and requires fresh login on that device.
+**Rotación y reutilización:** cada login crea un `family_id` ligado a `(user_id, device_id)`. Cada
+refresh emite un token nuevo de la misma familia y marca el anterior como rotado. Presentar un token
+ya rotado revoca la familia entera y exige login de nuevo en ese dispositivo.
 
----
+**NeoID:** el flujo OIDC se ejecuta en la app (PKCE, redirect loopback), pero el canje y la
+validación del ID token ocurren en el backend. Los tokens de NeoID no se almacenan ni alargan la
+sesión de NeoList; solo se conserva el ID token necesario para el logout en NeoID, cifrado.
 
-## 3. Backend Authorization Model
+## Autorización
 
-Authorization is enforced in `neolist-domain` before any data access (defense in depth — never rely on client UI hiding):
+Se aplica en `neolist-domain` antes de tocar datos; la UI solo oculta, nunca decide:
 
-1. **Workspace Access Guard:** Every workspace-scoped operation verifies an `active` row in `workspace_members(workspace_id, caller_user_id)`.
-2. **Role Enforcement:**
-   - `viewer`: read-only; `push` operations from a `viewer` are rejected (`INSUFFICIENT_ROLE`).
-   - `member`: full CRUD on tasks, lists, list items.
-   - `admin`: `member` permissions + manage invitations & remove `member`/`viewer`.
-   - `owner`: full workspace administration including workspace deletion.
-3. **Cross-Entity Parent Integrity:**
-   - Creating/updating a `ListItem` verifies `list.workspace_id == operation.workspace_id` so an attacker cannot inject a `list_item` into someone else's `list_id` by spoofing their own `workspace_id`.
-   - Setting `task.assigned_to_user_id` verifies the assignee is an active member of `task.workspace_id`.
+1. **Guard de workspace:** toda operación verifica una fila `active` en `workspace_members`.
+2. **Roles:** `viewer` solo lee y su push se rechaza con `INSUFFICIENT_ROLE`; `member` gestiona
+   contenido; `admin` además invita y expulsa; `owner` administra y borra el espacio.
+3. **Integridad de padre:** un `list_item` debe pertenecer al workspace de su lista; un asignado
+   debe ser miembro activo del workspace de la tarea.
 
----
+## Cliente Android
 
-## 4. Android Client Security
+1. **Almacenamiento de credenciales:** Tink (`AndroidKeysetManager`) con Android Keystore
+   (`AES256_GCM`) sobre Jetpack DataStore. Prohibido `EncryptedSharedPreferences` (descontinuado).
+2. **Base de datos:** Room en SQLite con el cifrado de fichero del sistema (FBE, Android 10+) y el
+   sandbox de la app. En un dispositivo rooteado con pantalla desbloqueada los ficheros son
+   legibles; SQLCipher queda como opción futura con clave envuelta por Keystore.
+3. **Logout y cambio de cuenta:** el logout revoca el refresh en servidor, cancela trabajos de
+   WorkManager, borra tokens cifrados y limpia Room. Una sesión caducada **no** borra Room: al
+   reautenticarse el mismo `user_id` conserva las ediciones offline. Cambiar de `user_id` avisa y
+   limpia los datos del anterior.
+4. **Transporte:** HTTPS obligatorio en release (`usesCleartextTraffic="false"`); HTTP solo en debug
+   para LAN. La build de release confía en CAs instaladas por el usuario para aceptar la CA interna
+   del homelab; es un trade-off aceptado hasta tener anclajes por host o pinning.
 
-1. **Encrypted Credential Storage:**
-   - Do **not** use deprecated `EncryptedSharedPreferences`.
-   - Use **Google Tink (`AndroidKeysetManager`)** backed by **Android Keystore** (`AES256_GCM`) to encrypt tokens and the installation's `device_id` stored in Jetpack DataStore.
-2. **Database Encryption Trade-off (Room vs. SQLCipher):**
-   - **M1 Decision:** Standard Android Room SQLite relying on Android's mandatory File-Based Encryption (FBE, Android 10+) + OS app sandbox (`MODE_PRIVATE`).
-   - **Disadvantage:** On a rooted device with unlocked screen, raw SQLite files are readable.
-   - **Future Option (M3/M4):** If users demand app-level PIN/biometric vault locking, swap `SupportSQLiteOpenHelper` factory in `core:database` to **SQLCipher** with a Keystore-wrapped database passphrase (requires ~1.5 MB native `.so` per ABI).
-3. **Account Switch / Logout Hygiene:**
-   - Explicit logout revokes server refresh token, cancels WorkManager sync jobs, wipes encrypted DataStore tokens, and clears all Room tables (`clearAllTables()`).
-   - **Important distinction:** Expired session (`401` when refresh token expires after 30+ days offline) does **not** wipe Room — the user re-authenticates into the *same* `user_id` so offline edits are preserved! Switching to a *different* `user_id` warns and clears the previous user's Room data.
-4. **Network Transport:**
-   - Enforce HTTPS in production builds (`android:usesCleartextTraffic="false"` in release manifest; allow local HTTP only in `debug` build type for homelab/emulator testing via `network_security_config.xml`).
-   - Optional user-configurable server URL. Release builds keep cleartext forbidden but trust **user-installed CAs** so the internal homelab CA (`MyHomeCA`) works; that widens the trust store to any CA the device user installs, an accepted trade-off until per-host trust anchors or pinning are implemented.
+## Amenazas y mitigaciones
 
----
-
-## 5. Threat Model Highlights & Mitigations
-
-| Threat | Mitigation |
+| Amenaza | Mitigación |
 |---|---|
-| Brute-force login / invite code guessing | Argon2id password hashing + Tower IP/account rate-limiting + 128-bit invite tokens (hashed with SHA-256 at rest) + invite expiry. |
-| Stolen phone / lost device | User revokes device via `DELETE /v1/devices/{id}` from partner/second device -> refresh sessions invalidated immediately. |
-| Malicious partner modifying personal tasks | Impossible by design: personal tasks live in a single-member `personal` workspace with DB + domain guards blocking invitations/other members. |
-| SQL injection | Compile-time parameterized queries via SQLx (`sqlx::query!` / bound parameters). |
-| Oversized sync payload DoS | Request body cap (1 MB), max 100 operations per `push`, strict string length checks in domain & PostgreSQL `CHECK` constraints. |
+| Fuerza bruta de login o códigos de invitación | Argon2id, rate limiting (pendiente en M4), tokens de invitación de 128 bits hasheados con SHA-256 y caducidad |
+| Teléfono perdido | `DELETE /v1/devices/{id}` revoca refresh de inmediato |
+| Pareja maliciosa leyendo lo personal | Imposible por diseño: espacio personal de un miembro con guardas en BD y dominio |
+| Inyección SQL | Consultas parametrizadas de SQLx |
+| Payload de sync abusivo | Límite de 1 MiB, máximo 100 operaciones, longitudes con `CHECK` en dominio y PostgreSQL |
+| Robo de refresh | Rotación por familia y revocación ante reutilización |
+| Token de acceso caducado en pleno sync | Refresco único bajo `Mutex`; si falla, pausa sin perder datos |
+
+## Pendiente (M4)
+
+- Rate limiting por IP y cuenta en login, invitaciones y push.
+- Auditoría de eventos sensibles.
+- CORS: el router aplica hoy `CorsLayer::permissive()`; al no usar cookies el riesgo es menor, pero
+  debe restringirse a orígenes conocidos.
+- Revisión de seguridad y pruebas de caos de sincronización.
