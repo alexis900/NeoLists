@@ -221,6 +221,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         neoid,
         mail_gateway,
+        avatars: neolist_api::avatars::AvatarCache::default(),
         sync_events: tokio::sync::broadcast::channel(256).0,
     };
 

@@ -4,6 +4,7 @@ use neolist_auth::{JwtService, LocalPasswordProvider, NeoIdClient};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::avatars::AvatarCache;
 use crate::mail::MailGateway;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +28,8 @@ pub struct AppState {
     pub config: ApiConfig,
     pub neoid: Option<Arc<NeoIdClient>>,
     pub mail_gateway: Option<Arc<MailGateway>>,
+    /// Pictures proxied from NeoID, cached for a few minutes.
+    pub avatars: AvatarCache,
     /// Notifies connected clients that a workspace changed.
     pub sync_events: tokio::sync::broadcast::Sender<SyncEvent>,
 }

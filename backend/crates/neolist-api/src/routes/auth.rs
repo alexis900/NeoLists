@@ -1,7 +1,7 @@
 use axum::{
     extract::{Path, State},
-    http::{header, StatusCode},
-    response::{IntoResponse, Response},
+    http::{HeaderMap, StatusCode},
+    response::Response,
     Json,
 };
 use neolist_auth::{generate_opaque_token, sha256_hex};
@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
+    avatars::proxy_avatar,
     error::ApiError,
     extractors::AuthUser,
     state::{AppState, RegistrationMode},
@@ -118,41 +119,13 @@ pub async fn auth_methods(
 pub async fn avatar_image(
     State(state): State<AppState>,
     auth: AuthUser,
+    headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let Some(neoid) = state.neoid.as_ref() else {
-        return Err(ApiError::new(
-            StatusCode::NOT_FOUND,
-            "NEODID_DISABLED",
-            "NeoID authentication is not configured on this server",
-        ));
-    };
     let url: Option<String> = sqlx::query_scalar("SELECT avatar_url FROM users WHERE id = $1")
         .bind(auth.user_id)
         .fetch_one(&state.pool)
         .await?;
-    let Some(url) = url else {
-        return Err(ApiError::new(
-            StatusCode::NOT_FOUND,
-            "AVATAR_NOT_FOUND",
-            "this account has no profile image",
-        ));
-    };
-    let (content_type, bytes) = neoid.fetch_avatar(&url).await.map_err(|error| {
-        tracing::warn!("cannot fetch the NeoID avatar: {error}");
-        ApiError::new(
-            StatusCode::BAD_GATEWAY,
-            "AVATAR_UNAVAILABLE",
-            "the profile image is not available",
-        )
-    })?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, content_type),
-            (header::CACHE_CONTROL, "private, max-age=300".to_string()),
-        ],
-        bytes,
-    )
-        .into_response())
+    proxy_avatar(&state, auth.user_id, url, &headers).await
 }
 
 #[derive(Debug, Serialize)]

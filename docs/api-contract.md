@@ -75,8 +75,16 @@ Devuelve el perfil y los proveedores enlazados (`local_password`, `oidc_neoid`).
 
 ### `GET /v1/auth/avatar`
 
-Devuelve la imagen de perfil del usuario, proxificada desde NeoID. `404` si no hay imagen o NeoID no
-está configurado.
+Devuelve la imagen de perfil del usuario, proxificada desde NeoID. `404 AVATAR_NOT_FOUND` si no hay
+imagen y `404 NEODID_DISABLED` si NeoID no está configurado.
+
+La respuesta lleva `Cache-Control: private, max-age=300` y un `ETag` derivado de la URL de NeoID; con
+`If-None-Match` el servidor responde `304`. Los bytes se guardan en memoria cinco minutos para no
+volver a descargarlos en cada pantalla.
+
+NeoID rota el token de la imagen cada vez que se cambia la foto y borra el fichero anterior. Si la URL
+guardada responde `404`, el servidor pone `avatar_url = NULL` y devuelve `AVATAR_NOT_FOUND` en vez de
+`AVATAR_UNAVAILABLE`; la foto vuelve en el siguiente login con NeoID, que reescribe `avatar_url`.
 
 ### `GET /v1/auth/neoid/config`
 
@@ -98,7 +106,7 @@ Recibe `{code, code_verifier, nonce, device}` de la app, canjea en NeoID, valida
 | `DELETE /v1/workspaces/{id}` | `owner` de `shared` | Soft delete, revoca membresías e invitaciones |
 | `POST /v1/workspaces/{id}/transfer` | `owner` | Transfiere la propiedad a un miembro activo |
 | `GET /v1/workspaces/{id}/members` | Miembro | Incluye `has_avatar` |
-| `GET /v1/workspaces/{id}/members/{user_id}/avatar` | Miembro | Proxy de la imagen de NeoID; `404 AVATAR_NOT_FOUND` o `NEODID_DISABLED` |
+| `GET /v1/workspaces/{id}/members/{user_id}/avatar` | Miembro | Proxy de la imagen de NeoID con `ETag` y caché; `404 AVATAR_NOT_FOUND` o `NEODID_DISABLED` |
 | `GET /v1/workspaces/{id}/invitations` | `owner` o `admin` | Solo pendientes; el código nunca se vuelve a mostrar |
 | `POST /v1/workspaces/{id}/invitations` | `owner` o `admin` | Devuelve el código una vez; email best effort |
 | `DELETE /v1/workspaces/{id}/invitations/{invitation_id}` | `owner` o `admin` | `204` |
