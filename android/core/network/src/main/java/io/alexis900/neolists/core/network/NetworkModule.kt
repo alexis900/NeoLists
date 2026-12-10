@@ -1,5 +1,7 @@
 package io.alexis900.neolists.core.network
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import dagger.Module
 import dagger.Provides
@@ -11,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import okhttp3.Authenticator
+import okhttp3.Cache
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -20,6 +23,7 @@ import okhttp3.Response
 import okhttp3.Route
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
+import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Provider
@@ -147,6 +151,11 @@ class TokenAuthenticator @Inject constructor(
 object NetworkModule {
     @Provides
     @Singleton
+    fun provideHttpCache(@ApplicationContext context: Context): Cache =
+        Cache(File(context.cacheDir, "http"), 16L * 1024 * 1024)
+
+    @Provides
+    @Singleton
     fun provideJson(): Json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -158,7 +167,8 @@ object NetworkModule {
     fun provideOkHttpClient(
         dynamicBaseUrl: DynamicBaseUrlInterceptor,
         authInterceptor: AuthHeaderInterceptor,
-        authenticator: TokenAuthenticator
+        authenticator: TokenAuthenticator,
+        cache: Cache
     ): OkHttpClient {
         val logging = HttpLoggingInterceptor().apply {
             level = HttpLoggingInterceptor.Level.BASIC
@@ -167,6 +177,7 @@ object NetworkModule {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
+            .cache(cache)
             .addInterceptor(authInterceptor)
             .addInterceptor(dynamicBaseUrl)
             .addInterceptor(logging)

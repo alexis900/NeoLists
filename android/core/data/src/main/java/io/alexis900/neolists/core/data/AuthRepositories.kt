@@ -56,6 +56,7 @@ import io.alexis900.neolists.core.network.AvatarClient
 import io.alexis900.neolists.core.network.CreateWorkspaceRequestDto
 import io.alexis900.neolists.core.network.DevicePayloadDto
 import io.alexis900.neolists.core.network.DynamicBaseUrlInterceptor
+import io.alexis900.neolists.core.network.HttpCache
 import io.alexis900.neolists.core.network.LoginRequestDto
 import io.alexis900.neolists.core.network.LogoutRequestDto
 import io.alexis900.neolists.core.network.NeoIdExchangeRequestDto
@@ -96,6 +97,7 @@ class AuthRepositoryImpl @Inject constructor(
     private val sessionStore: SessionStore,
     private val dynamicBaseUrl: DynamicBaseUrlInterceptor,
     private val avatarClient: AvatarClient,
+    private val httpCache: HttpCache,
     private val db: NeoListDatabase,
     private val syncEngine: SyncEngine,
     private val syncScheduler: SyncScheduler
@@ -130,6 +132,7 @@ class AuthRepositoryImpl @Inject constructor(
         )
         if (previousUser != null && previousUser != resp.user.id) {
             withContext(Dispatchers.IO) { db.clearAllTables() }
+            clearIdentityCaches()
         }
         val stored = StoredSession(
             serverUrl = baseUrl,
@@ -169,6 +172,7 @@ class AuthRepositoryImpl @Inject constructor(
         // Preserve offline edits when re-authenticating same user; clear only if switching accounts
         if (previousUser != null && previousUser != resp.user.id) {
             withContext(Dispatchers.IO) { db.clearAllTables() }
+            clearIdentityCaches()
         }
         val stored = StoredSession(
             serverUrl = baseUrl,
@@ -272,6 +276,7 @@ class AuthRepositoryImpl @Inject constructor(
             val previousUser = sessionStore.getStoredSession()?.userId
             if (previousUser != null && previousUser != resp.user.id) {
                 withContext(Dispatchers.IO) { db.clearAllTables() }
+                clearIdentityCaches()
             }
 
             val stored = StoredSession(
@@ -323,6 +328,12 @@ class AuthRepositoryImpl @Inject constructor(
         runCatching { api.logout(LogoutRequestDto(deviceId)) }
         sessionStore.clearSession()
         withContext(Dispatchers.IO) { db.clearAllTables() }
+        clearIdentityCaches()
+    }
+
+    private suspend fun clearIdentityCaches() {
+        avatarClient.clear()
+        withContext(Dispatchers.IO) { httpCache.clear() }
     }
 
     private fun deviceDisplayName(): String =
