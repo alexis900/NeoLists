@@ -40,6 +40,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check          # cargo fmt --all para corregir
 cargo run -p neolist-server         # con NEOLIST_DATABASE_URL definida
+cargo run -p neolist-admin -- list  # rescate: cuentas y contraseña local (set-password)
 podman compose up -d postgres       # o docker compose
 ```
 

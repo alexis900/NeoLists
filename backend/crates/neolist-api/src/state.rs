@@ -60,6 +60,8 @@ pub struct AppState {
     pub mail_gateway: Option<Arc<MailGateway>>,
     /// Pictures proxied from NeoID, cached for a few minutes.
     pub avatars: AvatarCache,
+    /// Token buckets for the endpoints that cost a password, NeoID or a batch.
+    pub rate_limiter: crate::rate_limit::RateLimiter,
     /// Notifies connected clients that a workspace changed.
     pub sync_events: tokio::sync::broadcast::Sender<SyncEvent>,
 }

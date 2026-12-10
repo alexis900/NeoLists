@@ -7,11 +7,11 @@ Documento de estado, riesgos y decisiones. El detalle de hitos vive en
 
 | Área | Estado |
 |---|---|
-| Backend | `0.14.1`; auth local, espacios, invitaciones, tareas, listas, sync y SSE |
+| Backend | `0.15.0`; auth local, espacios, invitaciones, tareas, listas, sync y SSE |
 | Android | `0.19.0`; offline-first, etiquetas, subtareas, recurrencia, avatares |
 | NeoID | Opcional; Authorization Code + PKCE con intercambio en backend |
 | CI | Backend (fmt, clippy, tests, integración con PostgreSQL) y Android (build + tests) |
-| Endurecimiento (M4) | Pendiente: rate limiting, auditoría, compactación de tombstones |
+| Endurecimiento (M4) | Rate limiting activo; pendiente auditoría y compactación de tombstones |
 
 ## Alcance
 
@@ -54,4 +54,4 @@ notificaciones push mediante FCM, edición colaborativa carácter a carácter.
 | Expulsión de un miembro sin conexión | Datos obsoletos en local | Push rechazado con `WORKSPACE_ACCESS_REVOKED`; purga al recibir la revocación |
 | Caída entre escritura local y outbox | Estado inconsistente | Transacción Room única |
 | Deriva de contrato Rust ↔ Kotlin | Fallos silenciosos | `docs/api-contract.md` y tests de contrato en ambos lados |
-| Sin rate limiting ni auditoría | Abuso y falta de traza | M4; hoy solo límites de tamaño y validación |
+| Sin auditoría | Falta de traza en incidentes | M4; el rate limiting ya limita el abuso |

@@ -41,7 +41,8 @@ pendiente vive en GitHub Issues.
 
 ## M4 — Endurecimiento y producción · pendiente
 
-- Rate limiting por IP y por cuenta en login, invitaciones y push.
+- Rate limiting por IP y por cuenta en login, registro, exchange, refresh, invitaciones y push:
+  hecho (token bucket en memoria, `429` con `Retry-After`).
 - Auditoría de eventos sensibles (login, revocación de dispositivo, cambios de rol).
 - Compactación de tombstones con retención de 90 días y respuesta `full_resync_required`.
 - Revisión de seguridad, guía de TLS con CA interna y pruebas de caos de sincronización.

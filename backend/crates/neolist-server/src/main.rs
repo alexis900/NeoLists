@@ -239,13 +239,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         neoid,
         mail_gateway,
         avatars: neolist_api::avatars::AvatarCache::default(),
+        rate_limiter: neolist_api::rate_limit::RateLimiter::default(),
         sync_events: tokio::sync::broadcast::channel(256).0,
     };
 
     let app = build_router(state);
     tracing::info!("NeoList server listening on http://{bind_addr}");
     let listener = tokio::net::TcpListener::bind(bind_addr).await?;
-    axum::serve(listener, app).await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }
 
