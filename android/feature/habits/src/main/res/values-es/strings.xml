@@ -16,7 +16,10 @@
     <string name="habits_amount">Cantidad</string>
     <string name="habits_amount_unit">Cantidad (%1$s)</string>
     <string name="habits_progress">%1$d de %2$d %3$s</string>
-    <string name="habits_progress_plain">%1$d hoy · racha %2$d</string>
+    <string name="habits_progress_plain">%1$d · racha %2$d</string>
     <string name="habits_quit_clean">%1$d días limpio</string>
-    <string name="habits_quit_relapsed">Recaída hoy · racha %1$d</string>
+    <string name="habits_quit_relapsed">%1$d recaídas · racha %2$d</string>
+    <string name="habits_period_day">Hoy</string>
+    <string name="habits_period_week">Semana</string>
+    <string name="habits_period_month">Mes</string>
 </resources>

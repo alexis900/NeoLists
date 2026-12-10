@@ -16,6 +16,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBar
 import io.alexis900.neolists.core.designsystem.components.SyncStatusPill
@@ -60,10 +63,19 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
 
+/** Which window the card is showing. */
+enum class HabitPeriod(val days: Long) {
+    DAY(1),
+    WEEK(7),
+    MONTH(30)
+}
+
 /** A habit with the numbers the row needs. */
 data class HabitRow(
     val task: Task,
-    val today: Int,
+    val total: Int,
+    val goal: Int?,
+    val relapses: Int,
     val streak: Int
 )
 
@@ -71,6 +83,7 @@ data class HabitsUiState(
     val habits: List<HabitRow> = emptyList(),
     val workspaces: List<Workspace> = emptyList(),
     val syncSummary: SyncSummary = SyncSummary.Synced,
+    val period: HabitPeriod = HabitPeriod.DAY,
     val loading: Boolean = true
 )
 
@@ -82,26 +95,40 @@ class HabitsViewModel @Inject constructor(
     private val syncRepository: io.alexis900.neolists.core.domain.SyncRepository
 ) : ViewModel() {
     private val workspaceId = MutableStateFlow<String?>(null)
+    private val period = MutableStateFlow(HabitPeriod.DAY)
 
     val uiState: StateFlow<HabitsUiState> = combine(
         workspaceId,
         habitRepository.observeHabits(null),
         habitRepository.observeAllEntries(),
         workspaceRepository.observeWorkspaces(),
-        syncRepository.syncSummaryFlow
-    ) { ws, habits, entries, workspaces, syncSummary ->
+        syncRepository.syncSummaryFlow,
+        period
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val ws = values[0] as String?
+        val habits = values[1] as List<Task>
+        val entries = values[2] as List<HabitEntry>
+        val workspaces = values[3] as List<Workspace>
+        val syncSummary = values[4] as SyncSummary
+        val selected = values[5] as HabitPeriod
         HabitsUiState(
             habits = habits
                 .filter { ws == null || it.workspaceId == ws }
-                .map { habit -> row(habit, entries.filter { it.taskId == habit.id }) },
+                .map { habit -> row(habit, entries.filter { it.taskId == habit.id }, selected) },
             workspaces = workspaces,
             syncSummary = syncSummary,
+            period = selected,
             loading = false
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitsUiState())
 
     fun showWorkspace(id: String?) {
         workspaceId.value = id
+    }
+
+    fun selectPeriod(value: HabitPeriod) {
+        period.value = value
     }
 
     fun create(
@@ -135,9 +162,11 @@ class HabitsViewModel @Inject constructor(
         viewModelScope.launch { habitRepository.removeEntry(entry.id) }
     }
 
-    private fun row(habit: Task, entries: List<HabitEntry>): HabitRow {
+    private fun row(habit: Task, entries: List<HabitEntry>, period: HabitPeriod): HabitRow {
         val today = LocalDate.now()
-        val todayTotal = entries.filter { it.entryDate == today }.sumOf { it.amount }
+        val windowStart = today.minusDays(period.days - 1)
+        val inWindow = entries.filter { it.entryDate >= windowStart && it.entryDate <= today }
+        val total = inWindow.sumOf { it.amount }
         val dailyTotals = entries.groupBy { it.entryDate }.mapValues { (_, day) -> day.sumOf { it.amount } }
 
         val streak = if (habit.habitKind == HabitKind.QUIT) {
@@ -169,7 +198,13 @@ class HabitsViewModel @Inject constructor(
             }
             days
         }
-        return HabitRow(task = habit, today = todayTotal, streak = streak)
+        return HabitRow(
+            task = habit,
+            total = total,
+            goal = habit.habitTarget?.let { it * period.days.toInt() },
+            relapses = if (habit.habitKind == HabitKind.QUIT) inWindow.size else 0,
+            streak = streak
+        )
     }
 }
 
@@ -190,14 +225,6 @@ fun HabitsScreen(
             androidx.compose.material3.TopAppBar(
                 title = { Text(stringResource(R.string.habits_title)) },
                 actions = {
-                    androidx.compose.material3.IconButton(onClick = { editing = true }) {
-                        androidx.compose.material.icons.Icons.Rounded.Add.let { icon ->
-                            androidx.compose.material3.Icon(
-                                icon,
-                                contentDescription = stringResource(R.string.habits_create)
-                            )
-                        }
-                    }
                     SyncStatusPill(
                         summary = state.syncSummary,
                         onClick = viewModel::syncNow,
@@ -205,13 +232,43 @@ fun HabitsScreen(
                     )
                 }
             )
+        },
+        floatingActionButton = {
+            androidx.compose.material3.FloatingActionButton(onClick = { editing = true }) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.material.icons.Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.habits_create)
+                )
+            }
         }
     ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                HabitPeriod.entries.forEachIndexed { index, value ->
+                    SegmentedButton(
+                        selected = state.period == value,
+                        onClick = { viewModel.selectPeriod(value) },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = HabitPeriod.entries.size
+                        )
+                    ) {
+                        Text(periodLabel(value))
+                    }
+                }
+            }
         if (state.habits.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
                     .padding(24.dp),
                 verticalArrangement = Arrangement.Center
             ) {
@@ -224,8 +281,7 @@ fun HabitsScreen(
         } else {
             androidx.compose.foundation.lazy.LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                    .fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -262,6 +318,7 @@ fun HabitsScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -393,21 +450,30 @@ private fun NewHabitDialog(
 }
 
 @Composable
+private fun periodLabel(period: HabitPeriod): String = stringResource(
+    when (period) {
+        HabitPeriod.DAY -> R.string.habits_period_day
+        HabitPeriod.WEEK -> R.string.habits_period_week
+        HabitPeriod.MONTH -> R.string.habits_period_month
+    }
+)
+
+@Composable
 private fun habitProgressLabel(row: HabitRow): String {
     val task = row.task
     return when {
         task.habitKind == HabitKind.QUIT ->
-            if (row.today > 0) {
-                stringResource(R.string.habits_quit_relapsed, row.streak)
+            if (row.relapses > 0) {
+                stringResource(R.string.habits_quit_relapsed, row.relapses, row.streak)
             } else {
                 stringResource(R.string.habits_quit_clean, row.streak)
             }
-        task.habitTarget != null -> stringResource(
+        row.goal != null -> stringResource(
             R.string.habits_progress,
-            row.today,
-            task.habitTarget ?: 0,
+            row.total,
+            row.goal ?: 0,
             task.habitUnit.orEmpty()
         ).trim()
-        else -> stringResource(R.string.habits_progress_plain, row.today, row.streak)
+        else -> stringResource(R.string.habits_progress_plain, row.total, row.streak)
     }
 }
