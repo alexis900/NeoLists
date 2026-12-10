@@ -7,7 +7,7 @@
     <string name="auth_change">Change</string>
     <string name="auth_your_name">Your name</string>
     <string name="auth_email">Email</string>
-    <string name="auth_password">Password (min 8 chars)</string>
+    <string name="auth_password">Password (min 12 chars)</string>
     <string name="auth_failed">Authentication failed</string>
     <string name="auth_neoid">Continue with NeoID</string>
     <string name="auth_neoid_failed">NeoID sign-in failed</string>

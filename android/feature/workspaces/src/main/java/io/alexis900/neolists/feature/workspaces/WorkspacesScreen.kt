@@ -93,7 +93,9 @@ data class WorkspacesUiState(
     val serverInfo: ServerInfo? = null,
     val serverInfoError: String? = null,
     val authProviders: List<String> = emptyList(),
-    val avatar: ByteArray? = null
+    val avatar: ByteArray? = null,
+    val pendingSyncCount: Int = 0,
+    val lastSyncedAtMillis: Long? = null
 )
 
 @HiltViewModel
@@ -125,7 +127,9 @@ class WorkspacesViewModel @Inject constructor(
         serverInfoError,
         authProviders,
         avatarBytes,
-        invitationsByWorkspace
+        invitationsByWorkspace,
+        syncRepository.pendingCountFlow,
+        syncRepository.observeLastSyncedAtMillis()
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         WorkspacesUiState(
@@ -140,7 +144,9 @@ class WorkspacesViewModel @Inject constructor(
             serverInfoError = values[8] as String?,
             authProviders = values[9] as List<String>,
             avatar = values[10] as ByteArray?,
-            invitationsByWorkspace = values[11] as Map<String, List<PendingInvitation>>
+            invitationsByWorkspace = values[11] as Map<String, List<PendingInvitation>>,
+            pendingSyncCount = values[12] as Int,
+            lastSyncedAtMillis = values[13] as Long?
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkspacesUiState())
 
@@ -311,12 +317,12 @@ class WorkspacesViewModel @Inject constructor(
         }
     }
 
-    fun dismissConflict(id: String) {
-        viewModelScope.launch { syncRepository.dismissConflict(id) }
-    }
-
     fun syncNow() {
         viewModelScope.launch { syncRepository.triggerSyncNow() }
+    }
+
+    fun dismissConflict(conflictId: String) {
+        viewModelScope.launch { syncRepository.dismissConflict(conflictId) }
     }
 
     fun logout() {

@@ -103,6 +103,8 @@ interface NeoListApi {
     @GET("v1/sync/pull")
     suspend fun syncPull(
         @Query("cursor") cursor: Long,
-        @Query("limit") limit: Int = 200
+        @Query("limit") limit: Int = 200,
+        /** Set after wiping the local copy; bypasses the compaction floor once. */
+        @Query("reset") reset: Boolean = false
     ): SyncPullResponseDto
 }

@@ -35,6 +35,8 @@ abstract class NeoListDatabase : RoomDatabase() {
     abstract fun labelDao(): LabelDao
     abstract fun syncOutboxDao(): SyncOutboxDao
     abstract fun syncStateDao(): SyncStateDao
+
+    abstract fun syncResetDao(): SyncResetDao
 }
 
 @Module
@@ -72,6 +74,9 @@ object DatabaseModule {
 
     @Provides
     fun provideSyncStateDao(db: NeoListDatabase): SyncStateDao = db.syncStateDao()
+
+    @Provides
+    fun provideSyncResetDao(db: NeoListDatabase): SyncResetDao = db.syncResetDao()
 }
 
 /** Adds workspace labels and the task label-id column without discarding local data. */

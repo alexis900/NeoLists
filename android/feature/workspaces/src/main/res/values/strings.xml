@@ -143,4 +143,19 @@
     <string name="settings_change_server">Change server</string>
     <string name="settings_change_server_title">Server URL</string>
     <string name="settings_change_server_failed">Could not change the server</string>
+
+    <string name="settings_sync_diagnostics">Sync</string>
+    <string name="settings_sync_last">Last sync: %1$s</string>
+    <string name="settings_sync_never">never</string>
+    <string name="settings_sync_just_now">just now</string>
+    <string name="settings_sync_minutes_ago">%1$d min ago</string>
+    <string name="settings_sync_hours_ago">%1$d h ago</string>
+    <string name="settings_sync_days_ago">%1$d d ago</string>
+    <string name="settings_sync_pending">Changes waiting to upload: %1$d</string>
+    <string name="settings_sync_no_conflicts">No pending conflicts</string>
+    <string name="settings_sync_conflict">%1$s in %2$s</string>
+    <string name="settings_sync_dismiss">Dismiss conflict</string>
+    <string name="settings_conflict_deleted_wins">Deleted on another device; the deletion stands</string>
+    <string name="settings_conflict_stale_base">Your change started from an older version; it was applied on top of the latest</string>
+    <string name="settings_conflict_exists">It already existed on the server; that version was kept</string>
 </resources>

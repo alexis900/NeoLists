@@ -7,7 +7,7 @@
     <string name="auth_change">Cambiar</string>
     <string name="auth_your_name">Tu nombre</string>
     <string name="auth_email">Correo electrónico</string>
-    <string name="auth_password">Contraseña (mín. 8 caracteres)</string>
+    <string name="auth_password">Contraseña (mín. 12 caracteres)</string>
     <string name="auth_failed">Error de autenticación</string>
     <string name="auth_neoid">Continuar con NeoID</string>
     <string name="auth_neoid_failed">No se pudo iniciar sesión con NeoID</string>

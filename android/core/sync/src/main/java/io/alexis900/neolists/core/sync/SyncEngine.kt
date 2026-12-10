@@ -27,6 +27,7 @@ import io.alexis900.neolists.core.database.ListItemEntity
 import io.alexis900.neolists.core.database.NeoListDatabase
 import io.alexis900.neolists.core.database.SyncConflictEntity
 import io.alexis900.neolists.core.database.SyncOutboxDao
+import io.alexis900.neolists.core.database.SyncResetDao
 import io.alexis900.neolists.core.database.SyncStateDao
 import io.alexis900.neolists.core.database.SyncStateEntity
 import io.alexis900.neolists.core.database.TaskDao
@@ -72,6 +73,7 @@ class SyncEngine @Inject constructor(
     private val labelDao: LabelDao,
     private val outboxDao: SyncOutboxDao,
     private val syncStateDao: SyncStateDao,
+    private val syncResetDao: SyncResetDao,
     private val reminderScheduler: TaskReminderScheduler
 ) {
     private val syncMutex = Mutex()
@@ -177,15 +179,21 @@ class SyncEngine @Inject constructor(
 
     private suspend fun pullAllDeltas(currentUserId: String) {
         var cursor = syncStateDao.getGlobal()?.lastServerSeq ?: 0L
+        var reset = false
         do {
-            val pull = api.syncPull(cursor = cursor, limit = 200)
+            val pull = api.syncPull(cursor = cursor, limit = 200, reset = reset)
             if (pull.fullResyncRequired) {
+                // The server purged tombstones this device never saw, so the
+                // local copy cannot be repaired with deltas: start from zero.
                 db.withTransaction {
+                    syncResetDao.purgeSyncedData()
                     syncStateDao.upsert(SyncStateEntity(lastServerSeq = 0L, lastSyncedAtMillis = null))
                 }
                 cursor = 0L
+                reset = true
                 continue
             }
+            reset = false
 
             // Refresh workspace role map cleanly if new workspaces arrived
             val roleByWs = if (pull.changes.workspaces.isNotEmpty() || cursor == 0L) {
