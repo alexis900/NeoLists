@@ -1,7 +1,10 @@
 package io.alexis900.neolists.feature.workspaces
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
@@ -39,9 +44,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -49,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.alexis900.neolists.core.designsystem.components.MemberAvatar
 import io.alexis900.neolists.core.designsystem.components.SpaceKindBadge
 import io.alexis900.neolists.core.designsystem.components.SyncStatusPill
 import io.alexis900.neolists.core.domain.AuthRepository
@@ -441,22 +449,20 @@ fun WorkspacesScreen(
                                 if (members.isNotEmpty()) {
                                     Spacer(Modifier.height(8.dp))
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy((-8).dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         members.take(5).forEach { member ->
                                             MemberAvatar(
                                                 workspaceId = ws.id,
                                                 member = member,
-                                                loadAvatar = viewModel::loadMemberAvatar
+                                                loadAvatar = viewModel::loadMemberAvatar,
+                                                ringColor = MaterialTheme.colorScheme.surface,
+                                                contentDescription = member.displayName
                                             )
                                         }
                                         if (members.size > 5) {
-                                            Text(
-                                                text = "+${members.size - 5}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            MemberOverflowBadge(count = members.size - 5)
                                         }
                                     }
                                 }
@@ -749,6 +755,25 @@ fun WorkspacesScreen(
                     Text(stringResource(R.string.spaces_cancel))
                 }
             }
+        )
+    }
+}
+
+/** `+N` chip that closes a member avatar stack. */
+@Composable
+private fun MemberOverflowBadge(count: Int, size: Dp = 28.dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "+$count",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

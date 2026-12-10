@@ -83,7 +83,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import io.alexis900.neolists.core.designsystem.components.AvatarInitialsBadge
 import io.alexis900.neolists.core.designsystem.components.SpaceKindBadge
 import io.alexis900.neolists.core.designsystem.components.SyncStatusPill
 import io.alexis900.neolists.core.designsystem.components.WorkspaceSwitcherRow

@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.alexis900.neolists.core.designsystem.components.ProfileAvatar
 
 @Composable
 internal fun AccountSection(
@@ -61,7 +62,12 @@ internal fun AccountSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         state.session?.let { session ->
-                            ProfileAvatar(bytes = state.avatar, displayName = session.displayName)
+                            ProfileAvatar(
+                                bytes = state.avatar,
+                                displayName = session.displayName,
+                                seed = session.userId,
+                                colorKey = session.avatarColor
+                            )
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(

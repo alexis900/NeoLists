@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.18.0
+
+### Changed
+
+- **Avatares rediseñados**: un único `NeoAvatar` en `core:designsystem` sustituye a las dos
+  implementaciones anteriores. Sin foto de NeoID, cada miembro recibe iniciales con un color estable
+  derivado de su id, así que dos personas nunca se confunden en una lista; la tipografía escala con
+  el tamaño del avatar y respeta emojis. Con foto, la imagen aparece con un fundido sobre las
+  iniciales.
+- Los avatares apilados de un espacio se solapan con un anillo del color de la superficie y el
+  contador de miembros restantes pasa a ser una insignia circular.
+
+### Fixed
+
+- Las imágenes de miembro ya no se vuelven a descargar al reciclar filas ni al regresar a la
+  pantalla: hay caché en memoria de los bytes y `Cache` de OkHttp, que hasta ahora ignoraba el
+  `max-age` del servidor. Las fotos se decodifican fuera del hilo principal y al tamaño en que se
+  pintan.
+- Los avatares del apilado anuncian el nombre del miembro a los lectores de pantalla.
+
 ## 0.17.2
 
 ### Fixed

@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.alexis900.neolists.core.designsystem.components.MemberAvatar
 import io.alexis900.neolists.core.model.PendingInvitation
 import io.alexis900.neolists.core.model.Workspace
 import io.alexis900.neolists.core.model.WorkspaceMember

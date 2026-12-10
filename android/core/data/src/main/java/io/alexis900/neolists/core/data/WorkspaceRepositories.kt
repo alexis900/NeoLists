@@ -97,6 +97,7 @@ import javax.inject.Singleton
 @Singleton
 class WorkspaceRepositoryImpl @Inject constructor(
     private val api: NeoListApi,
+    private val avatarClient: AvatarClient,
     private val workspaceDao: WorkspaceDao,
     private val syncEngine: SyncEngine
 ) : WorkspaceRepository {
@@ -113,7 +114,7 @@ class WorkspaceRepositoryImpl @Inject constructor(
         workspaceId: String,
         userId: String
     ): Result<ByteArray?> = runCatching {
-        runCatching { api.memberAvatar(workspaceId, userId).bytes() }.getOrNull()
+        avatarClient.loadMember(workspaceId, userId)
     }
 
     override suspend fun refreshMembers(workspaceId: String): Result<Unit> = runCatching {

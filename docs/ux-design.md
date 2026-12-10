@@ -29,6 +29,19 @@ ecosistema Neo (`NeoUI`) a roles de `ColorScheme`, sin compartir código con Neo
   ajustes.
 - **Formas:** radios Neo (`small 8.dp`, `medium 12.dp`, `large 16.dp`, `extraLarge 24.dp`).
 
+### Avatares
+
+- Un único componente (`NeoAvatar` en `core:designsystem`) cubre perfil, miembros y responsables.
+- Con foto de NeoID, la imagen se recorta en círculo y aparece con un fundido corto sobre las
+  iniciales, sin saltos al cargar.
+- Sin foto, iniciales de una o dos palabras sobre un color sólido estable derivado del `user_id`:
+  dos miembros del mismo espacio nunca comparten color por azar. El texto es blanco y mantiene
+  contraste AA en claro y oscuro.
+- El tamaño manda la tipografía (36 % del diámetro, entre 10 y 26 sp), así que las iniciales no se
+  recortan en avatares de 28 dp ni quedan diminutas en el de 56 dp.
+- En un stack, los avatares se solapan 8 dp con un anillo de 2 dp del color de la superficie y el
+  resto se resume en una insignia `+N`.
+
 ## Principios de uso
 
 1. **Captura sin fricción.** Abrir la app y añadir tarea o ítem en dos toques: FAB → hoja inferior
