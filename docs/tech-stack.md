@@ -1,56 +1,62 @@
-# NeoList — Technology Stack & Justification
+# Stack tecnológico
 
-## 1. Summary Table
+## Resumen
 
-| Layer | Choice | Primary Alternative Evaluated | Reason for Choice |
+| Capa | Elección | Alternativa evaluada | Motivo |
 |---|---|---|---|
-| **Android Language** | Kotlin 2.x + Coroutines/Flow | Flutter / React Native | Native Android performance, Material 3 first-class support, WorkManager/Keystore integration. |
-| **Android UI** | Jetpack Compose + **Material 3** | XML Views / Custom NeoUI port | Explicit requirement for Material 3; adaptive layouts, fast iteration, clean state hoisting. |
-| **Android Local DB** | **Room** (SQLite) | SQLDelight | Native Android reactive `Flow`, `@Transaction` outbox support, compile-time SQL checks. |
-| **Android Networking** | **OkHttp + Retrofit + Kotlinx Serialization** | Ktor Client | Mature `Authenticator` for mutex-protected 401 refresh, HTTP/2, TLS pinning support. |
-| **Android Background** | **WorkManager** + HiltWorker | Raw `JobScheduler` / Foreground Service | Constraint-aware (`CONNECTED`), survives process death & Doze, exponential backoff built-in. |
-| **Android DI** | **Hilt** | Koin | Compile-time dependency graph verification, native `@HiltViewModel` & `@HiltWorker`. |
-| **Android Token Crypto** | **Jetpack DataStore + Google Tink (Android Keystore)** | `EncryptedSharedPreferences` | `security-crypto` is deprecated; Tink + Keystore + DataStore is modern and async-safe. |
-| **Backend Language** | **Rust** (Edition 2021/2024) | Kotlin (Ktor) / TypeScript (Fastify) | Aligns with Neo ecosystem Rust services, tiny memory footprint, strong safety guarantees. |
-| **Backend Web Framework** | **Axum** + Tower | Actix-web / Rocket | Ergonomic extractors, composable Tower middleware (auth, tracing, rate limits), Neo standard. |
-| **Backend Database** | **PostgreSQL 16+** | SQLite (server-side) / MySQL | ACID transactions, partial indexes, advisory/row locks for `server_seq`, JSONB for sync ledger. |
-| **Backend Persistence** | **SQLx** (compile-time checked SQL) | Diesel / SeaORM | Explicit SQL control for complex sync queries, forward-only migrations, zero heavy ORM magic. |
-| **Password Hashing** | **Argon2id** (`argon2` crate) | bcrypt / scrypt | Memory-hard OWASP standard; consistent with Neo ecosystem security controls. |
-| **ID Generation** | **UUIDv7** (time-ordered) | UUIDv4 / Auto-increment BIGINT | Generated offline on Android without collisions; sequential prefix prevents B-tree fragmentation. |
+| Lenguaje Android | Kotlin 2.x + Coroutines/Flow | Flutter / React Native | Rendimiento nativo, Material 3 de primera clase, integración con WorkManager y Keystore |
+| UI Android | Jetpack Compose + Material 3 | Vistas XML / port de NeoUI | Requisito explícito de Material 3; layouts adaptativos y estado izado |
+| Base local | Room (SQLite) | SQLDelight | `Flow` reactivo, `@Transaction` para el outbox, comprobación de SQL en compilación |
+| Red | OkHttp + Retrofit + kotlinx.serialization | Ktor Client | `Authenticator` maduro para refrescar el 401 una sola vez, HTTP/2 y pinning |
+| Trabajo en segundo plano | WorkManager + HiltWorker | JobScheduler / servicio en primer plano | Restricciones de red, supervivencia a Doze y backoff exponencial |
+| Inyección de dependencias | Hilt | Koin | Grafo verificado en compilación, `@HiltViewModel` y `@HiltWorker` nativos |
+| Criptografía de tokens | DataStore + Google Tink (Keystore) | `EncryptedSharedPreferences` | `security-crypto` está descontinuado; Tink + Keystore es el patrón vigente |
+| Lenguaje backend | Rust (edition 2021/2024) | Kotlin (Ktor) / TypeScript | Coherencia con los servicios Neo, poca memoria y seguridad de tipos |
+| Framework backend | Axum + Tower | Actix-web / Rocket | Extractores ergonómicos, middleware componible y estándar del ecosistema |
+| Base de datos | PostgreSQL 16+ | SQLite en servidor / MySQL | Transacciones ACID, índices parciales, bloqueos y JSONB para el ledger |
+| Persistencia | SQLx | Diesel / SeaORM | SQL explícito, migraciones forward-only y sin ORM pesado |
+| Hash de contraseñas | Argon2id (`argon2`) | bcrypt / scrypt | Estándar OWASP con memoria dura |
+| Identificadores | UUIDv7 | UUIDv4 / BIGINT autoincremental | Generación offline sin colisiones y buena localidad de índice |
 
----
+## Alternativas y costes aceptados
 
-## 2. Detailed Alternatives & Disadvantages
+### Backend Rust frente a Kotlin/Ktor
 
-### 2.1 Backend: Rust (Axum + SQLx) vs. Kotlin (Ktor)
-- **Why not Kotlin/Ktor?**
-  - Ktor would let us share `core:model` DTOs and validation logic via Kotlin Multiplatform (`shared/`).
-  - However, the existing Neo server ecosystem is standardized on **Rust + Axum + SQLx + PostgreSQL**, and `rustc 1.100.0` is natively installed on the host. A Rust binary also runs in ~20 MB RAM alongside PostgreSQL on a homelab/VPS without JVM tuning.
-- **Disadvantage accepted:**
-  - Dual-language maintenance (Rust backend, Kotlin Android). Mitigated by maintaining a strict OpenAPI/JSON contract in [docs/api-contract.md](api-contract.md) and running contract verification tests in both test suites.
+Ktor permitiría compartir DTOs con Kotlin Multiplatform, pero el ecosistema Neo ya usa
+Rust + Axum + SQLx + PostgreSQL y un binario consume ~15–30 MB frente a 150+ MB de JVM. El coste es
+mantener dos lenguajes; se compensa con un contrato JSON pequeño y verificado en ambos lados.
 
-### 2.2 Android Persistence: Room vs. SQLDelight
-- **Why Room over SQLDelight?**
-  - NeoList targets Android as its primary platform. Room integrates seamlessly with Hilt, Jetpack Paging (if ever needed for long archives), `@Transaction` outbox writes, and automated `MigrationTestHelper`.
-- **Disadvantage accepted:**
-  - Room is Android-only. If NeoList later expands to Desktop/iOS via Kotlin Multiplatform, `core:database` would need a SQLDelight migration. Keeping `core:database` strictly behind `core:data` repository interfaces isolates that future cost.
+### Room frente a SQLDelight
 
-### 2.3 Android Networking: Retrofit + OkHttp vs. Ktor Client
-- **Why Retrofit + OkHttp?**
-  - OkHttp's `Authenticator` + synchronized refresh-token handling is the most battle-tested pattern for concurrent API calls returning `401 Unauthorized` when an access token expires mid-sync.
-- **Disadvantage accepted:**
-  - Annotation/reflection-based proxy generation on Retrofit (minimal overhead; `kotlinx-serialization-converter` avoids Gson reflection issues).
+Room se integra con Hilt, con `@Transaction` para el outbox y con `MigrationTestHelper`. Es
+exclusivo de Android: si algún día hay escritorio o iOS con KMP, `core:database` habría que
+migrarlo, pero queda aislado tras las interfaces de repositorio de `core:data`.
 
-### 2.4 Client-Generated IDs: UUIDv7 vs. Server-Assigned IDs with Local Temp Mapping
-- **Why UUIDv7?**
-  - When a user creates a `List` and 5 `ListItem`s while on the subway (offline), `ListItem.list_id` must already reference a stable `List.id`. With temporary local IDs, the sync engine has to rewrite foreign keys across multiple tables after the server responds.
-  - **UUIDv7** embeds a 48-bit millisecond Unix timestamp + 74 bits of cryptographic randomness, enabling collision-free offline creation with zero ID remapping and good PostgreSQL/SQLite B-tree insert locality.
-- **Disadvantage accepted:**
-  - 128-bit UUIDs take 16 bytes instead of 8 bytes for `BIGINT` keys. Negligible at household/couple scale (thousands of rows).
+### Retrofit/OkHttp frente a Ktor Client
 
-### 2.5 Sync Transport: Cursor-Based Delta Pull vs. Full Snapshot Sync
-- **Why Cursor-Based Delta Pull (`server_seq`)?**
-  - Fetching the entire workspace on every sync wastes mobile battery and bandwidth as completed tasks/lists grow over months/years.
-  - A monotonic per-user/workspace `server_seq` cursor pulls only records changed since the last sync, including tombstones (`deleted_at IS NOT NULL`).
-- **Disadvantage accepted:**
-  - Requires soft deletion (`deleted_at`) and a server tombstone retention policy (e.g., 90 days; clients offline longer than 90 days trigger a `FULL_RESYNC_REQUIRED` fallback).
+El `Authenticator` de OkHttp con refresco sincronizado es el patrón más probado para varias
+peticiones concurrentes que reciben 401 a mitad de sync. El coste es la generación por anotaciones
+del proxy de Retrofit, mínimo con el conversor de kotlinx.serialization.
+
+### UUIDv7 generados en cliente
+
+Crear una lista y cinco ítems sin conexión exige que `list_item.list_id` apunte ya a un id estable.
+Con ids temporales habría que reescribir claves foráneas tras el primer push. UUIDv7 evita el
+remapeo y mantiene buena localidad de inserción. Coste: 16 bytes por clave en lugar de 8,
+irrelevante a escala doméstica.
+
+### Delta pull con cursor frente a snapshot completo
+
+Descargar el workspace entero en cada sync gasta batería y datos a medida que crece el histórico. El
+cursor `server_seq` trae solo lo cambiado, incluidos tombstones. Coste: borrado lógico y retención de
+tombstones (90 días); un cliente más antiguo recibe `full_resync_required`.
+
+## Versiones de referencia
+
+| Elemento | Versión |
+|---|---|
+| Rust | toolchain del repositorio; edición 2024 |
+| PostgreSQL | 16+ (CI usa 16) |
+| JDK / Gradle | 17 / 9.3.1 (AGP 9.1.1, Kotlin 2.2.10) |
+| Android SDK | `compileSdk 37`, `targetSdk 37`, `minSdk 26` |
+| Node/pnpm | no aplica: no hay cliente web |

@@ -1,15 +1,15 @@
--- NeoList PostgreSQL Reference Schema (Milestone 1 Baseline)
--- Mirrors backend/migrations/0001_initial_schema.sql
+-- Esquema PostgreSQL de referencia de NeoList (base de M1)
+-- Refleja backend/migrations/0001_initial_schema.sql
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- Global monotonic sequence for sync delta cursors.
--- Using a shared sequence across synced tables lets a client pull all workspaces
--- with a single monotonic cursor, while filtering strictly by active membership.
+-- Secuencia monotónica global para los cursores de delta sync.
+-- Una secuencia compartida por las tablas sincronizadas permite al cliente hacer
+-- pull de todos sus espacios con un solo cursor, filtrando por membresía activa.
 CREATE SEQUENCE IF NOT EXISTS sync_global_seq START 1;
 
 -- ============================================================================
--- 1. Users & Modular Authentication (Independent of NeoID)
+-- 1. Usuarios y autenticación modular (independiente de NeoID)
 -- ============================================================================
 
 CREATE TABLE users (
@@ -66,7 +66,7 @@ CREATE INDEX idx_refresh_sessions_family ON refresh_sessions (family_id);
 CREATE INDEX idx_refresh_sessions_device ON refresh_sessions (device_id) WHERE revoked_at IS NULL;
 
 -- ============================================================================
--- 2. Workspaces, Members & Invitations
+-- 2. Espacios, miembros e invitaciones
 -- ============================================================================
 
 CREATE TABLE workspaces (
@@ -82,7 +82,7 @@ CREATE TABLE workspaces (
     deleted_at      TIMESTAMPTZ
 );
 
--- Enforce at most one active personal workspace per user
+-- Como máximo un workspace personal activo por usuario
 CREATE UNIQUE INDEX idx_one_personal_workspace_per_user
     ON workspaces (owner_user_id)
     WHERE kind = 'personal' AND deleted_at IS NULL;
@@ -128,7 +128,7 @@ CREATE INDEX idx_invitations_workspace_pending
     ON invitations (workspace_id) WHERE status = 'pending';
 
 -- ============================================================================
--- 3. Tasks, Lists & List Items
+-- 3. Tareas, listas e ítems
 -- ============================================================================
 
 CREATE TABLE tasks (
@@ -231,7 +231,7 @@ CREATE TABLE task_labels (
 CREATE INDEX idx_task_labels_label ON task_labels (label_id);
 
 -- ============================================================================
--- 4. Idempotent Sync Operation Ledger
+-- 4. Ledger de operaciones de sync (idempotencia)
 -- ============================================================================
 
 CREATE TABLE sync_operation_ledger (
