@@ -152,3 +152,17 @@ Room replica las tablas sincronizadas (`workspaces`, `workspace_members`, `tasks
 5. `version` y `server_seq` solo los incrementa el servidor.
 6. Los tombstones se conservan 90 días; un cursor más antiguo fuerza resync completo.
 7. Borrar un padre propaga el tombstone a sus subtareas, no al revés.
+
+### `sync_compaction`
+
+Una sola fila. `compacted_server_seq` es el suelo de compactación: cuando el
+cursor de un cliente queda por debajo, `pull` responde `full_resync_required` y
+el cliente reconstruye su copia desde cero. Se mantiene al purgar tombstones
+más antiguos que `tombstone_retention_days` (90 por defecto).
+
+### `audit_events`
+
+Traza de acciones sensibles, solo inserción: actor, acción, objetivo, detalle
+JSON e IP. Registra registro, login local y con NeoID, logout, reutilización de
+refresh, revocación de dispositivo, invitaciones y cambios de miembro o
+propiedad. Se consulta con `neolist-admin audit`.
