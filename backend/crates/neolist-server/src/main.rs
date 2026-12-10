@@ -155,6 +155,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .as_deref(),
     );
 
+    let metrics_token = env::var("NEOLIST_METRICS_TOKEN")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+
     let max_sync_batch_size = file_cfg
         .server
         .as_ref()
@@ -284,15 +289,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             auth_mode,
             refresh_token_ttl_days: refresh_ttl,
             max_sync_batch_size,
+            metrics_token,
         },
         neoid,
         mail_gateway,
         avatars: neolist_api::avatars::AvatarCache::default(),
         rate_limiter: neolist_api::rate_limit::RateLimiter::default(),
+        metrics: neolist_api::metrics::Metrics::default(),
         sync_events: tokio::sync::broadcast::channel(256).0,
     };
 
     let compaction_pool = state.pool.clone();
+    let compaction_metrics = state.metrics.clone();
     let app = build_router(state);
 
     tracing::info!(
@@ -305,10 +313,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         loop {
             match neolist_sync::compact_tombstones(&compaction_pool, tombstone_retention_days).await
             {
-                Ok(report) if report.removed_anything() => {
-                    tracing::info!(?report, "purged sync tombstones");
+                Ok(report) => {
+                    let purged = report.tasks
+                        + report.lists
+                        + report.list_items
+                        + report.labels
+                        + report.memberships
+                        + report.workspaces
+                        + report.ledger_operations;
+                    compaction_metrics.record_compaction(purged);
+                    if report.removed_anything() {
+                        tracing::info!(?report, "purged sync tombstones");
+                    }
                 }
-                Ok(_) => {}
                 Err(error) => tracing::warn!(%error, "tombstone compaction failed"),
             }
             tokio::time::sleep(period).await;

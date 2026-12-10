@@ -20,6 +20,12 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/readyz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     ports:
       - "${NEOLIST_PORT:-8080}:8080"
     environment:
@@ -28,6 +34,7 @@ services:
       NEOLIST_JWT_SECRET: ${NEOLIST_JWT_SECRET:-}
       NEOLIST_REGISTRATION_MODE: ${NEOLIST_REGISTRATION_MODE:-open}
       NEOLIST_AUTH_MODE: ${NEOLIST_AUTH_MODE:-both}
+      NEOLIST_METRICS_TOKEN: ${NEOLIST_METRICS_TOKEN:-}
       NEOLIST_NEODID_ISSUER: ${NEOLIST_NEODID_ISSUER:-}
       NEOLIST_NEODID_CLIENT_ID: ${NEOLIST_NEODID_CLIENT_ID:-}
       NEOLIST_NEODID_REDIRECT_URI: ${NEOLIST_NEODID_REDIRECT_URI:-}

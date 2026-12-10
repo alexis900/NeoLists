@@ -48,6 +48,8 @@ pub struct ApiConfig {
     pub auth_mode: AuthMode,
     pub refresh_token_ttl_days: i64,
     pub max_sync_batch_size: usize,
+    /// Bearer token that `/metrics` requires; scraper-only deployments leave it empty.
+    pub metrics_token: Option<String>,
 }
 
 #[derive(Clone)]
@@ -62,6 +64,8 @@ pub struct AppState {
     pub avatars: AvatarCache,
     /// Token buckets for the endpoints that cost a password, NeoID or a batch.
     pub rate_limiter: crate::rate_limit::RateLimiter,
+    /// Request and domain counters exposed at `/metrics`.
+    pub metrics: crate::metrics::Metrics,
     /// Notifies connected clients that a workspace changed.
     pub sync_events: tokio::sync::broadcast::Sender<SyncEvent>,
 }

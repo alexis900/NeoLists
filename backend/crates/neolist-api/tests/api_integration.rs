@@ -70,11 +70,13 @@ async fn setup_app_with_mode(auth_mode: AuthMode) -> Option<Router> {
             auth_mode,
             refresh_token_ttl_days: 30,
             max_sync_batch_size: 100,
+            metrics_token: None,
         },
         neoid: None,
         mail_gateway: None,
         avatars: neolist_api::avatars::AvatarCache::default(),
         rate_limiter: neolist_api::rate_limit::RateLimiter::default(),
+        metrics: neolist_api::metrics::Metrics::default(),
         sync_events: tokio::sync::broadcast::channel(16).0,
     };
 
@@ -1814,4 +1816,94 @@ async fn pull_pagination_covers_every_change_once() {
     seen.sort();
     seen.dedup();
     assert_eq!(seen, expected, "pagination duplicated or skipped changes");
+}
+
+#[tokio::test]
+async fn metrics_expose_counters_and_database_gauges() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+
+    let (_user, device, token, _refresh) =
+        register_user(&app, "metrics@example.test", "Metrics").await;
+    let (status, workspaces) =
+        json_req(&app, Method::GET, "/v1/workspaces", Some(&token), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let workspace_id = workspaces["workspaces"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let (status, body) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token),
+        Some(json!({
+            "device_id": device,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "task",
+                "entity_id": Uuid::now_v7(),
+                "op_type": "create",
+                "base_version": 0,
+                "payload": { "title": "Metricas", "notes": "" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "push: {body}");
+
+    let request = Request::builder()
+        .method(Method::GET)
+        .uri("/metrics")
+        .body(Body::empty())
+        .expect("request");
+    let response = app.clone().oneshot(request).await.expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(header::CONTENT_TYPE).expect("type"),
+        "text/plain; version=0.0.4; charset=utf-8"
+    );
+    let text = String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .expect("body")
+            .to_bytes()
+            .to_vec(),
+    )
+    .expect("utf8");
+
+    assert!(
+        text.contains("neolist_sync_push_results_total{status=\"applied\"} 1"),
+        "missing push counter: {text}"
+    );
+    assert!(
+        text.contains("neolist_tasks{state=\"open\"} 1"),
+        "missing task gauge: {text}"
+    );
+    assert!(
+        text.contains("neolist_tasks_completed{window=\"24h\"}"),
+        "missing completed tasks gauge: {text}"
+    );
+    assert!(
+        text.contains("neolist_tasks_completed{window=\"30d\"}"),
+        "missing monthly completed tasks gauge: {text}"
+    );
+    assert!(
+        !text.contains("\n # TYPE"),
+        "comment lines must not be indented: {text}"
+    );
+    assert!(
+        text.contains("neolist_sync_seq{kind=\"latest\"}"),
+        "missing sync sequence gauge: {text}"
+    );
+    assert!(
+        text.contains("neolist_http_requests_total{method=\"GET\",route=\"/v1/workspaces\""),
+        "missing request counter: {text}"
+    );
 }
