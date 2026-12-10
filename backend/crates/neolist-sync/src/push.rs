@@ -5,6 +5,7 @@ use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+mod habit_entry;
 mod label;
 mod list;
 mod list_item;
@@ -17,6 +18,7 @@ pub(crate) use list::ListRow;
 pub(crate) use list_item::ListItemRow;
 pub(crate) use task::TaskRow;
 
+use habit_entry::apply_habit_entry_op;
 use label::apply_label_op;
 use list::apply_list_op;
 use list_item::apply_list_item_op;
@@ -146,6 +148,7 @@ async fn process_single_op(
         SyncEntityType::List => apply_list_op(&mut tx, user_id, &op).await?,
         SyncEntityType::ListItem => apply_list_item_op(&mut tx, user_id, &op).await?,
         SyncEntityType::Workspace => apply_workspace_op(&mut tx, user_id, role, &op).await?,
+        SyncEntityType::HabitEntry => apply_habit_entry_op(&mut tx, user_id, &op).await?,
     };
 
     let response_json = serde_json::to_value(&result).unwrap_or(Value::Null);

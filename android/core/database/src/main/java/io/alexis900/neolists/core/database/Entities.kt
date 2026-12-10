@@ -11,6 +11,8 @@ import io.alexis900.neolists.core.model.LocalSyncState
 import io.alexis900.neolists.core.model.Task
 import io.alexis900.neolists.core.model.TaskList
 import io.alexis900.neolists.core.model.TaskPriority
+import io.alexis900.neolists.core.model.HabitEntry
+import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.TaskRecurrence
 import io.alexis900.neolists.core.model.TaskStatus
 import io.alexis900.neolists.core.model.Workspace
@@ -106,7 +108,11 @@ data class TaskEntity(
     val localSyncState: String,
     @ColumnInfo(defaultValue = "''") val labelIds: String = "",
     val parentTaskId: String? = null,
-    val recurrence: String? = null
+    val recurrence: String? = null,
+    @ColumnInfo(defaultValue = "0") val isHabit: Boolean = false,
+    @ColumnInfo(defaultValue = "'build'") val habitKind: String = "build",
+    val habitTarget: Int? = null,
+    val habitUnit: String? = null
 ) {
     fun toDomain(): Task = Task(
         id = id,
@@ -127,7 +133,11 @@ data class TaskEntity(
         labelIds = decodeLabelIds(labelIds),
         parentTaskId = parentTaskId,
         recurrence = TaskRecurrence.fromWire(recurrence),
-        deletedAtMillis = deletedAtMillis
+        deletedAtMillis = deletedAtMillis,
+        isHabit = isHabit,
+        habitKind = HabitKind.fromWire(habitKind),
+        habitTarget = habitTarget,
+        habitUnit = habitUnit
     )
 }
 
@@ -284,3 +294,36 @@ data class SyncConflictEntity(
     val reason: String,
     val createdAtMillis: Long
 )
+
+@Entity(
+    tableName = "habit_entries",
+    indices = [
+        Index(value = ["taskId", "entryDate"]),
+        Index(value = ["workspaceId"])
+    ]
+)
+data class HabitEntryEntity(
+    @PrimaryKey val id: String,
+    val workspaceId: String,
+    val taskId: String,
+    /** ISO date, `yyyy-MM-dd`. */
+    val entryDate: String,
+    val amount: Int,
+    val createdByUserId: String,
+    val createdAtMillis: Long,
+    val updatedAtMillis: Long,
+    val deletedAtMillis: Long?,
+    val serverSeq: Long,
+    val localSyncState: String
+) {
+    fun toDomain(): HabitEntry = HabitEntry(
+        id = id,
+        workspaceId = workspaceId,
+        taskId = taskId,
+        entryDate = java.time.LocalDate.parse(entryDate),
+        amount = amount,
+        createdByUserId = createdByUserId,
+        createdAtMillis = createdAtMillis,
+        localSyncState = LocalSyncState.valueOf(localSyncState)
+    )
+}

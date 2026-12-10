@@ -11,6 +11,8 @@ import io.alexis900.neolists.core.model.PendingInvitation
 import io.alexis900.neolists.core.model.ServerInfo
 import io.alexis900.neolists.core.model.SyncConflictNotice
 import io.alexis900.neolists.core.model.SyncSummary
+import io.alexis900.neolists.core.model.HabitEntry
+import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.Task
 import io.alexis900.neolists.core.model.TaskCompletionSummary
 import io.alexis900.neolists.core.model.TaskList
@@ -173,7 +175,11 @@ interface TaskRepository {
         assignedToUserId: String? = null,
         labelIds: List<String> = emptyList(),
         parentTaskId: String? = null,
-        recurrence: TaskRecurrence? = null
+        recurrence: TaskRecurrence? = null,
+        isHabit: Boolean = false,
+        habitKind: HabitKind = HabitKind.BUILD,
+        habitTarget: Int? = null,
+        habitUnit: String? = null
     ): Result<String>
 
     suspend fun toggleTaskCompleted(taskId: String): Result<Unit>
@@ -189,13 +195,37 @@ interface TaskRepository {
         dueAtMillis: Long?,
         assignedToUserId: String?,
         labelIds: List<String> = emptyList(),
-        recurrence: TaskRecurrence? = null
+        recurrence: TaskRecurrence? = null,
+        isHabit: Boolean = false,
+        habitKind: HabitKind = HabitKind.BUILD,
+        habitTarget: Int? = null,
+        habitUnit: String? = null
     ): Result<Unit>
 
     suspend fun deleteTask(taskId: String): Result<Unit>
 
     /** Persists the given visible order as the tasks' positions. */
     suspend fun reorderTasks(orderedIds: List<String>): Result<Unit>
+}
+
+interface HabitRepository {
+    /** Tasks marked as habits, live only. */
+    fun observeHabits(workspaceId: String?): Flow<List<Task>>
+
+    /** Recorded progress for one habit, newest first. */
+    fun observeEntries(taskId: String): Flow<List<HabitEntry>>
+
+    /** Every live entry, newest first; the habits screen groups them by habit. */
+    fun observeAllEntries(): Flow<List<HabitEntry>>
+
+    /**
+     * Records [amount] for today. Entries are append-only, so several devices
+     * adding progress on the same day add up instead of overwriting.
+     */
+    suspend fun recordEntry(taskId: String, amount: Int): Result<Unit>
+
+    /** Undoes one entry. */
+    suspend fun removeEntry(entryId: String): Result<Unit>
 }
 
 interface LabelRepository {

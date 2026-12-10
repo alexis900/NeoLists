@@ -293,7 +293,11 @@ data class TaskDto(
     @SerialName("deleted_at") val deletedAt: String? = null,
     @SerialName("label_ids") val labelIds: List<String> = emptyList(),
     @SerialName("parent_task_id") val parentTaskId: String? = null,
-    val recurrence: String? = null
+    val recurrence: String? = null,
+    @SerialName("is_habit") val isHabit: Boolean = false,
+    @SerialName("habit_kind") val habitKind: String = "build",
+    @SerialName("habit_target") val habitTarget: Int? = null,
+    @SerialName("habit_unit") val habitUnit: String? = null
 )
 
 @Serializable
@@ -354,7 +358,8 @@ data class SyncChangesDto(
     val tasks: List<TaskDto> = emptyList(),
     val lists: List<TaskListDto> = emptyList(),
     @SerialName("list_items") val listItems: List<ListItemDto> = emptyList(),
-    val labels: List<LabelDto> = emptyList()
+    val labels: List<LabelDto> = emptyList(),
+    @SerialName("habit_entries") val habitEntries: List<HabitEntryDto> = emptyList()
 )
 
 @Serializable
@@ -365,4 +370,18 @@ data class SyncPullResponseDto(
     @SerialName("full_resync_required") val fullResyncRequired: Boolean,
     @SerialName("revoked_workspace_ids") val revokedWorkspaceIds: List<String> = emptyList(),
     val changes: SyncChangesDto
+)
+
+@Serializable
+data class HabitEntryDto(
+    val id: String,
+    @SerialName("workspace_id") val workspaceId: String,
+    @SerialName("task_id") val taskId: String,
+    @SerialName("entry_date") val entryDate: String,
+    val amount: Int,
+    @SerialName("created_by_user_id") val createdByUserId: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("deleted_at") val deletedAt: String? = null,
+    @SerialName("server_seq") val serverSeq: Long
 )

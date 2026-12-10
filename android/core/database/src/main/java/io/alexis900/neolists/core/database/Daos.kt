@@ -180,6 +180,15 @@ interface TaskDao {
     @Query("DELETE FROM tasks WHERE id = :taskId")
     suspend fun hardDelete(taskId: String)
 
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE deletedAtMillis IS NULL AND isHabit = 1 AND parentTaskId IS NULL
+        ORDER BY position ASC, updatedAtMillis DESC
+        """
+    )
+    fun observeHabits(): Flow<List<TaskEntity>>
+
     /** Completed since local midnight, recomputed on every emission. */
     @Query(
         """
@@ -309,6 +318,12 @@ interface SyncOutboxDao {
     @Query("DELETE FROM sync_operations WHERE operationId = :operationId")
     suspend fun deleteById(operationId: String)
 
+    @Query(
+        "SELECT * FROM sync_operations " +
+            "WHERE entityType = 'habit_entry' AND status = 'failed_permanent'"
+    )
+    suspend fun failedHabitEntries(): List<SyncOperationEntity>
+
     @Query("DELETE FROM sync_operations WHERE entityId = :entityId AND status = 'pending'")
     suspend fun deletePendingForEntity(entityId: String)
 
@@ -405,4 +420,25 @@ interface ExportDao {
 
     @Query("SELECT * FROM labels WHERE deletedAtMillis IS NULL")
     suspend fun labels(): List<LabelEntity>
+}
+
+@Dao
+interface HabitDao {
+    @Query("SELECT * FROM habit_entries WHERE deletedAtMillis IS NULL ORDER BY entryDate DESC")
+    fun observeAll(): Flow<List<HabitEntryEntity>>
+
+    @Query("SELECT * FROM habit_entries WHERE taskId = :taskId AND deletedAtMillis IS NULL")
+    fun observeForTask(taskId: String): Flow<List<HabitEntryEntity>>
+
+    @Query("SELECT * FROM habit_entries WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): HabitEntryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: HabitEntryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entries: List<HabitEntryEntity>)
+
+    @Query("DELETE FROM habit_entries WHERE id = :id")
+    suspend fun hardDelete(id: String)
 }

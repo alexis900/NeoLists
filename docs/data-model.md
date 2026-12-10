@@ -173,3 +173,10 @@ Traza de acciones sensibles, solo inserción: actor, acción, objetivo, detalle
 JSON e IP. Registra registro, login local y con NeoID, logout, reutilización de
 refresh, revocación de dispositivo, invitaciones y cambios de miembro o
 propiedad. Se consulta con `neolist-admin audit`.
+
+### `habit_entries`
+
+Progreso de un hábito, solo de inserción. `task_id` apunta a una tarea con `is_habit`; `entry_date`
+es la fecha local del dispositivo y `amount` la cantidad (páginas, vasos, o 1 en una recaída de un
+hábito `quit`). Las filas vivas de un día se suman, así que dos dispositivos nunca se pisan; deshacer
+es un borrado lógico. Ver [ADR-0008](adr/0008-habits-as-tasks.md).
