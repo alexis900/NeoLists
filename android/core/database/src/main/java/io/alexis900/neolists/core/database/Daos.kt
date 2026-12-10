@@ -179,6 +179,29 @@ interface TaskDao {
 
     @Query("DELETE FROM tasks WHERE id = :taskId")
     suspend fun hardDelete(taskId: String)
+
+    /** Completed since local midnight, recomputed on every emission. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM tasks
+        WHERE deletedAtMillis IS NULL
+          AND status = 'completed'
+          AND completedAtMillis >=
+              (CAST(strftime('%s', 'now', 'localtime', 'start of day') AS INTEGER) * 1000)
+        """
+    )
+    fun observeCompletedToday(): Flow<Int>
+
+    /** Completed in the last [windowMillis]. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM tasks
+        WHERE deletedAtMillis IS NULL
+          AND status = 'completed'
+          AND completedAtMillis >= (CAST(strftime('%s', 'now') AS INTEGER) * 1000) - :windowMillis
+        """
+    )
+    fun observeCompletedSince(windowMillis: Long): Flow<Int>
 }
 
 @Dao

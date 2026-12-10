@@ -208,3 +208,10 @@ data class SyncConflictNotice(
     val reason: String,
     val createdAtMillis: Long
 )
+
+/** Tasks completed in the last day, week and month. */
+data class TaskCompletionSummary(
+    val today: Int = 0,
+    val lastWeek: Int = 0,
+    val lastMonth: Int = 0
+)

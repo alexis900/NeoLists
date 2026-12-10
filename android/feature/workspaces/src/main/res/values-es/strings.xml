@@ -158,4 +158,8 @@
     <string name="settings_conflict_deleted_wins">Se borró en otro dispositivo; se mantiene el borrado</string>
     <string name="settings_conflict_stale_base">Tu cambio partía de una versión antigua; se aplicó sobre la última</string>
     <string name="settings_conflict_exists">Ya existía en el servidor; se usó esa versión</string>
+    <string name="settings_completion_summary">Tareas completadas</string>
+    <string name="settings_completion_today">Hoy</string>
+    <string name="settings_completion_week">Últimos 7 días</string>
+    <string name="settings_completion_month">Últimos 30 días</string>
 </resources>

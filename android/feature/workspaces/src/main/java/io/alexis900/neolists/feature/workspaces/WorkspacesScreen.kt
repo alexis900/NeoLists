@@ -62,12 +62,14 @@ import io.alexis900.neolists.core.designsystem.components.SyncStatusPill
 import io.alexis900.neolists.core.domain.AuthRepository
 import io.alexis900.neolists.core.domain.ServerInfoRepository
 import io.alexis900.neolists.core.domain.SyncRepository
+import io.alexis900.neolists.core.domain.TaskRepository
 import io.alexis900.neolists.core.domain.WorkspaceRepository
 import io.alexis900.neolists.core.model.CreatedInvite
 import io.alexis900.neolists.core.model.PendingInvitation
 import io.alexis900.neolists.core.model.ServerInfo
 import io.alexis900.neolists.core.model.SyncConflictNotice
 import io.alexis900.neolists.core.model.SyncSummary
+import io.alexis900.neolists.core.model.TaskCompletionSummary
 import io.alexis900.neolists.core.model.UserSession
 import io.alexis900.neolists.core.model.Workspace
 import io.alexis900.neolists.core.model.WorkspaceKind
@@ -95,7 +97,8 @@ data class WorkspacesUiState(
     val authProviders: List<String> = emptyList(),
     val avatar: ByteArray? = null,
     val pendingSyncCount: Int = 0,
-    val lastSyncedAtMillis: Long? = null
+    val lastSyncedAtMillis: Long? = null,
+    val completion: TaskCompletionSummary = TaskCompletionSummary()
 )
 
 @HiltViewModel
@@ -103,6 +106,7 @@ class WorkspacesViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val authRepository: AuthRepository,
     private val workspaceRepository: WorkspaceRepository,
+    private val taskRepository: TaskRepository,
     private val syncRepository: SyncRepository,
     private val serverInfoRepository: ServerInfoRepository
 ) : ViewModel() {
@@ -129,7 +133,8 @@ class WorkspacesViewModel @Inject constructor(
         avatarBytes,
         invitationsByWorkspace,
         syncRepository.pendingCountFlow,
-        syncRepository.observeLastSyncedAtMillis()
+        syncRepository.observeLastSyncedAtMillis(),
+        taskRepository.observeCompletionSummary()
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         WorkspacesUiState(
@@ -146,7 +151,8 @@ class WorkspacesViewModel @Inject constructor(
             avatar = values[10] as ByteArray?,
             invitationsByWorkspace = values[11] as Map<String, List<PendingInvitation>>,
             pendingSyncCount = values[12] as Int,
-            lastSyncedAtMillis = values[13] as Long?
+            lastSyncedAtMillis = values[13] as Long?,
+            completion = values[14] as TaskCompletionSummary
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkspacesUiState())
 

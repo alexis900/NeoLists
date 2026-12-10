@@ -12,6 +12,7 @@ import io.alexis900.neolists.core.model.ServerInfo
 import io.alexis900.neolists.core.model.SyncConflictNotice
 import io.alexis900.neolists.core.model.SyncSummary
 import io.alexis900.neolists.core.model.Task
+import io.alexis900.neolists.core.model.TaskCompletionSummary
 import io.alexis900.neolists.core.model.TaskList
 import io.alexis900.neolists.core.model.TaskPriority
 import io.alexis900.neolists.core.model.TaskRecurrence
@@ -149,6 +150,9 @@ interface TaskRepository {
 
     /** All subtasks (open and completed) for progress and detail. */
     fun observeSubtasks(workspaceId: String?): Flow<List<Task>>
+
+    /** How many tasks were completed today, this week and this month. */
+    fun observeCompletionSummary(): Flow<TaskCompletionSummary>
 
     /** Soft-deleted tasks, newest first, for the trash view. */
     fun observeDeletedTasks(workspaceId: String?): Flow<List<Task>>

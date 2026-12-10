@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.alexis900.neolists.core.model.TaskCompletionSummary
 import io.alexis900.neolists.core.designsystem.components.ProfileAvatar
 
 @Composable
@@ -182,6 +183,7 @@ internal fun AboutSection(
     appVersion: String,
     appCommit: String,
     state: WorkspacesUiState,
+    completion: TaskCompletionSummary,
     onSyncNow: () -> Unit,
     onDismissConflict: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -218,6 +220,32 @@ internal fun AboutSection(
                 )
             }
         }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_completion_summary),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                CompletionRow(
+                    label = stringResource(R.string.settings_completion_today),
+                    count = completion.today
+                )
+                CompletionRow(
+                    label = stringResource(R.string.settings_completion_week),
+                    count = completion.lastWeek
+                )
+                CompletionRow(
+                    label = stringResource(R.string.settings_completion_month),
+                    count = completion.lastMonth
+                )
+            }
+        }
+
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(
                 modifier = Modifier
@@ -290,6 +318,24 @@ internal fun AboutSection(
         OutlinedButton(onClick = onSyncNow, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.spaces_sync_now))
         }
+    }
+}
+
+@Composable
+private fun CompletionRow(label: String, count: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.bodyMedium
+        )
     }
 }
 
