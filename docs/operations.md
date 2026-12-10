@@ -4,7 +4,7 @@
 
 | Elemento | Valor |
 |---|---|
-| Backend | `0.16.0`, binario `neolist-server` |
+| Backend | `0.17.0`, binario `neolist-server` |
 | Base de datos | PostgreSQL 16+; migraciones embebidas y aplicadas al arrancar |
 | Proxy | Caddy global del homelab; TLS con CA interna |
 | Host | `neolist.home.arpa` (fallback `https://10.0.1.10/neolist`) |
@@ -210,9 +210,11 @@ y auditoría. Si falla, la invitación sigue válida y la app muestra el código
 | Logs | `tracing` del binario; sin tokens ni PII |
 | Métricas | No hay `/metrics`; pendiente en M4 junto con la auditoría |
 | Límites | `429 RATE_LIMITED` con `Retry-After` en login, registro, exchange, refresh, invitaciones y push |
+| Métricas | `GET /metrics` en formato Prometheus (peticiones, push, caché de avatares, tareas abiertas/completadas, secuencia de sync) |
+| Salud del contenedor | `healthcheck` de Compose contra `/readyz` cada 30 s |
 
 ## Pendiente
 
-- Auditoría de eventos y compactación de tombstones (M4); el rate limiting ya está activo.
+- Nada bloqueante; la siguiente parada es producto (exportación, widget) y decidir SQLCipher.
 - Guía de despliegue con Compose y Caddy para el backend.
 - Prueba de restauración documentada como puerta de release.

@@ -34,7 +34,7 @@ Crea usuario, identidad local, workspace personal, dispositivo y refresh inicial
   "email": "alex@example.com",
   "password": "correct-horse-battery-staple",
   "display_name": "Alex",
-  "device": { "id": "0193...", "name": "Pixel 8", "platform": "android", "app_version": "0.20.0" }
+  "device": { "id": "0193...", "name": "Pixel 8", "platform": "android", "app_version": "0.21.0" }
 }
 ```
 
@@ -265,6 +265,7 @@ Devuelve deltas de todos los workspaces con membresía activa (`server_seq > cur
 | `GET /healthz` | Liveness `200` |
 | `GET /readyz` | Readiness con ping a PostgreSQL (`200`/`503`) |
 | `GET /v1/meta` | `service`, `version`, proveedores de auth habilitados por `auth_mode` y tamaño máximo de push |
+| `GET /metrics` | Texto Prometheus: peticiones, resultados de push, caché de avatares, tareas y secuencia de sync |
 
 > `GET /v1/meta` es público y no incluye la configuración OIDC: `issuer`, `client_id`, `redirect_uri`
 > y `scopes` solo viven en `GET /v1/auth/neoid/config`, que la app necesita antes de iniciar sesión.

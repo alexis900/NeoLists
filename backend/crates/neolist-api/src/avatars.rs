@@ -128,6 +128,7 @@ pub async fn proxy_avatar(
     let revalidated = if_none_match(headers, &etag);
 
     if let Some((content_type, cached_etag, bytes)) = state.avatars.get(&url) {
+        state.metrics.record_avatar_cache(true);
         return Ok(if revalidated {
             not_modified(&cached_etag)
         } else {
@@ -135,6 +136,7 @@ pub async fn proxy_avatar(
         });
     }
 
+    state.metrics.record_avatar_cache(false);
     match neoid.fetch_avatar(&url).await {
         Ok((content_type, bytes)) => {
             let bytes = Bytes::from(bytes);

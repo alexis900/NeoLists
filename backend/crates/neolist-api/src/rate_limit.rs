@@ -87,7 +87,10 @@ pub async fn guard(State(state): State<AppState>, request: Request, next: Next) 
 
     match state.rate_limiter.check(&key, budget) {
         Ok(()) => next.run(request).await,
-        Err(retry_after) => too_many_requests(retry_after),
+        Err(retry_after) => {
+            state.metrics.record_rate_limited();
+            too_many_requests(retry_after)
+        }
     }
 }
 

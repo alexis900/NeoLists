@@ -66,6 +66,9 @@ pub async fn push(
 
     let workspace_ids: HashSet<Uuid> = req.operations.iter().map(|op| op.workspace_id).collect();
     let out = process_push_batch(&state.pool, auth.user_id, auth.device_id, req.operations).await?;
+    for result in &out.results {
+        state.metrics.record_push(result.status.as_str());
+    }
     for workspace_id in workspace_ids {
         let _ = state.sync_events.send(SyncEvent { workspace_id });
     }

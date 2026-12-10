@@ -3,6 +3,7 @@ pub mod avatars;
 pub mod error;
 pub mod extractors;
 pub mod mail;
+pub mod metrics;
 pub mod rate_limit;
 pub mod routes;
 pub mod state;
@@ -121,6 +122,7 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
+        .route("/metrics", get(metrics::serve))
         .nest("/v1", v1)
         .layer(RequestBodyLimitLayer::new(1024 * 1024))
         .layer(axum::middleware::from_fn_with_state(
@@ -129,6 +131,10 @@ pub fn build_router(state: AppState) -> Router {
         ))
         .layer(TraceLayer::new_for_http())
         .layer(CorsLayer::permissive())
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            metrics::track,
+        ))
         .with_state(state)
 }
 
@@ -155,11 +161,13 @@ mod tests {
                 auth_mode: AuthMode::Both,
                 refresh_token_ttl_days: 30,
                 max_sync_batch_size: 100,
+                metrics_token: None,
             },
             neoid: neoid.map(Arc::new),
             mail_gateway: None,
             avatars: crate::avatars::AvatarCache::default(),
             rate_limiter: crate::rate_limit::RateLimiter::default(),
+            metrics: crate::metrics::Metrics::default(),
             sync_events: tokio::sync::broadcast::channel(4).0,
         }
     }
