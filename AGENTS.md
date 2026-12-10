@@ -104,6 +104,11 @@ El login con NeoID es opcional y se configura con `NEOLIST_NEODID_ISSUER`,
 `NEOLIST_NEODID_INSECURE_TLS` (solo para emisores con CA propia). Sin issuer, la app mantiene solo
 contraseña local.
 
+`NEOLIST_AUTH_MODE` (`both` por defecto) decide qué credenciales acepta el servidor: `local`, `neoid`
+o ambas. Con `neoid`, `/auth/login` y `/auth/register` responden `403 LOCAL_AUTH_DISABLED` y el
+servidor no arranca sin issuer y client id; la app lee `auth_providers` de `/v1/meta` y oculta el
+formulario. El despliegue del homelab usa `neoid`.
+
 - La app ejecuta Authorization Code + PKCE en una Custom Tab. La redirect es el loopback
   `http://127.0.0.1:53682/callback`, que la app escucha; NeoID solo permite HTTPS o loopback, no
   esquemas personalizados.

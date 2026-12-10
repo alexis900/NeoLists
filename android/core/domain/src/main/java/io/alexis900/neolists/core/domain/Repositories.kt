@@ -44,7 +44,8 @@ interface AuthRepository {
         password: String
     ): Result<UserSession>
 
-    suspend fun isNeoIdEnabled(serverUrl: String): Result<Boolean>
+    /** Providers the server advertises (`local_password`, `oidc_neoid`). */
+    suspend fun availableAuthProviders(serverUrl: String): Result<List<String>>
 
     suspend fun linkedAuthProviders(): Result<List<String>>
 

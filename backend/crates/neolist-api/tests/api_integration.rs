@@ -6,7 +6,7 @@ use axum::{
 use http_body_util::BodyExt;
 use neolist_api::{
     build_router,
-    state::{ApiConfig, AppState, RegistrationMode},
+    state::{ApiConfig, AppState, AuthMode, RegistrationMode},
 };
 use neolist_auth::{JwtService, LocalPasswordProvider};
 use serde_json::{json, Value};
@@ -15,6 +15,10 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 async fn setup_app() -> Option<Router> {
+    setup_app_with_mode(AuthMode::Both).await
+}
+
+async fn setup_app_with_mode(auth_mode: AuthMode) -> Option<Router> {
     let _ = tracing_subscriber::fmt()
         .with_env_filter("neolist_api=debug,neolist_sync=debug,sqlx=info")
         .try_init();
@@ -52,6 +56,7 @@ async fn setup_app() -> Option<Router> {
         password_provider: LocalPasswordProvider,
         config: ApiConfig {
             registration_mode: RegistrationMode::Open,
+            auth_mode,
             refresh_token_ttl_days: 30,
             max_sync_batch_size: 100,
         },
@@ -1252,4 +1257,62 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert!(restored_task["deleted_at"].is_null());
 
     let _ = alex_id;
+}
+
+#[tokio::test]
+async fn neoid_only_mode_rejects_local_credentials() {
+    let Some(app) = setup_app_with_mode(AuthMode::NeoId).await else {
+        return;
+    };
+
+    let (status, body) = json_req(
+        &app,
+        Method::POST,
+        "/v1/auth/register",
+        None,
+        Some(json!({
+            "email": "local@example.test",
+            "password": "super-secret-password",
+            "display_name": "Local",
+            "device": {
+                "id": Uuid::now_v7(),
+                "name": "Test Android",
+                "platform": "android",
+                "app_version": "0.1.0"
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "LOCAL_AUTH_DISABLED");
+
+    let (status, body) = json_req(
+        &app,
+        Method::POST,
+        "/v1/auth/login",
+        None,
+        Some(json!({
+            "email": "local@example.test",
+            "password": "super-secret-password",
+            "device": {
+                "id": Uuid::now_v7(),
+                "name": "Test Android",
+                "platform": "android",
+                "app_version": "0.1.0"
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "LOCAL_AUTH_DISABLED");
+
+    let (status, meta) = json_req(&app, Method::GET, "/v1/meta", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        !meta["auth_providers"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("local_password")),
+        "meta still advertises the password provider: {meta}"
+    );
 }

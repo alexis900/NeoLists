@@ -4,7 +4,7 @@
 Android nativa (Kotlin + Compose Material 3) con backend Rust propio y autohospedable.
 
 - **Backend:** `0.13.0` · Rust + Axum + SQLx + PostgreSQL.
-- **Android:** `0.17.2` (versionCode 39) · Kotlin + Compose + Room + Hilt.
+- **Android:** `0.19.0` (versionCode 41) · Kotlin + Compose + Room + Hilt.
 - **Estado:** M0–M3 completos (MVP offline-first, colaboración en tiempo real y NeoID opcional).
   M4 (endurecimiento) pendiente; ver [docs/roadmap.md](docs/roadmap.md).
 - **Repositorio:** `github.com/alexis900/NeoLists` (privado).
@@ -96,7 +96,7 @@ desarrollo. En release se prohíbe el tráfico en claro.
 
 | Proyecto | Relación |
 |---|---|
-| NeoID | Login OIDC opcional, avatares y gateway de correo. No es obligatorio |
+| NeoID | Login OIDC y avatares; opcional, o la única vía con `NEOLIST_AUTH_MODE=neoid` |
 | NeoUI | Paleta y tokens traducidos a Material 3; no se comparte código |
 | NeoStore | Publicación de releases Android |
 | NeoHub | Observa `/healthz`, `/readyz` y `/v1/meta`; no interviene en el funcionamiento |

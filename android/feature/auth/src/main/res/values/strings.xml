@@ -11,6 +11,7 @@
     <string name="auth_failed">Authentication failed</string>
     <string name="auth_neoid">Continue with NeoID</string>
     <string name="auth_neoid_failed">NeoID sign-in failed</string>
+    <string name="auth_no_methods">This server accepts neither a password nor NeoID. Change the server or contact whoever administers it.</string>
 
     <string name="setup_title">Connect to your server</string>
     <string name="setup_body">NeoList stores your data on your own backend. Enter its address to get started.</string>
