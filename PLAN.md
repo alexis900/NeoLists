@@ -31,6 +31,7 @@ notificaciones push mediante FCM, edición colaborativa carácter a carácter.
 | Registro de cuentas | Configurable: `open` o `invite_only` | — |
 | `minSdk` | 26 (Android 8.0) | — |
 | Identidad | Local primero; NeoID opcional por OIDC | [0004](docs/adr/0004-local-identity-neoid-optional.md) |
+| Tenancy vs organizaciones de NeoID | Sin mapeo: `workspace` es el único tenant y NeoID solo identidad | [0007](docs/adr/0007-tenancy-workspaces-vs-neoid-organizations.md) |
 | Almacenamiento de tokens | Tink AEAD + Android Keystore sobre DataStore | [0005](docs/adr/0005-android-token-storage.md) |
 | Ids | UUIDv7 generados en el cliente | [0006](docs/adr/0006-uuidv7-client-ids.md) |
 

@@ -73,7 +73,9 @@ Lista dispositivos y revoca uno perdido de inmediato.
 
 ### `GET /v1/auth/me`
 
-Devuelve el perfil y los proveedores enlazados (`local_password`, `oidc_neoid`).
+Devuelve el perfil y los proveedores enlazados (`local_password`, `oidc_neoid`). No expone el
+`provider_subject`: la correlación con NeoID es por `(issuer, sub)` y, si un consumidor la necesita
+en línea, irá en un endpoint de servicio aparte (ADR-0007).
 
 ### `GET /v1/auth/avatar`
 

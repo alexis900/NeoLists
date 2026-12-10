@@ -18,6 +18,13 @@
    mutable lleva `version` (detección optimista), `server_seq` (cursor de pull) y
    `updated_by_user_id`/`updated_by_device_id` (atribución).
 
+## Tenancy
+
+El límite de tenancy y de autorización es `workspace`; las organizaciones de NeoID no participan. El
+vínculo con NeoID es por usuario en `auth_identities` (`provider = 'oidc_neoid'`,
+`provider_subject = '<issuer>|<sub>'`), nunca por organización. Ver
+[ADR-0007](adr/0007-tenancy-workspaces-vs-neoid-organizations.md).
+
 ## Entidades
 
 ### `users`

@@ -8,6 +8,7 @@
 | [0004](0004-local-identity-neoid-optional.md) | Identidad local primero, NeoID opcional | Aceptado |
 | [0005](0005-android-token-storage.md) | Tokens con Tink y Keystore; SQLite sin cifrado de app | Aceptado |
 | [0006](0006-uuidv7-client-ids.md) | UUIDv7 generados en el cliente | Aceptado |
+| [0007](0007-tenancy-workspaces-vs-neoid-organizations.md) | El workspace es el único tenant; NeoID aporta identidad | Aceptado |
 
 Formato: contexto, decisión, consecuencias. Un cambio de contrato, modelo de datos o seguridad exige
 ADR nuevo; no se reescribe uno aceptado.
