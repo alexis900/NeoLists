@@ -244,7 +244,7 @@ fun AuthScreen(
 
             Button(
                 onClick = { viewModel.submit(isRegister, serverUrl, email, password, displayName) },
-                enabled = !state.isLoading && email.isNotBlank() && password.length >= 8 &&
+                enabled = !state.isLoading && email.isNotBlank() && password.length >= 12 &&
                     (!isRegister || displayName.isNotBlank()),
                 modifier = Modifier
                     .fillMaxWidth()

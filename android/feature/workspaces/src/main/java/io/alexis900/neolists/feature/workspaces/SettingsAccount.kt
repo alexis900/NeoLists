@@ -7,10 +7,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -179,6 +183,7 @@ internal fun AboutSection(
     appCommit: String,
     state: WorkspacesUiState,
     onSyncNow: () -> Unit,
+    onDismissConflict: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -213,8 +218,98 @@ internal fun AboutSection(
                 )
             }
         }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_sync_diagnostics),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = stringResource(
+                        R.string.settings_sync_last,
+                        lastSyncLabel(state.lastSyncedAtMillis)
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = stringResource(R.string.settings_sync_pending, state.pendingSyncCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (state.conflicts.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.settings_sync_no_conflicts),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    state.conflicts.forEach { conflict ->
+                        val space = state.workspaces
+                            .firstOrNull { it.id == conflict.workspaceId }
+                            ?.name
+                            .orEmpty()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.settings_sync_conflict,
+                                        conflict.entityType,
+                                        space
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    text = conflictReasonLabel(conflict.reason),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { onDismissConflict(conflict.id) }) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = stringResource(
+                                        R.string.settings_sync_dismiss
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         OutlinedButton(onClick = onSyncNow, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.spaces_sync_now))
         }
     }
+}
+
+/** How long ago the last pull finished. */
+@Composable
+private fun lastSyncLabel(millis: Long?): String {
+    if (millis == null) return stringResource(R.string.settings_sync_never)
+    val minutes = ((System.currentTimeMillis() - millis) / 60_000).coerceAtLeast(0)
+    return when {
+        minutes < 1 -> stringResource(R.string.settings_sync_just_now)
+        minutes < 60 -> stringResource(R.string.settings_sync_minutes_ago, minutes)
+        minutes < 24 * 60 -> stringResource(R.string.settings_sync_hours_ago, minutes / 60)
+        else -> stringResource(R.string.settings_sync_days_ago, minutes / (24 * 60))
+    }
+}
+
+@Composable
+private fun conflictReasonLabel(reason: String): String = when (reason) {
+    "deleted_wins" -> stringResource(R.string.settings_conflict_deleted_wins)
+    "merged_stale_base_version" -> stringResource(R.string.settings_conflict_stale_base)
+    "entity_already_exists" -> stringResource(R.string.settings_conflict_exists)
+    else -> reason
 }

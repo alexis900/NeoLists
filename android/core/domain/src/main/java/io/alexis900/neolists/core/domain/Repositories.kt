@@ -246,6 +246,9 @@ interface SyncRepository {
     val pendingCountFlow: Flow<Int>
     fun observeConflicts(): Flow<List<SyncConflictNotice>>
     suspend fun dismissConflict(conflictId: String)
+
+    /** Epoch millis of the last completed pull, or null before the first one. */
+    fun observeLastSyncedAtMillis(): Flow<Long?>
     suspend fun triggerSyncNow(): Result<Unit>
     fun scheduleBackgroundSync()
 }

@@ -328,3 +328,36 @@ interface SyncStateDao {
     @Query("DELETE FROM sync_conflicts WHERE id = :conflictId")
     suspend fun deleteConflict(conflictId: String)
 }
+
+/**
+ * Wipes the synced copy without touching the outbox: a `full_resync_required`
+ * means the server purged tombstones this device never saw, so the safest base
+ * is an empty database plus a pull from zero.
+ */
+@Dao
+interface SyncResetDao {
+    @Query("DELETE FROM tasks") suspend fun clearTasks()
+
+    @Query("DELETE FROM list_items") suspend fun clearListItems()
+
+    @Query("DELETE FROM lists") suspend fun clearLists()
+
+    @Query("DELETE FROM labels") suspend fun clearLabels()
+
+    @Query("DELETE FROM workspace_members") suspend fun clearMembers()
+
+    @Query("DELETE FROM workspaces") suspend fun clearWorkspaces()
+
+    @Query("DELETE FROM sync_conflicts") suspend fun clearConflicts()
+
+    @Transaction
+    suspend fun purgeSyncedData() {
+        clearTasks()
+        clearListItems()
+        clearLists()
+        clearLabels()
+        clearMembers()
+        clearWorkspaces()
+        clearConflicts()
+    }
+}

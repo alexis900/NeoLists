@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.20.0
+
+### Added
+
+- **Diagnóstico de sincronización** en Ajustes → Acerca de: última sincronización, cambios pendientes
+  de subir y conflictos resueltos por el servidor, con su motivo y acción para descartarlos.
+
+### Fixed
+
+- Si el servidor pide un resync completo porque purgó tombstones antiguos, la app ahora vacía la copia
+  local (respetando las operaciones pendientes) y vuelve a pedir el delta desde cero, en lugar de
+  dejar entidades borradas que nunca llegaban a desaparecer.
+
+
 ## 0.19.0
 
 ### Added

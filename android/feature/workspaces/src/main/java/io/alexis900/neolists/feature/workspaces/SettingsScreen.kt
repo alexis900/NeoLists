@@ -191,6 +191,7 @@ fun SettingsScreen(
                 appCommit = appCommit,
                 state = state,
                 onSyncNow = viewModel::syncNow,
+                onDismissConflict = viewModel::dismissConflict,
                 modifier = modifier
             )
         }

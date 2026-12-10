@@ -117,6 +117,9 @@ class SyncRepositoryImpl @Inject constructor(
         syncStateDao.deleteConflict(conflictId)
     }
 
+    override fun observeLastSyncedAtMillis(): Flow<Long?> =
+        syncStateDao.observeGlobal().map { it?.lastSyncedAtMillis }
+
     override suspend fun triggerSyncNow(): Result<Unit> = syncEngine.syncNow()
 
     override fun scheduleBackgroundSync() {

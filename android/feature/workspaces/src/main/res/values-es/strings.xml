@@ -143,4 +143,19 @@
     <string name="settings_change_server">Cambiar servidor</string>
     <string name="settings_change_server_title">URL del servidor</string>
     <string name="settings_change_server_failed">No se pudo cambiar el servidor</string>
+
+    <string name="settings_sync_diagnostics">Sincronización</string>
+    <string name="settings_sync_last">Última sincronización: %1$s</string>
+    <string name="settings_sync_never">nunca</string>
+    <string name="settings_sync_just_now">ahora mismo</string>
+    <string name="settings_sync_minutes_ago">hace %1$d min</string>
+    <string name="settings_sync_hours_ago">hace %1$d h</string>
+    <string name="settings_sync_days_ago">hace %1$d d</string>
+    <string name="settings_sync_pending">Cambios pendientes de subir: %1$d</string>
+    <string name="settings_sync_no_conflicts">Sin conflictos pendientes</string>
+    <string name="settings_sync_conflict">%1$s en %2$s</string>
+    <string name="settings_sync_dismiss">Descartar conflicto</string>
+    <string name="settings_conflict_deleted_wins">Se borró en otro dispositivo; se mantiene el borrado</string>
+    <string name="settings_conflict_stale_base">Tu cambio partía de una versión antigua; se aplicó sobre la última</string>
+    <string name="settings_conflict_exists">Ya existía en el servidor; se usó esa versión</string>
 </resources>
