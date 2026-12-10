@@ -158,4 +158,8 @@
     <string name="settings_conflict_deleted_wins">Deleted on another device; the deletion stands</string>
     <string name="settings_conflict_stale_base">Your change started from an older version; it was applied on top of the latest</string>
     <string name="settings_conflict_exists">It already existed on the server; that version was kept</string>
+    <string name="settings_completion_summary">Completed tasks</string>
+    <string name="settings_completion_today">Today</string>
+    <string name="settings_completion_week">Last 7 days</string>
+    <string name="settings_completion_month">Last 30 days</string>
 </resources>

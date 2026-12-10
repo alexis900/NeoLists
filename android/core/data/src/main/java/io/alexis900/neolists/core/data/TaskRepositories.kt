@@ -41,6 +41,7 @@ import io.alexis900.neolists.core.model.LocalSyncState
 import io.alexis900.neolists.core.model.SyncConflictNotice
 import io.alexis900.neolists.core.model.SyncSummary
 import io.alexis900.neolists.core.model.Task
+import io.alexis900.neolists.core.model.TaskCompletionSummary
 import io.alexis900.neolists.core.model.TaskList
 import io.alexis900.neolists.core.model.TaskPriority
 import io.alexis900.neolists.core.model.TaskRecurrence
@@ -102,6 +103,14 @@ class TaskRepositoryImpl @Inject constructor(
     private val syncScheduler: SyncScheduler,
     private val reminderScheduler: TaskReminderScheduler
 ) : TaskRepository {
+    override fun observeCompletionSummary(): Flow<TaskCompletionSummary> = combine(
+        taskDao.observeCompletedToday(),
+        taskDao.observeCompletedSince(WEEK_MILLIS),
+        taskDao.observeCompletedSince(MONTH_MILLIS)
+    ) { today, week, month ->
+        TaskCompletionSummary(today = today, lastWeek = week, lastMonth = month)
+    }
+
     override fun observeOpenTasks(workspaceId: String?): Flow<List<Task>> =
         taskDao.observeOpenTasks(workspaceId).map { list -> list.map { it.toDomain() } }
 
@@ -505,3 +514,6 @@ class TaskRepositoryImpl @Inject constructor(
     }
 }
 
+private const val DAY_MILLIS = 86_400_000L
+private const val WEEK_MILLIS = 7 * DAY_MILLIS
+private const val MONTH_MILLIS = 30 * DAY_MILLIS

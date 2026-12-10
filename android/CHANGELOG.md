@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0
+
+### Added
+
+- **Tareas completadas** en Ajustes → Acerca de: cuántas se han completado hoy, en los últimos 7 días y
+  en los últimos 30. Se calcula sobre la copia local, así que funciona sin conexión.
+
+
 ## 0.20.0
 
 ### Added
