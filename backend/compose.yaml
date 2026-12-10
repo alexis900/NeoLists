@@ -25,7 +25,7 @@ services:
     environment:
       NEOLIST_BIND_ADDR: 0.0.0.0:8080
       NEOLIST_DATABASE_URL: postgres://neolist:neolist_dev_change_me@postgres:5432/neolist
-      NEOLIST_JWT_SECRET: ${NEOLIST_JWT_SECRET:-change-this-jwt-secret-before-production-32bytes}
+      NEOLIST_JWT_SECRET: ${NEOLIST_JWT_SECRET:-}
       NEOLIST_REGISTRATION_MODE: ${NEOLIST_REGISTRATION_MODE:-open}
       NEOLIST_AUTH_MODE: ${NEOLIST_AUTH_MODE:-both}
       NEOLIST_NEODID_ISSUER: ${NEOLIST_NEODID_ISSUER:-}

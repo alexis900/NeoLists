@@ -4,13 +4,82 @@
 
 | Elemento | Valor |
 |---|---|
-| Backend | `0.15.0`, binario `neolist-server` |
+| Backend | `0.16.0`, binario `neolist-server` |
 | Base de datos | PostgreSQL 16+; migraciones embebidas y aplicadas al arrancar |
 | Proxy | Caddy global del homelab; TLS con CA interna |
 | Host | `neolist.home.arpa` (fallback `https://10.0.1.10/neolist`) |
 | Registro | `registration_mode = open \| invite_only`; con `auth_mode = neoid` no existe |
 | Credenciales | `auth_mode = both \| local \| neoid` (por defecto `both`) |
 | Correo | Gateway de NeoID, opcional y best effort |
+
+## Despliegue
+
+Requisitos: Docker con Compose (PostgreSQL 16 lo levanta el propio compose) y un proxy con TLS.
+
+1. Variables en `backend/.env`:
+
+   ```bash
+   NEOLIST_PORT=8082
+   NEOLIST_JWT_SECRET=<48 bytes aleatorios>   # obligatorio, 32+ caracteres
+   NEOLIST_AUTH_MODE=neoid
+   NEOLIST_NEODID_ISSUER=https://neoid.home.arpa
+   NEOLIST_NEODID_CLIENT_ID=neolist
+   NEOLIST_NEODID_REDIRECT_URI=http://127.0.0.1:53682/callback
+   NEOLIST_NEODID_SCOPES=openid profile email
+   NEOLIST_CA_CERT_FILE=/run/secrets/homelab_ca
+   NEOLIST_CA_CERT_PATH=/home/amartinper/cert_generator/myCA/ca.crt
+   ```
+
+   Genera el secreto con `openssl rand -base64 48`. El servidor **no arranca** sin él: un secreto
+   por defecto permitiría forjar tokens.
+
+2. Arrancar; las migraciones se aplican solas al inicio:
+
+   ```bash
+   cd backend
+   docker compose up -d --build
+   ```
+
+3. Comprobar:
+
+   ```bash
+   curl -fsk https://10.0.1.10/neolist/healthz
+   curl -fsk https://10.0.1.10/neolist/readyz
+   curl -sk  https://10.0.1.10/neolist/v1/meta
+   ```
+
+   En los logs debe aparecer `tombstone compaction scheduled` con la retención configurada.
+
+4. Proxy. Con subpath, `handle_path` quita el prefijo antes de reenviar; con host propio, un vhost
+   normal:
+
+   ```caddyfile
+   neolist.home.arpa {
+       encode gzip
+       reverse_proxy 10.0.1.10:8082
+       tls /etc/caddy/ssl/neolist/neolist.crt /etc/caddy/ssl/neolist/neolist.key
+   }
+   ```
+
+   ```caddyfile
+   :443 {
+       handle_path /neolist/* {
+           reverse_proxy 10.0.1.10:8082
+       }
+   }
+   ```
+
+5. TLS con CA interna: Caddy sirve el certificado del homelab y NeoList valida a NeoID con la CA
+   montada como secreto (`NEOLIST_CA_CERT_FILE`). Con un certificado público por DNS-01, el proxy no
+   necesita la CA, pero NeoList seguirá necesitándola si el issuer es `.home.arpa`.
+
+Variables de operación:
+
+| Variable | Por defecto | Efecto |
+|---|---|---|
+| `NEOLIST_TOMBSTONE_RETENTION_DAYS` | 90 | Días que se conservan los borrados antes de compactar |
+| `NEOLIST_COMPACTION_INTERVAL_HOURS` | 6 | Frecuencia del barrido de tombstones |
+| `NEOLIST_ALLOW_INSECURE_JWT_SECRET` | — | Acepta el secreto de desarrollo; solo para pruebas locales |
 
 ## Copias de seguridad
 

@@ -12,8 +12,24 @@ pub async fn pull_deltas(
     user_id: Uuid,
     cursor: i64,
     limit: i64,
+    reset: bool,
 ) -> Result<SyncPullResponse, sqlx::Error> {
     let clamped_limit = limit.clamp(1, 500);
+
+    // Old tombstones were purged, so a client behind the floor cannot rebuild
+    // the state from deltas and has to resynchronise. A client that has just
+    // wiped its copy asks once with `reset` to start over from zero.
+    let floor = crate::compaction::compacted_server_seq(pool).await?;
+    if !reset && cursor < floor {
+        return Ok(SyncPullResponse {
+            cursor,
+            next_cursor: floor,
+            has_more: false,
+            full_resync_required: true,
+            revoked_workspace_ids: Vec::new(),
+            changes: SyncChanges::default(),
+        });
+    }
 
     let active_workspace_ids = sqlx::query_scalar::<_, Uuid>(
         r#"

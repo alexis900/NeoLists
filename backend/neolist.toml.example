@@ -17,8 +17,9 @@ registration_mode = "open"
 auth_mode = "both"
 access_token_ttl_seconds = 900
 refresh_token_ttl_days = 30
-# Path to Ed25519 signing key or secret (override via NEOLIST_JWT_SIGNING_KEY env var)
 jwt_issuer = "neolist"
+# The signing secret is only read from NEOLIST_JWT_SECRET (32+ characters).
+# Local throwaway runs may set NEOLIST_ALLOW_INSECURE_JWT_SECRET=1.
 
 # Optional NeoID / OIDC login. Leave unset to keep NeoList fully independent.
 # The client must be public (PKCE required) and allow the exact loopback redirect.

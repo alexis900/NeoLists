@@ -39,15 +39,25 @@ pendiente vive en GitHub Issues.
 - **Puerta cumplida:** un usuario entra con contraseña local y otro con NeoID en el mismo espacio,
   sin cambios en tareas, listas ni sync.
 
-## M4 — Endurecimiento y producción · pendiente
+## M4 — Endurecimiento y producción · completado
 
-- Rate limiting por IP y por cuenta en login, registro, exchange, refresh, invitaciones y push:
-  hecho (token bucket en memoria, `429` con `Retry-After`).
-- Auditoría de eventos sensibles (login, revocación de dispositivo, cambios de rol).
-- Compactación de tombstones con retención de 90 días y respuesta `full_resync_required`.
-- Revisión de seguridad, guía de TLS con CA interna y pruebas de caos de sincronización.
-- Pantalla de diagnóstico de conflictos multi-dispositivo.
-- **Puerta:** auditoría sin hallazgos críticos; límites activos y probados; restauración verificada.
+- Rate limiting por IP y por cuenta en login, registro, exchange, refresh, invitaciones y push: token
+  bucket en memoria con `429` y `Retry-After`.
+- Auditoría de eventos sensibles en `audit_events` (registro, login local y con NeoID, logout,
+  reutilización de refresh, revocación de dispositivo, invitaciones, miembros y propiedad),
+  consultable con `neolist-admin audit`.
+- Compactación de tombstones con retención configurable (90 días por defecto) y
+  `full_resync_required` cuando el cursor queda por debajo del suelo; la app vacía su copia local
+  (respetando la cola de pendientes) y reanuda desde cero.
+- Revisión de seguridad en `docs/audits/m4-security-review.md`, sin hallazgos altos abiertos.
+- Guía de despliegue y TLS con CA interna en `docs/operations.md`, incluido el runbook de rescate.
+- Pruebas de caos de sincronización: repetición de la misma operación, base obsoleta desde otro
+  dispositivo y paginación sin huecos ni duplicados.
+- Diagnóstico de conflictos en Ajustes → Acerca de: última sincronización, cambios pendientes y
+  conflictos resueltos por el servidor, descartables uno a uno.
+- **Puerta cumplida:** auditoría sin hallazgos críticos ni altos; límites activos y comprobados en el
+  despliegue; restauración verificada con `scripts/restore-verify.sh` (4 usuarios, 8 espacios, 94
+  tareas restauradas el 2026-12-10).
 
 ## Después de M4
 

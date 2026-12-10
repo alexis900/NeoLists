@@ -15,11 +15,13 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
+    audit,
     avatars::proxy_avatar,
     error::ApiError,
     extractors::AuthUser,
     state::{AppState, RegistrationMode},
 };
+use neolist_persistence::PersistenceError;
 
 #[derive(Debug, Deserialize)]
 pub struct DevicePayload {
@@ -177,6 +179,7 @@ pub async fn neoid_config(State(state): State<AppState>) -> Json<NeoIdConfigResp
 
 pub async fn neoid_exchange(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(req): Json<NeoIdExchangeRequest>,
 ) -> Result<Json<AuthResponse>, ApiError> {
     if !state.config.auth_mode.neoid_enabled() {
@@ -254,6 +257,17 @@ pub async fn neoid_exchange(
         .jwt
         .issue_access_token(session.user.id, session.device_id)?;
 
+    audit::record(
+        &state.pool,
+        Some(session.user.id),
+        "auth.neoid_login",
+        Some("user"),
+        Some(session.user.id),
+        serde_json::json!({ "provider": "oidc_neoid" }),
+        Some(&headers),
+    )
+    .await;
+
     Ok(Json(AuthResponse {
         user: session.user,
         tokens: TokenBundle {
@@ -266,6 +280,7 @@ pub async fn neoid_exchange(
 
 pub async fn register(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(req): Json<RegisterRequest>,
 ) -> Result<(StatusCode, Json<AuthResponse>), ApiError> {
     if !state.config.auth_mode.local_password_enabled() {
@@ -284,6 +299,7 @@ pub async fn register(
     let email = normalize_email(&req.email)?;
     let display_name = validate_display_name(&req.display_name)?;
     let device = req.device.validate()?;
+    neolist_auth::validate_password_against_identity(&req.password, &email, &display_name)?;
     let password_hash = state.password_provider.hash_password(&req.password)?;
 
     let refresh_token = generate_opaque_token("nlt_rt_");
@@ -304,6 +320,17 @@ pub async fn register(
         .jwt
         .issue_access_token(session.user.id, session.device_id)?;
 
+    audit::record(
+        &state.pool,
+        Some(session.user.id),
+        "auth.register",
+        Some("user"),
+        Some(session.user.id),
+        serde_json::json!({ "email": session.user.email }),
+        Some(&headers),
+    )
+    .await;
+
     Ok((
         StatusCode::CREATED,
         Json(AuthResponse {
@@ -319,6 +346,7 @@ pub async fn register(
 
 pub async fn login(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(req): Json<LoginRequest>,
 ) -> Result<Json<AuthResponse>, ApiError> {
     if !state.config.auth_mode.local_password_enabled() {
@@ -355,6 +383,17 @@ pub async fn login(
 
     let access_token = state.jwt.issue_access_token(record.user.id, device.id)?;
 
+    audit::record(
+        &state.pool,
+        Some(record.user.id),
+        "auth.login",
+        Some("user"),
+        Some(record.user.id),
+        serde_json::json!({}),
+        Some(&headers),
+    )
+    .await;
+
     Ok(Json(AuthResponse {
         user: record.user,
         tokens: TokenBundle {
@@ -367,20 +406,38 @@ pub async fn login(
 
 pub async fn refresh(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(req): Json<RefreshRequest>,
 ) -> Result<Json<TokenBundle>, ApiError> {
     let presented_hash = sha256_hex(&req.refresh_token);
     let new_refresh = generate_opaque_token("nlt_rt_");
     let new_hash = sha256_hex(&new_refresh);
 
-    let outcome = rotate_refresh_session(
+    let outcome = match rotate_refresh_session(
         &state.pool,
         &presented_hash,
         req.device_id,
         &new_hash,
         state.config.refresh_token_ttl_days,
     )
-    .await?;
+    .await
+    {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            if matches!(error, PersistenceError::TokenReuseDetected) {
+                audit::record_simple(
+                    &state.pool,
+                    None,
+                    "auth.refresh_reuse",
+                    None,
+                    None,
+                    Some(&headers),
+                )
+                .await;
+            }
+            return Err(error.into());
+        }
+    };
 
     let access_token = state
         .jwt
@@ -396,6 +453,7 @@ pub async fn refresh(
 pub async fn logout(
     State(state): State<AppState>,
     auth: AuthUser,
+    headers: HeaderMap,
     Json(req): Json<LogoutRequest>,
 ) -> Result<StatusCode, ApiError> {
     if let Some(neoid) = state.neoid.as_ref() {
@@ -419,6 +477,15 @@ pub async fn logout(
         .execute(&state.pool)
         .await?;
     revoke_device_sessions(&state.pool, auth.user_id, req.device_id).await?;
+    audit::record_simple(
+        &state.pool,
+        Some(auth.user_id),
+        "auth.logout",
+        Some("device"),
+        Some(req.device_id),
+        Some(&headers),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -434,6 +501,7 @@ pub async fn delete_device(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(device_id): Path<Uuid>,
+    headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
     let revoked = revoke_device(&state.pool, auth.user_id, device_id).await?;
     if !revoked {
@@ -443,5 +511,14 @@ pub async fn delete_device(
             "device not found",
         ));
     }
+    audit::record_simple(
+        &state.pool,
+        Some(auth.user_id),
+        "device.revoked",
+        Some("device"),
+        Some(device_id),
+        Some(&headers),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }

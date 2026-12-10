@@ -16,6 +16,7 @@ neolist-admin, break-glass tool for NeoList
 Usage:
   neolist-admin list                     list accounts and their providers
   neolist-admin set-password <email>     issue a local password and print it once
+  neolist-admin audit [limit]            recent audit events (default 50)
 
 Reads NEOLIST_DATABASE_URL, for example:
   postgres://neolist:secret@localhost:5432/neolist
@@ -33,7 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("{USAGE}");
             return Ok(());
         }
-        "list" | "set-password" => {}
+        "list" | "set-password" | "audit" => {}
         other => return Err(format!("unknown command: {other}\n\n{USAGE}").into()),
     }
 
@@ -43,6 +44,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         None
     };
 
+    let audit_limit = if command == "audit" {
+        args.next()
+            .and_then(|value| value.parse::<i64>().ok())
+            .unwrap_or(50)
+            .clamp(1, 500)
+    } else {
+        0
+    };
+
     let database_url =
         env::var("NEOLIST_DATABASE_URL").map_err(|_| "NEOLIST_DATABASE_URL is not set")?;
     let pool = PgPoolOptions::new()
@@ -50,9 +60,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .connect(&database_url)
         .await?;
 
-    match email {
-        Some(email) => issue_password(&pool, &email).await?,
-        None => list_accounts(&pool).await?,
+    match (email, command.as_str()) {
+        (Some(email), _) => issue_password(&pool, &email).await?,
+        (None, "audit") => list_audit(&pool, audit_limit).await?,
+        (None, _) => list_accounts(&pool).await?,
     }
     Ok(())
 }
@@ -138,6 +149,49 @@ async fn issue_password(pool: &PgPool, email: &str) -> Result<(), Box<dyn std::e
 
     println!("password for {email}: {password}");
     println!("it works while NEOLIST_AUTH_MODE is both or local; change it after signing in");
+    Ok(())
+}
+
+async fn list_audit(pool: &PgPool, limit: i64) -> Result<(), Box<dyn std::error::Error>> {
+    let rows = sqlx::query_as::<
+        _,
+        (
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        ),
+    >(
+        r#"
+        SELECT to_char(e.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+               e.action,
+               u.email,
+               e.target_type,
+               e.ip
+        FROM audit_events e
+        LEFT JOIN users u ON u.id = e.actor_id
+        ORDER BY e.created_at DESC
+        LIMIT $1
+        "#,
+    )
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+
+    if rows.is_empty() {
+        println!("no audit events");
+        return Ok(());
+    }
+    for (at, action, actor, target, ip) in rows {
+        println!(
+            "{at}  {:<24} {:<32} {:<10} {}",
+            action,
+            actor.unwrap_or_else(|| "<anonymous>".to_string()),
+            target.unwrap_or_default(),
+            ip.unwrap_or_default()
+        );
+    }
     Ok(())
 }
 

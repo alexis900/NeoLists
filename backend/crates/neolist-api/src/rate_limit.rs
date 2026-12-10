@@ -133,17 +133,21 @@ fn bearer_token(request: &Request) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Caddy forwards the real client in `X-Forwarded-For`; direct connections fall
-/// back to the socket address.
-fn client_ip(request: &Request) -> String {
-    request
-        .headers()
+/// First hop of `X-Forwarded-For`, which Caddy sets with the real client.
+pub(crate) fn forwarded_ip(headers: &axum::http::HeaderMap) -> Option<String> {
+    headers
         .get("x-forwarded-for")
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.split(',').next())
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_string)
+}
+
+/// Caddy forwards the real client in `X-Forwarded-For`; direct connections fall
+/// back to the socket address.
+fn client_ip(request: &Request) -> String {
+    forwarded_ip(request.headers())
         .or_else(|| {
             request
                 .extensions()

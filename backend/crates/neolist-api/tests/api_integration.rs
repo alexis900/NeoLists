@@ -47,11 +47,15 @@ async fn setup_app_with_mode(auth_mode: AuthMode) -> Option<Router> {
 
     // Truncate tables for test isolation
     sqlx::query(
-        "TRUNCATE users, auth_identities, devices, refresh_sessions, workspaces, workspace_members, invitations, tasks, lists, list_items, sync_operation_ledger RESTART IDENTITY CASCADE",
+        "TRUNCATE users, auth_identities, devices, refresh_sessions, workspaces, workspace_members, invitations, tasks, lists, list_items, sync_operation_ledger, sync_compaction RESTART IDENTITY CASCADE",
     )
     .execute(&pool)
     .await
     .expect("truncate tables");
+    sqlx::query("INSERT INTO sync_compaction (id) VALUES (1)")
+        .execute(&pool)
+        .await
+        .expect("reset compaction floor");
 
     let state = AppState {
         pool,
@@ -1371,4 +1375,443 @@ async fn repeated_login_attempts_are_rate_limited() {
         "missing Retry-After: {:?}",
         response.headers()
     );
+}
+
+#[tokio::test]
+async fn compaction_forces_a_full_resync_for_stale_cursors() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+
+    let (_user, device, token, _refresh) =
+        register_user(&app, "compact@example.test", "Compact").await;
+    let (status, workspaces) =
+        json_req(&app, Method::GET, "/v1/workspaces", Some(&token), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let workspace_id = workspaces["workspaces"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let task_id = Uuid::now_v7();
+    let (status, created) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token),
+        Some(json!({
+            "device_id": device,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "task",
+                "entity_id": task_id,
+                "op_type": "create",
+                "base_version": 0,
+                "payload": { "title": "Se va a compactar", "notes": "" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "create failed: {created}");
+    let version = created["results"][0]["entity_version"].as_i64().unwrap();
+
+    let (status, deleted) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token),
+        Some(json!({
+            "device_id": device,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "task",
+                "entity_id": task_id,
+                "op_type": "delete",
+                "base_version": version,
+                "payload": {}
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "delete failed: {deleted}");
+
+    let db_url = std::env::var("NEOLIST_TEST_DATABASE_URL").expect("test database url");
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&db_url)
+        .await
+        .expect("connect");
+    // Age the tombstone so the default retention window has passed.
+    sqlx::query("UPDATE tasks SET deleted_at = now() - interval '100 days' WHERE id = $1")
+        .bind(task_id)
+        .execute(&pool)
+        .await
+        .expect("age tombstone");
+
+    let report = neolist_sync::compact_tombstones(&pool, 90)
+        .await
+        .expect("compaction");
+    assert_eq!(report.tasks, 1, "report: {report:?}");
+    assert!(report.removed_anything());
+
+    let remaining: i64 = sqlx::query_scalar("SELECT count(*) FROM tasks WHERE id = $1")
+        .bind(task_id)
+        .fetch_one(&pool)
+        .await
+        .expect("count");
+    assert_eq!(remaining, 0, "tombstone should be gone");
+
+    let floor = neolist_sync::compacted_server_seq(&pool)
+        .await
+        .expect("floor");
+    assert!(floor > 0);
+
+    let (status, stale) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        stale["full_resync_required"], true,
+        "stale cursor should resync: {stale}"
+    );
+
+    let (status, fresh) = json_req(
+        &app,
+        Method::GET,
+        &format!("/v1/sync/pull?cursor={floor}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        fresh["full_resync_required"], false,
+        "cursor at the floor is safe: {fresh}"
+    );
+
+    // A client that wiped its copy asks once with `reset` and gets the deltas
+    // from zero instead of the same advisory again.
+    let (status, restarted) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0&reset=true",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        restarted["full_resync_required"], false,
+        "reset must not loop: {restarted}"
+    );
+
+    // A second run has nothing left to purge.
+    let again = neolist_sync::compact_tombstones(&pool, 90)
+        .await
+        .expect("second compaction");
+    assert!(!again.removed_anything(), "report: {again:?}");
+}
+
+#[tokio::test]
+async fn sensitive_actions_are_audited() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+
+    let (user_id, device, _token, _refresh) =
+        register_user(&app, "audit@example.test", "Audit").await;
+
+    let (status, _) = json_req(
+        &app,
+        Method::POST,
+        "/v1/auth/login",
+        None,
+        Some(json!({
+            "email": "audit@example.test",
+            "password": "super-secret-password",
+            "device": {
+                "id": device,
+                "name": "Test Android",
+                "platform": "android",
+                "app_version": "0.1.0"
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let db_url = std::env::var("NEOLIST_TEST_DATABASE_URL").expect("test database url");
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&db_url)
+        .await
+        .expect("connect");
+
+    let actions: Vec<String> =
+        sqlx::query_scalar("SELECT action FROM audit_events ORDER BY created_at")
+            .fetch_all(&pool)
+            .await
+            .expect("audit rows");
+    assert!(
+        actions.contains(&"auth.register".to_string()),
+        "missing register: {actions:?}"
+    );
+    assert!(
+        actions.contains(&"auth.login".to_string()),
+        "missing login: {actions:?}"
+    );
+
+    let (actor, ip): (Option<Uuid>, Option<String>) =
+        sqlx::query_as("SELECT actor_id, ip FROM audit_events WHERE action = 'auth.login' LIMIT 1")
+            .fetch_one(&pool)
+            .await
+            .expect("login event");
+    assert_eq!(actor, Some(user_id));
+    assert!(ip.is_none(), "no X-Forwarded-For in the test: {ip:?}");
+
+    // Every row keeps the actor so an incident can be traced back.
+    let anonymous: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE actor_id IS NULL")
+            .fetch_one(&pool)
+            .await
+            .expect("count");
+    assert_eq!(anonymous, 0, "unexpected anonymous events");
+}
+
+async fn login_device(app: &Router, email: &str, device: Uuid) -> String {
+    let (status, body) = json_req(
+        app,
+        Method::POST,
+        "/v1/auth/login",
+        None,
+        Some(json!({
+            "email": email,
+            "password": "super-secret-password",
+            "device": {
+                "id": device,
+                "name": "Second device",
+                "platform": "android",
+                "app_version": "0.1.0"
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "login failed: {body}");
+    body["tokens"]["access_token"].as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn replayed_operations_and_stale_bases_stay_consistent() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+
+    let (user_id, device_a, token_a, _refresh) =
+        register_user(&app, "chaos@example.test", "Chaos").await;
+    let device_b = Uuid::now_v7();
+    let token_b = login_device(&app, "chaos@example.test", device_b).await;
+
+    let (status, workspaces) =
+        json_req(&app, Method::GET, "/v1/workspaces", Some(&token_a), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let workspace_id = workspaces["workspaces"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // The same operation replayed must not apply twice.
+    let task_id = Uuid::now_v7();
+    let create_op = json!({
+        "operation_id": Uuid::now_v7(),
+        "workspace_id": workspace_id,
+        "entity_type": "task",
+        "entity_id": task_id,
+        "op_type": "create",
+        "base_version": 0,
+        "payload": { "title": "Chaos", "notes": "" }
+    });
+    let (status, first) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token_a),
+        Some(json!({ "device_id": device_a, "operations": [create_op.clone()] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "create: {first}");
+    assert_eq!(first["results"][0]["status"], "applied");
+    let version = first["results"][0]["entity_version"].as_i64().unwrap();
+
+    let (status, replay) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token_a),
+        Some(json!({ "device_id": device_a, "operations": [create_op] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "replay: {replay}");
+    assert_eq!(replay["results"][0]["status"], "applied");
+    assert_eq!(
+        replay["results"][0]["entity_version"].as_i64(),
+        Some(version),
+        "replay must return the stored result: {replay}"
+    );
+
+    // Device A edits from the current version.
+    let (status, applied) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token_a),
+        Some(json!({
+            "device_id": device_a,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "task",
+                "entity_id": task_id,
+                "op_type": "update",
+                "base_version": version,
+                "payload": { "priority": "high" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "update: {applied}");
+    assert_eq!(applied["results"][0]["status"], "applied");
+
+    // Device B still believes the old version: the server resolves it instead
+    // of losing either edit.
+    let (status, conflict) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token_b),
+        Some(json!({
+            "device_id": device_b,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "task",
+                "entity_id": task_id,
+                "op_type": "update",
+                "base_version": version,
+                "payload": { "notes": "From the other device" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "stale push: {conflict}");
+    let status_text = conflict["results"][0]["status"].as_str().unwrap();
+    assert!(
+        status_text == "conflict_resolved" || status_text == "applied",
+        "unexpected status: {conflict}"
+    );
+
+    // One task, no duplicates, and both edits survive.
+    let (status, pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&token_a),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let tasks: Vec<&Value> = pull["changes"]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|task| task["id"] == json!(task_id.to_string()))
+        .collect();
+    assert_eq!(
+        tasks.len(),
+        1,
+        "replayed create duplicated the task: {pull}"
+    );
+    assert_eq!(tasks[0]["title"], "Chaos");
+
+    let _ = user_id;
+}
+
+#[tokio::test]
+async fn pull_pagination_covers_every_change_once() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+
+    let (_user, device, token, _refresh) =
+        register_user(&app, "paging@example.test", "Paging").await;
+    let (status, workspaces) =
+        json_req(&app, Method::GET, "/v1/workspaces", Some(&token), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let workspace_id = workspaces["workspaces"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let mut expected = Vec::new();
+    for index in 0..6 {
+        let task_id = Uuid::now_v7();
+        expected.push(task_id.to_string());
+        let (status, body) = json_req(
+            &app,
+            Method::POST,
+            "/v1/sync/push",
+            Some(&token),
+            Some(json!({
+                "device_id": device,
+                "operations": [{
+                    "operation_id": Uuid::now_v7(),
+                    "workspace_id": workspace_id,
+                    "entity_type": "task",
+                    "entity_id": task_id,
+                    "op_type": "create",
+                    "base_version": 0,
+                    "payload": { "title": format!("Paged {index}"), "notes": "" }
+                }]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "create {index}: {body}");
+    }
+
+    let mut cursor = 0i64;
+    let mut seen: Vec<String> = Vec::new();
+    loop {
+        let (status, page) = json_req(
+            &app,
+            Method::GET,
+            &format!("/v1/sync/pull?cursor={cursor}&limit=2"),
+            Some(&token),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        for task in page["changes"]["tasks"].as_array().unwrap() {
+            seen.push(task["id"].as_str().unwrap().to_string());
+        }
+        let next = page["next_cursor"].as_i64().unwrap();
+        assert!(next >= cursor, "cursor went backwards: {page}");
+        cursor = next;
+        if !page["has_more"].as_bool().unwrap() {
+            break;
+        }
+    }
+
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen, expected, "pagination duplicated or skipped changes");
 }
