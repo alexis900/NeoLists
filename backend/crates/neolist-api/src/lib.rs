@@ -17,21 +17,11 @@ use tower_http::{cors::CorsLayer, limit::RequestBodyLimitLayer, trace::TraceLaye
 use crate::state::AppState;
 
 #[derive(Serialize)]
-struct NeoIdMeta {
-    enabled: bool,
-    issuer: String,
-    client_id: String,
-    redirect_uri: String,
-    scopes: String,
-}
-
-#[derive(Serialize)]
 struct MetaResponse {
     service: &'static str,
     version: &'static str,
     auth_providers: Vec<&'static str>,
     max_sync_batch_size: usize,
-    neoid: Option<NeoIdMeta>,
 }
 
 async fn healthz() -> StatusCode {
@@ -53,28 +43,17 @@ async fn meta(State(state): State<AppState>) -> Json<MetaResponse> {
     if state.config.auth_mode.local_password_enabled() {
         auth_providers.push("local_password");
     }
-    let neoid = if state.config.auth_mode.neoid_enabled() {
-        state.neoid.as_ref().map(|client| {
-            auth_providers.push("oidc_neoid");
-            let config = client.config();
-            NeoIdMeta {
-                enabled: true,
-                issuer: config.issuer.clone(),
-                client_id: config.client_id.clone(),
-                redirect_uri: config.redirect_uri.clone(),
-                scopes: config.scopes.clone(),
-            }
-        })
-    } else {
-        None
-    };
+    // The OIDC client settings stay in /v1/auth/neoid/config, which the app
+    // needs before it signs in; the public meta only lists the providers.
+    if state.config.auth_mode.neoid_enabled() && state.neoid.is_some() {
+        auth_providers.push("oidc_neoid");
+    }
 
     Json(MetaResponse {
         service: "neolist-server",
         version: env!("CARGO_PKG_VERSION"),
         auth_providers,
         max_sync_batch_size: state.config.max_sync_batch_size,
-        neoid,
     })
 }
 
@@ -145,4 +124,67 @@ pub fn build_router(state: AppState) -> Router {
         .layer(TraceLayer::new_for_http())
         .layer(CorsLayer::permissive())
         .with_state(state)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use neolist_auth::neoid::{NeoIdClient, NeoIdConfig};
+    use neolist_auth::{JwtService, LocalPasswordProvider};
+    use sqlx::postgres::PgPoolOptions;
+
+    use super::*;
+    use crate::state::{ApiConfig, AuthMode, RegistrationMode};
+
+    fn state(neoid: Option<NeoIdClient>) -> AppState {
+        AppState {
+            pool: PgPoolOptions::new()
+                .connect_lazy("postgres://neolist:secret@localhost/neolist")
+                .expect("lazy pool"),
+            jwt: JwtService::new("test-secret-with-enough-bytes!!", "neolist".into(), 900),
+            password_provider: LocalPasswordProvider,
+            config: ApiConfig {
+                registration_mode: RegistrationMode::Open,
+                auth_mode: AuthMode::Both,
+                refresh_token_ttl_days: 30,
+                max_sync_batch_size: 100,
+            },
+            neoid: neoid.map(Arc::new),
+            mail_gateway: None,
+            avatars: crate::avatars::AvatarCache::default(),
+            sync_events: tokio::sync::broadcast::channel(4).0,
+        }
+    }
+
+    fn neoid_client() -> NeoIdClient {
+        NeoIdClient::new(NeoIdConfig {
+            issuer: "https://id.example".into(),
+            client_id: "neolist".into(),
+            redirect_uri: "http://127.0.0.1:53682/callback".into(),
+            scopes: "openid profile email".into(),
+            insecure_tls: false,
+            ca_cert_pem: None,
+        })
+        .expect("neoid client")
+    }
+
+    #[tokio::test]
+    async fn meta_lists_the_providers_without_the_issuer() {
+        let body = meta(State(state(Some(neoid_client())))).await.0;
+        let json = serde_json::to_value(body).expect("serialize meta");
+
+        assert_eq!(
+            json["auth_providers"],
+            serde_json::json!(["local_password", "oidc_neoid"])
+        );
+        assert!(
+            json.get("neoid").is_none(),
+            "meta still has the NeoID block: {json}"
+        );
+        assert!(
+            !json.to_string().contains("id.example"),
+            "meta leaks the issuer: {json}"
+        );
+    }
 }

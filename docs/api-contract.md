@@ -240,7 +240,7 @@ Devuelve deltas de todos los workspaces con membresía activa (`server_seq > cur
 |---|---|
 | `GET /healthz` | Liveness `200` |
 | `GET /readyz` | Readiness con ping a PostgreSQL (`200`/`503`) |
-| `GET /v1/meta` | `service`, `version`, proveedores de auth habilitados por `auth_mode`, tamaño máximo de push y bloque `neoid` |
+| `GET /v1/meta` | `service`, `version`, proveedores de auth habilitados por `auth_mode` y tamaño máximo de push |
 
-> `GET /v1/meta` es público y hoy incluye `issuer`, `client_id`, `redirect_uri` y `scopes` de NeoID.
-> Hay una issue abierta para reducir esa exposición; NeoHub no los consume.
+> `GET /v1/meta` es público y no incluye la configuración OIDC: `issuer`, `client_id`, `redirect_uri`
+> y `scopes` solo viven en `GET /v1/auth/neoid/config`, que la app necesita antes de iniciar sesión.
