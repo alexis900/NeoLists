@@ -12,13 +12,13 @@ max_connections = 10
 [auth]
 # "open" | "invite_only"
 registration_mode = "open"
+# Which credentials are accepted: "both" | "local" | "neoid".
+# "neoid" rejects /auth/login and /auth/register and requires NeoID below.
+auth_mode = "both"
 access_token_ttl_seconds = 900
 refresh_token_ttl_days = 30
 # Path to Ed25519 signing key or secret (override via NEOLIST_JWT_SIGNING_KEY env var)
 jwt_issuer = "neolist"
-
-[auth.local_password]
-enabled = true
 
 # Optional NeoID / OIDC login. Leave unset to keep NeoList fully independent.
 # The client must be public (PKCE required) and allow the exact loopback redirect.

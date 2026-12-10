@@ -34,7 +34,7 @@ Crea usuario, identidad local, workspace personal, dispositivo y refresh inicial
   "email": "alex@example.com",
   "password": "correct-horse-battery-staple",
   "display_name": "Alex",
-  "device": { "id": "0193...", "name": "Pixel 8", "platform": "android", "app_version": "0.17.2" }
+  "device": { "id": "0193...", "name": "Pixel 8", "platform": "android", "app_version": "0.19.0" }
 }
 ```
 
@@ -47,7 +47,9 @@ Crea usuario, identidad local, workspace personal, dispositivo y refresh inicial
 }
 ```
 
-El registro puede estar cerrado por `registration_mode = "invite_only"`.
+El registro puede estar cerrado por `registration_mode = "invite_only"` y desaparece por completo con
+`auth_mode = "neoid"`, que responde `403 LOCAL_AUTH_DISABLED` (igual que `POST /v1/auth/login`). Con
+`auth_mode = "local"` se rechaza `POST /v1/auth/neoid/exchange` con `403 NEODID_DISABLED`.
 
 ### `POST /v1/auth/login`
 
@@ -238,7 +240,7 @@ Devuelve deltas de todos los workspaces con membresía activa (`server_seq > cur
 |---|---|
 | `GET /healthz` | Liveness `200` |
 | `GET /readyz` | Readiness con ping a PostgreSQL (`200`/`503`) |
-| `GET /v1/meta` | `service`, `version`, proveedores de auth, tamaño máximo de push y bloque `neoid` |
+| `GET /v1/meta` | `service`, `version`, proveedores de auth habilitados por `auth_mode`, tamaño máximo de push y bloque `neoid` |
 
 > `GET /v1/meta` es público y hoy incluye `issuer`, `client_id`, `redirect_uri` y `scopes` de NeoID.
 > Hay una issue abierta para reducir esa exposición; NeoHub no los consume.

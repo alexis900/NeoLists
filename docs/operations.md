@@ -4,11 +4,12 @@
 
 | Elemento | Valor |
 |---|---|
-| Backend | `0.13.0`, binario `neolist-server` |
+| Backend | `0.14.0`, binario `neolist-server` |
 | Base de datos | PostgreSQL 16+; migraciones embebidas y aplicadas al arrancar |
 | Proxy | Caddy global del homelab; TLS con CA interna |
 | Host | `neolist.home.arpa` (fallback `https://10.0.1.10/neolist`) |
-| Registro | `registration_mode = open \| invite_only` |
+| Registro | `registration_mode = open \| invite_only`; con `auth_mode = neoid` no existe |
+| Credenciales | `auth_mode = both \| local \| neoid` (por defecto `both`) |
 | Correo | Gateway de NeoID, opcional y best effort |
 
 ## Copias de seguridad
@@ -61,6 +62,23 @@ NEOLIST_MAIL_GATEWAY_INSECURE_TLS=false
 
 Con esto no hace falta desactivar la validación TLS. Si se emite un certificado público por DNS-01,
 basta con quitar el secreto y las variables de CA.
+
+## Modo de autenticación
+
+`NEOLIST_AUTH_MODE` decide qué credenciales acepta el servidor. NeoList emite siempre sus propios
+tokens; el modo solo cambia cómo se identifica la persona.
+
+| Valor | Efecto |
+|---|---|
+| `both` (por defecto) | Contraseña local y NeoID |
+| `local` | Solo contraseña; `/auth/neoid/exchange` responde `403` |
+| `neoid` | Solo NeoID; `/auth/login` y `/auth/register` responden `403 LOCAL_AUTH_DISABLED` |
+
+Con `neoid`, `NEOLIST_NEODID_ISSUER` y `NEOLIST_NEODID_CLIENT_ID` son obligatorios: el servidor no
+arranca sin ellos, porque nadie podría entrar. La app oculta el formulario y solo muestra "Continuar
+con NeoID", leyendo `auth_providers` de `/v1/meta`.
+
+El despliegue del homelab usa `neoid`; volver a `both` es cambiar la variable y recrear el contenedor.
 
 ## Gateway de correo
 

@@ -49,18 +49,25 @@ async fn readyz(State(state): State<AppState>) -> StatusCode {
 }
 
 async fn meta(State(state): State<AppState>) -> Json<MetaResponse> {
-    let mut auth_providers = vec!["local_password"];
-    let neoid = state.neoid.as_ref().map(|client| {
-        auth_providers.push("oidc_neoid");
-        let config = client.config();
-        NeoIdMeta {
-            enabled: true,
-            issuer: config.issuer.clone(),
-            client_id: config.client_id.clone(),
-            redirect_uri: config.redirect_uri.clone(),
-            scopes: config.scopes.clone(),
-        }
-    });
+    let mut auth_providers = Vec::new();
+    if state.config.auth_mode.local_password_enabled() {
+        auth_providers.push("local_password");
+    }
+    let neoid = if state.config.auth_mode.neoid_enabled() {
+        state.neoid.as_ref().map(|client| {
+            auth_providers.push("oidc_neoid");
+            let config = client.config();
+            NeoIdMeta {
+                enabled: true,
+                issuer: config.issuer.clone(),
+                client_id: config.client_id.clone(),
+                redirect_uri: config.redirect_uri.clone(),
+                scopes: config.scopes.clone(),
+            }
+        })
+    } else {
+        None
+    };
 
     Json(MetaResponse {
         service: "neolist-server",

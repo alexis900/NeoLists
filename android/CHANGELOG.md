@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.0
+
+### Added
+
+- La pantalla de acceso respeta el modo del servidor: si `/v1/meta` no anuncia `local_password`, se
+  oculta el formulario y solo queda "Continuar con NeoID"; si no hay ningún método, lo explica en
+  lugar de mostrar campos que fallarían.
+
 ## 0.18.0
 
 ### Changed

@@ -150,7 +150,12 @@ pub struct NeoIdExchangeRequest {
 }
 
 pub async fn neoid_config(State(state): State<AppState>) -> Json<NeoIdConfigResponse> {
-    if let Some(client) = state.neoid.as_ref() {
+    let client = if state.config.auth_mode.neoid_enabled() {
+        state.neoid.as_ref()
+    } else {
+        None
+    };
+    if let Some(client) = client {
         let config = client.config();
         Json(NeoIdConfigResponse {
             enabled: true,
@@ -174,6 +179,13 @@ pub async fn neoid_exchange(
     State(state): State<AppState>,
     Json(req): Json<NeoIdExchangeRequest>,
 ) -> Result<Json<AuthResponse>, ApiError> {
+    if !state.config.auth_mode.neoid_enabled() {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "NEODID_DISABLED",
+            "this server only accepts local password sign-in",
+        ));
+    }
     let Some(neoid) = state.neoid.as_ref() else {
         return Err(ApiError::new(
             StatusCode::NOT_FOUND,
@@ -256,6 +268,12 @@ pub async fn register(
     State(state): State<AppState>,
     Json(req): Json<RegisterRequest>,
 ) -> Result<(StatusCode, Json<AuthResponse>), ApiError> {
+    if !state.config.auth_mode.local_password_enabled() {
+        return Err(ApiError::forbidden(
+            "LOCAL_AUTH_DISABLED",
+            "this server only accepts NeoID sign-in",
+        ));
+    }
     if state.config.registration_mode == RegistrationMode::InviteOnly {
         return Err(ApiError::forbidden(
             "REGISTRATION_DISABLED",
@@ -303,6 +321,12 @@ pub async fn login(
     State(state): State<AppState>,
     Json(req): Json<LoginRequest>,
 ) -> Result<Json<AuthResponse>, ApiError> {
+    if !state.config.auth_mode.local_password_enabled() {
+        return Err(ApiError::forbidden(
+            "LOCAL_AUTH_DISABLED",
+            "this server only accepts NeoID sign-in",
+        ));
+    }
     let email = normalize_email(&req.email)?;
     let device = req.device.validate()?;
 

@@ -57,8 +57,12 @@ import javax.inject.Inject
 data class AuthUiState(
     val isLoading: Boolean = false,
     val error: String? = null,
+    val localLoginEnabled: Boolean = true,
     val neoidEnabled: Boolean = false
-)
+) {
+    /** False when the server accepts neither password nor NeoID. */
+    val hasAuthMethod: Boolean get() = localLoginEnabled || neoidEnabled
+}
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
@@ -95,10 +99,14 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun checkNeoId(serverUrl: String) {
+    fun checkLoginOptions(serverUrl: String) {
         viewModelScope.launch {
-            val enabled = authRepository.isNeoIdEnabled(serverUrl).getOrDefault(false)
-            _uiState.value = _uiState.value.copy(neoidEnabled = enabled)
+            val providers = authRepository.availableAuthProviders(serverUrl).getOrNull()
+                ?: return@launch
+            _uiState.value = _uiState.value.copy(
+                localLoginEnabled = providers.contains("local_password"),
+                neoidEnabled = providers.contains("oidc_neoid")
+            )
         }
     }
 
@@ -134,7 +142,7 @@ fun AuthScreen(
     var password by remember { mutableStateOf("") }
 
     LaunchedEffect(serverUrl) {
-        viewModel.checkNeoId(serverUrl)
+        viewModel.checkLoginOptions(serverUrl)
     }
 
     Column(
@@ -158,20 +166,22 @@ fun AuthScreen(
         )
         Spacer(Modifier.height(24.dp))
 
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            SegmentedButton(
-                selected = !isRegister,
-                onClick = { isRegister = false },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
-            ) { Text(stringResource(R.string.auth_sign_in)) }
-            SegmentedButton(
-                selected = isRegister,
-                onClick = { isRegister = true },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-            ) { Text(stringResource(R.string.auth_create_account)) }
-        }
+        if (state.localLoginEnabled) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = !isRegister,
+                    onClick = { isRegister = false },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                ) { Text(stringResource(R.string.auth_sign_in)) }
+                SegmentedButton(
+                    selected = isRegister,
+                    onClick = { isRegister = true },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                ) { Text(stringResource(R.string.auth_create_account)) }
+            }
 
-        Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
+        }
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -198,75 +208,63 @@ fun AuthScreen(
         }
         Spacer(Modifier.height(12.dp))
 
-        if (isRegister) {
+        if (state.localLoginEnabled) {
+            if (isRegister) {
+                OutlinedTextField(
+                    value = displayName,
+                    onValueChange = { displayName = it },
+                    label = { Text(stringResource(R.string.auth_your_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+
             OutlinedTextField(
-                value = displayName,
-                onValueChange = { displayName = it },
-                label = { Text(stringResource(R.string.auth_your_name)) },
+                value = email,
+                onValueChange = { email = it },
+                label = { Text(stringResource(R.string.auth_email)) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(12.dp))
-        }
 
-        OutlinedTextField(
-            value = email,
-            onValueChange = { email = it },
-            label = { Text(stringResource(R.string.auth_email)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text(stringResource(R.string.auth_password)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth()
+            )
 
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text(stringResource(R.string.auth_password)) },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.fillMaxWidth()
-        )
+            Spacer(Modifier.height(20.dp))
 
-        if (state.error != null) {
-            Spacer(Modifier.height(12.dp))
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+            Button(
+                onClick = { viewModel.submit(isRegister, serverUrl, email, password, displayName) },
+                enabled = !state.isLoading && email.isNotBlank() && password.length >= 8 &&
+                    (!isRegister || displayName.isNotBlank()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
             ) {
-                Text(
-                    text = state.error.orEmpty(),
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        Button(
-            onClick = { viewModel.submit(isRegister, serverUrl, email, password, displayName) },
-            enabled = !state.isLoading && email.isNotBlank() && password.length >= 8 &&
-                (!isRegister || displayName.isNotBlank()),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-        ) {
-            if (state.isLoading) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircularProgressIndicator(
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.height(20.dp)
+                if (state.isLoading) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.height(20.dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        stringResource(
+                            if (isRegister) R.string.auth_create_account else R.string.auth_sign_in
+                        )
                     )
                 }
-            } else {
-                Text(
-                    stringResource(
-                        if (isRegister) R.string.auth_create_account else R.string.auth_sign_in
-                    )
-                )
             }
         }
 
@@ -284,6 +282,29 @@ fun AuthScreen(
                     .height(48.dp)
             ) {
                 Text(stringResource(R.string.auth_neoid))
+            }
+        }
+
+        if (!state.hasAuthMethod) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.auth_no_methods),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (state.error != null) {
+            Spacer(Modifier.height(12.dp))
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+            ) {
+                Text(
+                    text = state.error.orEmpty(),
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(12.dp)
+                )
             }
         }
     }

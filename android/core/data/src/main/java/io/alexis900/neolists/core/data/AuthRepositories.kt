@@ -192,11 +192,12 @@ class AuthRepositoryImpl @Inject constructor(
         stored.toDomain()
     }
 
-    override suspend fun isNeoIdEnabled(serverUrl: String): Result<Boolean> = runCatching {
-        val baseUrl = Validation.normalizeServerUrl(serverUrl).getOrThrow()
-        dynamicBaseUrl.setBaseUrl(baseUrl)
-        api.neoidConfig().enabled
-    }
+    override suspend fun availableAuthProviders(serverUrl: String): Result<List<String>> =
+        runCatching {
+            val baseUrl = Validation.normalizeServerUrl(serverUrl).getOrThrow()
+            dynamicBaseUrl.setBaseUrl(baseUrl)
+            api.serverMeta().authProviders
+        }
 
     override suspend fun linkedAuthProviders(): Result<List<String>> = runCatching {
         api.authMethods().providers

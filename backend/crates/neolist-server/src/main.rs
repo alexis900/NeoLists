@@ -3,7 +3,7 @@ use std::{env, fs, net::SocketAddr, sync::Arc};
 use neolist_api::{
     build_router,
     mail::MailGateway,
-    state::{ApiConfig, AppState, RegistrationMode},
+    state::{ApiConfig, AppState, AuthMode, RegistrationMode},
 };
 use neolist_auth::{
     neoid::{NeoIdClient, NeoIdConfig},
@@ -37,6 +37,7 @@ struct DatabaseSection {
 #[derive(Debug, Default, Deserialize)]
 struct AuthSection {
     registration_mode: Option<String>,
+    auth_mode: Option<String>,
     access_token_ttl_seconds: Option<i64>,
     refresh_token_ttl_days: Option<i64>,
     jwt_issuer: Option<String>,
@@ -128,6 +129,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => RegistrationMode::Open,
     };
 
+    let auth_mode = AuthMode::parse(
+        env::var("NEOLIST_AUTH_MODE")
+            .ok()
+            .or_else(|| file_cfg.auth.as_ref().and_then(|a| a.auth_mode.clone()))
+            .as_deref(),
+    );
+
     let max_sync_batch_size = file_cfg
         .server
         .as_ref()
@@ -179,6 +187,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
+    if auth_mode == AuthMode::NeoId && neoid.is_none() {
+        return Err(
+            "NEOLIST_AUTH_MODE=neoid needs NEOLIST_NEODID_ISSUER and NEOLIST_NEODID_CLIENT_ID; \
+             otherwise nobody could sign in"
+                .into(),
+        );
+    }
+
     let mail_gateway = {
         let url = env::var("NEOLIST_MAIL_GATEWAY_URL")
             .ok()
@@ -216,6 +232,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         password_provider: LocalPasswordProvider,
         config: ApiConfig {
             registration_mode: reg_mode,
+            auth_mode,
             refresh_token_ttl_days: refresh_ttl,
             max_sync_batch_size,
         },
