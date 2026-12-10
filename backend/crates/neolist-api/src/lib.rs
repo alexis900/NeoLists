@@ -2,6 +2,7 @@ pub mod avatars;
 pub mod error;
 pub mod extractors;
 pub mod mail;
+pub mod rate_limit;
 pub mod routes;
 pub mod state;
 
@@ -121,6 +122,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/readyz", get(readyz))
         .nest("/v1", v1)
         .layer(RequestBodyLimitLayer::new(1024 * 1024))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            rate_limit::guard,
+        ))
         .layer(TraceLayer::new_for_http())
         .layer(CorsLayer::permissive())
         .with_state(state)
@@ -153,6 +158,7 @@ mod tests {
             neoid: neoid.map(Arc::new),
             mail_gateway: None,
             avatars: crate::avatars::AvatarCache::default(),
+            rate_limiter: crate::rate_limit::RateLimiter::default(),
             sync_events: tokio::sync::broadcast::channel(4).0,
         }
     }

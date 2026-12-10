@@ -7,10 +7,11 @@ members = [
     "crates/neolist-sync",
     "crates/neolist-api",
     "crates/neolist-server",
+    "crates/neolist-admin",
 ]
 
 [workspace.package]
-version = "0.14.1"
+version = "0.15.0"
 edition = "2021"
 license = "Apache-2.0"
 

@@ -98,6 +98,25 @@ scopes). Solo existe si NeoID está configurado.
 Recibe `{code, code_verifier, nonce, device}` de la app, canjea en NeoID, valida el ID token
 (RS256, issuer, audience, nonce), aprovisiona o enlaza la identidad y emite tokens propios.
 
+## Límites de peticiones
+
+Las rutas que cuestan una comprobación de credenciales, un intercambio con NeoID o un lote de
+escrituras usan un token bucket en memoria: por IP en las anónimas y por token en las autenticadas.
+Al agotar el cupo responden `429` con `Retry-After` en segundos:
+
+```json
+{ "error": { "code": "RATE_LIMITED", "message": "too many requests; retry later" } }
+```
+
+| Ruta | Límite |
+|---|---|
+| `POST /v1/auth/login`, `/v1/auth/register`, `/v1/auth/neoid/exchange` | 10/min |
+| `POST /v1/auth/refresh` | 30/min |
+| `POST /v1/invitations/accept` | 10/min |
+| `POST /v1/sync/push` | 300/min |
+
+El resto, incluidas las lecturas y `/v1/auth/avatar`, no tiene límite propio.
+
 ## Workspaces, miembros e invitaciones
 
 | Método y ruta | Permiso | Notas |

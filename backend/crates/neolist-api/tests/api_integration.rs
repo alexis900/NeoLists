@@ -18,6 +18,13 @@ async fn setup_app() -> Option<Router> {
     setup_app_with_mode(AuthMode::Both).await
 }
 
+/// The suite truncates shared tables, so database tests must not overlap.
+static DB_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+async fn lock_database() -> tokio::sync::MutexGuard<'static, ()> {
+    DB_LOCK.lock().await
+}
+
 async fn setup_app_with_mode(auth_mode: AuthMode) -> Option<Router> {
     let _ = tracing_subscriber::fmt()
         .with_env_filter("neolist_api=debug,neolist_sync=debug,sqlx=info")
@@ -63,6 +70,7 @@ async fn setup_app_with_mode(auth_mode: AuthMode) -> Option<Router> {
         neoid: None,
         mail_gateway: None,
         avatars: neolist_api::avatars::AvatarCache::default(),
+        rate_limiter: neolist_api::rate_limit::RateLimiter::default(),
         sync_events: tokio::sync::broadcast::channel(16).0,
     };
 
@@ -130,6 +138,7 @@ async fn register_user(app: &Router, email: &str, name: &str) -> (Uuid, Uuid, St
 
 #[tokio::test]
 async fn full_couple_sync_isolation_and_conflict_flow() {
+    let _database = lock_database().await;
     let Some(app) = setup_app().await else {
         return;
     };
@@ -1261,6 +1270,7 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
 
 #[tokio::test]
 async fn neoid_only_mode_rejects_local_credentials() {
+    let _database = lock_database().await;
     let Some(app) = setup_app_with_mode(AuthMode::NeoId).await else {
         return;
     };
@@ -1314,5 +1324,51 @@ async fn neoid_only_mode_rejects_local_credentials() {
             .unwrap()
             .contains(&json!("local_password")),
         "meta still advertises the password provider: {meta}"
+    );
+}
+
+#[tokio::test]
+async fn repeated_login_attempts_are_rate_limited() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+
+    let body = json!({
+        "email": "nadie@example.test",
+        "password": "wrong-password",
+        "device": {
+            "id": Uuid::now_v7(),
+            "name": "Test Android",
+            "platform": "android",
+            "app_version": "0.1.0"
+        }
+    });
+
+    // The budget is ten attempts per minute; the eleventh is refused.
+    for attempt in 1..=10 {
+        let (status, _) = json_req(
+            &app,
+            Method::POST,
+            "/v1/auth/login",
+            None,
+            Some(body.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "attempt {attempt}");
+    }
+
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/v1/auth/login")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .expect("request");
+    let response = app.clone().oneshot(request).await.expect("response");
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(
+        response.headers().contains_key(header::RETRY_AFTER),
+        "missing Retry-After: {:?}",
+        response.headers()
     );
 }

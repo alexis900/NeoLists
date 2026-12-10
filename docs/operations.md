@@ -4,7 +4,7 @@
 
 | Elemento | Valor |
 |---|---|
-| Backend | `0.14.1`, binario `neolist-server` |
+| Backend | `0.15.0`, binario `neolist-server` |
 | Base de datos | PostgreSQL 16+; migraciones embebidas y aplicadas al arrancar |
 | Proxy | Caddy global del homelab; TLS con CA interna |
 | Host | `neolist.home.arpa` (fallback `https://10.0.1.10/neolist`) |
@@ -80,6 +80,50 @@ con NeoID", leyendo `auth_providers` de `/v1/meta`.
 
 El despliegue del homelab usa `neoid`; volver a `both` es cambiar la variable y recrear el contenedor.
 
+## Rescate (break-glass)
+
+Con `NEOLIST_AUTH_MODE=neoid` nadie entra sin NeoID: si el emisor no arranca, cambias el issuer o se
+pierde el enlace, hay que abrir una puerta temporal. Todo esto se ejecuta desde el host, sin depender
+de que la API responda.
+
+1. Comprueba el emisor:
+
+   ```bash
+   curl -fsk https://neoid.home.arpa/readyz && echo ok
+   ```
+
+2. Abre el login local y recrea el servidor:
+
+   ```bash
+   cd backend
+   sed -i 's/^NEOLIST_AUTH_MODE=.*/NEOLIST_AUTH_MODE=both/' .env
+   docker compose up -d neolist-server
+   ```
+
+3. Si no recuerdas la contraseña, emite una nueva. La herramienta vive en la imagen y habla con
+   PostgreSQL directamente, así que funciona aunque la API esté caída:
+
+   ```bash
+   docker exec neolist-neolist-server-1 neolist-admin list
+   docker exec neolist-neolist-server-1 neolist-admin set-password alexandermpf77@gmail.com
+   ```
+
+   Imprime la contraseña una sola vez y guarda su hash Argon2id en `auth_identities`. No hay cambio
+   de contraseña en la app: para rotarla, vuelve a ejecutar el comando.
+
+4. Entra en la app con email y contraseña. El resto de la sesión y de los datos es idéntico al login
+   con NeoID: NeoList emite siempre sus propios tokens.
+
+5. Cuando NeoID vuelva, confirma que el login con NeoID funciona y cierra la puerta:
+
+   ```bash
+   sed -i 's/^NEOLIST_AUTH_MODE=.*/NEOLIST_AUTH_MODE=neoid/' .env
+   docker compose up -d neolist-server
+   ```
+
+Una cuenta con `status = disabled` no puede recibir contraseña; reactívala antes con
+`UPDATE users SET status = 'active' WHERE email = '...'`.
+
 ## Gateway de correo
 
 NeoList solo envía invitaciones cuando están configurados `NEOLIST_MAIL_GATEWAY_URL` y
@@ -96,9 +140,10 @@ y auditoría. Si falla, la invitación sigue válida y la app muestra el código
 | Estado de sync | Píldora de la barra superior y **Spaces → About** |
 | Logs | `tracing` del binario; sin tokens ni PII |
 | Métricas | No hay `/metrics`; pendiente en M4 junto con la auditoría |
+| Límites | `429 RATE_LIMITED` con `Retry-After` en login, registro, exchange, refresh, invitaciones y push |
 
 ## Pendiente
 
-- Rate limiting, auditoría de eventos y compactación de tombstones (M4).
+- Auditoría de eventos y compactación de tombstones (M4); el rate limiting ya está activo.
 - Guía de despliegue con Compose y Caddy para el backend.
 - Prueba de restauración documentada como puerta de release.
