@@ -251,3 +251,27 @@ CREATE TABLE sync_operation_ledger (
 );
 
 CREATE INDEX idx_sync_ledger_processed_at ON sync_operation_ledger (processed_at);
+
+-- Tombstones are purged after the retention window; the highest purged
+-- server_seq becomes the floor below which clients must resynchronise.
+CREATE TABLE sync_compaction (
+    id                   SMALLINT PRIMARY KEY CHECK (id = 1),
+    compacted_server_seq BIGINT NOT NULL DEFAULT 0,
+    compacted_at         TIMESTAMPTZ
+);
+
+INSERT INTO sync_compaction (id) VALUES (1);
+
+CREATE TABLE audit_events (
+    id          UUID PRIMARY KEY,
+    actor_id    UUID REFERENCES users(id) ON DELETE SET NULL,
+    action      TEXT NOT NULL,
+    target_type TEXT,
+    target_id   UUID,
+    detail      JSONB NOT NULL DEFAULT '{}'::jsonb,
+    ip          TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_audit_events_created_at ON audit_events (created_at DESC);
+CREATE INDEX idx_audit_events_actor ON audit_events (actor_id, created_at DESC);
