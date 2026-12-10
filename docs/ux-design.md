@@ -1,18 +1,19 @@
-# NeoList — UX & Material 3 Design Specification
+# Diseño de experiencia y Material 3
 
-## 1. Visual Identity: Neo Palette in Material 3
+## Identidad visual
 
-NeoList is a native **Jetpack Compose + Material 3** Android app that translates the Neo ecosystem's calm, high-contrast emerald/sage palette (`NeoUI` tokens) directly into Material 3 `ColorScheme` roles.
+App nativa en Jetpack Compose + Material 3 que traduce la paleta fría y de alto contraste del
+ecosistema Neo (`NeoUI`) a roles de `ColorScheme`, sin compartir código con NeoUI.
 
-### 1.1 Material 3 Color Token Mapping
+### Mapeo de tokens
 
-| Material 3 Role | Light Theme (Hex) | Dark Theme (Hex) | Neo Source Token |
+| Rol Material 3 | Claro | Oscuro | Token Neo de origen |
 |---|---|---|---|
 | `primary` | `#176B58` | `#4FB79B` | `--neo-color-accent` |
 | `onPrimary` | `#FFFFFF` | `#06110D` | `--neo-color-accent-contrast` |
 | `primaryContainer` | `#CFE7DF` | `#0F5143` | `--neo-primitive-green-100` / `800` |
 | `onPrimaryContainer` | `#0B3B31` | `#E4F1ED` | `--neo-primitive-green-900` / `50` |
-| `secondary` | `#3F514A` | `#8FA79D` | `--neo-text-secondary` / `muted` |
+| `secondary` | `#3F514A` | `#8FA79D` | `--neo-text-secondary` |
 | `secondaryContainer` | `#EDF3F0` | `#1B2823` | `--neo-surface-muted` |
 | `background` | `#F6F8F7` | `#0E1512` | `--neo-surface-canvas` |
 | `surface` | `#FFFFFF` | `#16201C` | `--neo-surface-raised` |
@@ -24,33 +25,37 @@ NeoList is a native **Jetpack Compose + Material 3** Android app that translates
 | `error` | `#B3261E` | `#FFB4AB` | `--neo-color-danger` |
 | `errorContainer` | `#FBE7E5` | `#2B1715` | `--neo-color-danger-subtle` |
 
-- **Dynamic Color (`Material You`):** Disabled by default so NeoList retains Neo's crisp emerald identity out of the box, with a user toggle in Settings.
-- **Shapes:** Material 3 rounded geometry aligned with Neo radii (`small = 8.dp`, `medium = 12.dp`, `large = 16.dp`, `extraLarge = 24.dp`).
+- **Color dinámico** desactivado por defecto para conservar la identidad esmeralda; conmutable en
+  ajustes.
+- **Formas:** radios Neo (`small 8.dp`, `medium 12.dp`, `large 16.dp`, `extraLarge 24.dp`).
 
----
+## Principios de uso
 
-## 2. Core UX Principles for Couples
+1. **Captura sin fricción.** Abrir la app y añadir tarea o ítem en dos toques: FAB → hoja inferior
+   con campo autoenfocado, selector de espacio (`Personal` / `Home`) y chips rápidos (`Hoy`,
+   `Asignar a mi pareja`).
+2. **Cambio de espacio inmediato.** Píldora de workspace en la barra superior (`All | Personal |
+   Home` con avatar); icono de candado o persona para lo privado y de grupo para lo compartido.
+3. **Autoría y asignación claras.** Chips con iniciales, "Added by Sam" y acción "Claim / Assign to
+   me" en tareas sin asignar.
+4. **Listas pensadas para la compra.** `kind = shopping` agrupa lo marcado en una sección
+   colapsable; cantidad inline (`2 L`, `500g`); marcado con háptica.
+5. **Sync discreto.** Nube con check si está al día, spinner al sincronizar, píldora ámbar
+   `Offline · 3 pending` si hay cambios sin conexión; nunca un banner permanente.
+6. **Sin hinchazón de gestión de proyectos.** Sin Gantt, kanban, story points ni árboles de permisos.
 
-1. **Zero-Friction Capture:** Opening the app lets you add a task or grocery item in **2 taps** via a persistent Material 3 `FloatingActionButton` -> `ModalBottomSheet` with auto-focused text field, workspace pill (`Personal` vs `Home`), and quick chips (`Today`, `Assign to Partner`).
-2. **Instant Space Switching (No Deep Menus):**
-   - Top app bar features a clean **Workspace Switcher Pill** (`All` | `Personal` | `Home` + subtle partner avatar indicator).
-   - Clear visual distinction so a user always knows whether an item is private (`Personal` lock/person icon) or shared (`Home` people badge).
-3. **Clear Ownership & Partner Attribution:**
-   - Tasks in shared spaces show compact avatar/initials chips (`Alex`, `Sam`, or `Anyone`) and subtle attribution (`Added by Sam`).
-   - One-tap "Claim / Assign to me" chip on unassigned shared tasks.
-4. **Purpose-Built Shopping & Household Lists:**
-   - Lists with `kind = shopping` auto-group checked items into a collapsible *"Checked (N)"* section at the bottom, keeping active items clean and enabling instant re-check next week.
-   - Quantity pill (`2 L`, `500g`) inline on the trailing side; single tap toggles check with optimistic haptic feedback.
-5. **Calm Sync Visibility:**
-   - Top bar displays a compact status icon/chip only when relevant: subtle cloud-check when synced, spinner when pushing/pulling, amber offline pill (`Offline · 3 pending`) when disconnected, or error badge if action needed.
-6. **Avoid Project-Management Bloat:**
-   - No Gantt charts, Kanban swimlanes, story points, or nested permission trees. Keep surfaces focused on *Today*, *Tasks*, *Lists*, and *Spaces*.
+## Navegación
 
----
+Barra inferior con tres destinos:
 
-## 3. Primary Navigation Architecture (Material 3)
+1. **Tasks** — filtros `Today`, `Upcoming`, `Completed` y filtro por espacio.
+2. **Lists** — tarjetas de listas personales y compartidas (compra, maleta, tareas del fin de
+   semana).
+3. **Spaces** — ajustes de espacios, invitaciones por código o enlace, diagnóstico de sync,
+   servidor y cuenta.
 
-Bottom `NavigationBar` (3 concise top-level destinations):
-1. **Tasks** (`Today` / `Upcoming` / `Completed` filter chips + workspace filter)
-2. **Lists** (Card grid/list of personal & shared lists: Groceries, Packing, Weekend Chores)
-3. **Spaces** (Personal & Shared workspace settings, invite partner via code/link/QR, sync diagnostics, server & account settings)
+## Accesibilidad
+
+- Contraste AA en ambos temas; el color nunca es el único indicador de estado.
+- Objetivos táctiles de 48 dp, etiquetas semánticas en iconos y estado de sync anunciado.
+- Texto escalable sin truncar títulos críticos; foco visible en navegación con teclado.
