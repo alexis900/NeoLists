@@ -249,6 +249,9 @@ Devuelve deltas de todos los workspaces con membresía activa (`server_seq > cur
 - **Subtareas:** `parent_task_id` en el mismo workspace, un solo nivel; borrar el padre genera
   tombstones con nuevo `server_seq`.
 - **Recurrencia:** `daily`, `weekdays`, `weekly`, `monthly`, `yearly`; requiere `due_at`.
+- **Hábitos:** la tarea lleva `is_habit`, `habit_kind` (`build`/`quit`), `habit_target` y
+  `habit_unit`; el progreso viaja en `changes.habit_entries` (`task_id`, `entry_date`, `amount`).
+  Las entradas son solo de inserción: `create` y `delete`, sin `update`.
 - **Cursor antiguo:** si el cursor queda por debajo del suelo de compactación (retención de
   tombstones de 90 días), devuelve `full_resync_required: true` y `next_cursor` con ese suelo. El
   cliente vacía su copia local (respetando la cola de operaciones pendientes) y repite la petición con

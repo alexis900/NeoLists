@@ -21,4 +21,5 @@
     <string name="widget_add">Nueva tarea</string>
     <string name="shortcut_new_task">Nueva tarea</string>
     <string name="local_network_denied">NeoList necesita acceso a la red local para conectar con tu servidor.</string>
+    <string name="tab_habits">Hábitos</string>
 </resources>

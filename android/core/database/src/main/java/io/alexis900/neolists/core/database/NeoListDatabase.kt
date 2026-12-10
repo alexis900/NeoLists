@@ -23,9 +23,10 @@ import javax.inject.Singleton
         LabelEntity::class,
         SyncOperationEntity::class,
         SyncStateEntity::class,
-        SyncConflictEntity::class
+        SyncConflictEntity::class,
+        HabitEntryEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class NeoListDatabase : RoomDatabase() {
@@ -39,6 +40,8 @@ abstract class NeoListDatabase : RoomDatabase() {
     abstract fun syncResetDao(): SyncResetDao
 
     abstract fun exportDao(): ExportDao
+
+    abstract fun habitDao(): HabitDao
 }
 
 @Module
@@ -54,7 +57,8 @@ object DatabaseModule {
                 MIGRATION_3_4,
                 MIGRATION_4_5,
                 MIGRATION_5_6,
-                MIGRATION_6_7
+                MIGRATION_6_7,
+                MIGRATION_7_8
             )
             .fallbackToDestructiveMigration()
             .build()
@@ -82,6 +86,9 @@ object DatabaseModule {
 
     @Provides
     fun provideExportDao(db: NeoListDatabase): ExportDao = db.exportDao()
+
+    @Provides
+    fun provideHabitDao(db: NeoListDatabase): HabitDao = db.habitDao()
 }
 
 /** Adds workspace labels and the task label-id column without discarding local data. */
@@ -155,6 +162,42 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
             "ALTER TABLE `workspace_members` ADD COLUMN `hasAvatar` INTEGER NOT NULL DEFAULT 0"
+        )
+    }
+}
+
+/** Adds habits: the task flags plus the append-only progress entries. */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `isHabit` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `habitKind` TEXT NOT NULL DEFAULT 'build'")
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `habitTarget` INTEGER")
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `habitUnit` TEXT")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `habit_entries` (
+                `id` TEXT NOT NULL,
+                `workspaceId` TEXT NOT NULL,
+                `taskId` TEXT NOT NULL,
+                `entryDate` TEXT NOT NULL,
+                `amount` INTEGER NOT NULL,
+                `createdByUserId` TEXT NOT NULL,
+                `createdAtMillis` INTEGER NOT NULL,
+                `updatedAtMillis` INTEGER NOT NULL,
+                `deletedAtMillis` INTEGER,
+                `serverSeq` INTEGER NOT NULL,
+                `localSyncState` TEXT NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_habit_entries_taskId_entryDate` " +
+                "ON `habit_entries` (`taskId`, `entryDate`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_habit_entries_workspaceId` " +
+                "ON `habit_entries` (`workspaceId`)"
         )
     }
 }

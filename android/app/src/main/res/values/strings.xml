@@ -21,4 +21,5 @@
     <string name="widget_add">New task</string>
     <string name="shortcut_new_task">New task</string>
     <string name="local_network_denied">NeoList needs local network access to reach your server.</string>
+    <string name="tab_habits">Habits</string>
 </resources>

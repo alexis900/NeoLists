@@ -26,6 +26,12 @@ struct TaskPayload {
     recurrence: Option<Option<String>>,
     position: Option<f64>,
     label_ids: Option<Vec<Uuid>>,
+    is_habit: Option<bool>,
+    habit_kind: Option<String>,
+    #[serde(default, deserialize_with = "super::deserialize_double_option")]
+    habit_target: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "super::deserialize_double_option")]
+    habit_unit: Option<Option<String>>,
 }
 
 pub(super) async fn apply_task_op(
@@ -113,15 +119,40 @@ pub(super) async fn apply_task_op(
             } else {
                 (None, None)
             };
+            let is_habit = payload.is_habit.unwrap_or(false);
+            let habit_kind = match payload.habit_kind.as_deref() {
+                Some("build") | None => "build".to_string(),
+                Some("quit") => "quit".to_string(),
+                Some(_) => {
+                    return Ok(rejected(
+                        op.operation_id,
+                        "VALIDATION_ERROR",
+                        "habit_kind must be build or quit",
+                    ))
+                }
+            };
+            let habit_target = payload.habit_target.flatten();
+            if let Some(target) = habit_target {
+                if !(1..=100_000).contains(&target) {
+                    return Ok(rejected(
+                        op.operation_id,
+                        "VALIDATION_ERROR",
+                        "habit_target must be between 1 and 100000",
+                    ));
+                }
+            }
+            let habit_unit = payload.habit_unit.clone().flatten();
 
             let inserted = sqlx::query_as::<_, (i64, i64)>(
                 r#"
                 INSERT INTO tasks (
                     id, workspace_id, created_by_user_id, assigned_to_user_id, updated_by_user_id,
                     title, notes, status, priority, due_at, completed_at, completed_by_user_id,
-                    position, parent_task_id, recurrence
+                    position, parent_task_id, recurrence, is_habit, habit_kind, habit_target,
+                    habit_unit
                 )
-                VALUES ($1, $2, $3, $4, $3, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                VALUES ($1, $2, $3, $4, $3, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+                        $15, $16, $17, $18)
                 ON CONFLICT (id) DO NOTHING
                 RETURNING version, server_seq
                 "#,
@@ -140,6 +171,10 @@ pub(super) async fn apply_task_op(
             .bind(position)
             .bind(parent_task_id)
             .bind(recurrence.as_deref())
+            .bind(is_habit)
+            .bind(&habit_kind)
+            .bind(habit_target)
+            .bind(&habit_unit)
             .fetch_optional(&mut **tx)
             .await?;
 
@@ -263,6 +298,34 @@ pub(super) async fn apply_task_op(
                     return Ok(rejected(op.operation_id, "VALIDATION_ERROR", message));
                 }
             }
+            let new_is_habit = payload.is_habit.unwrap_or(current.is_habit);
+            let new_habit_kind = match payload.habit_kind.as_deref() {
+                Some("build") => "build".to_string(),
+                Some("quit") => "quit".to_string(),
+                Some(_) => {
+                    return Ok(rejected(
+                        op.operation_id,
+                        "VALIDATION_ERROR",
+                        "habit_kind must be build or quit",
+                    ))
+                }
+                None => current.habit_kind.clone(),
+            };
+            let new_habit_target = payload.habit_target.unwrap_or(current.habit_target);
+            if let Some(target) = new_habit_target {
+                if !(1..=100_000).contains(&target) {
+                    return Ok(rejected(
+                        op.operation_id,
+                        "VALIDATION_ERROR",
+                        "habit_target must be between 1 and 100000",
+                    ));
+                }
+            }
+            let new_habit_unit = payload
+                .habit_unit
+                .clone()
+                .unwrap_or_else(|| current.habit_unit.clone());
+
             let (completed_at, completed_by) = if new_status == "completed" {
                 (
                     current.completed_at.or_else(|| Some(Utc::now())),
@@ -287,6 +350,10 @@ pub(super) async fn apply_task_op(
                 new_parent,
                 new_recurrence.as_deref(),
                 new_position,
+                new_is_habit,
+                &new_habit_kind,
+                new_habit_target,
+                new_habit_unit.as_deref(),
             )
             .await?;
 
@@ -518,7 +585,8 @@ async fn fetch_task(
         r#"
         SELECT id, workspace_id, created_by_user_id, assigned_to_user_id, parent_task_id, recurrence, updated_by_user_id,
                title, notes, status, priority, due_at, completed_at, completed_by_user_id,
-               position, version, server_seq, created_at, updated_at, deleted_at
+               position, version, server_seq, created_at, updated_at, deleted_at,
+               is_habit, habit_kind, habit_target, habit_unit
         FROM tasks WHERE id = $1 AND workspace_id = $2
         "#,
     )
@@ -538,7 +606,8 @@ async fn fetch_task_for_update(
         r#"
         SELECT id, workspace_id, created_by_user_id, assigned_to_user_id, parent_task_id, recurrence, updated_by_user_id,
                title, notes, status, priority, due_at, completed_at, completed_by_user_id,
-               position, version, server_seq, created_at, updated_at, deleted_at
+               position, version, server_seq, created_at, updated_at, deleted_at,
+               is_habit, habit_kind, habit_target, habit_unit
         FROM tasks WHERE id = $1 AND workspace_id = $2 FOR UPDATE
         "#,
     )
@@ -565,6 +634,10 @@ async fn fetch_updated_task(
     parent_task_id: Option<Uuid>,
     recurrence: Option<&str>,
     position: f64,
+    is_habit: bool,
+    habit_kind: &str,
+    habit_target: Option<i32>,
+    habit_unit: Option<&str>,
 ) -> Result<Task, sqlx::Error> {
     let row = sqlx::query_as::<_, TaskRow>(
         r#"
@@ -581,6 +654,10 @@ async fn fetch_updated_task(
             parent_task_id = $11,
             recurrence = $12,
             position = $13,
+            is_habit = $14,
+            habit_kind = $15,
+            habit_target = $16,
+            habit_unit = $17,
             version = version + 1,
             server_seq = nextval('sync_global_seq'),
             updated_at = now()
@@ -588,7 +665,7 @@ async fn fetch_updated_task(
         RETURNING id, workspace_id, created_by_user_id, assigned_to_user_id, parent_task_id,
                   recurrence, updated_by_user_id, title, notes, status, priority, due_at,
                   completed_at, completed_by_user_id, position, version, server_seq, created_at,
-                  updated_at, deleted_at
+                  updated_at, deleted_at, is_habit, habit_kind, habit_target, habit_unit
         "#,
     )
     .bind(id)
@@ -604,6 +681,10 @@ async fn fetch_updated_task(
     .bind(parent_task_id)
     .bind(recurrence)
     .bind(position)
+    .bind(is_habit)
+    .bind(habit_kind)
+    .bind(habit_target)
+    .bind(habit_unit)
     .fetch_one(&mut **tx)
     .await?;
     Ok(row.into())
@@ -617,6 +698,10 @@ pub(crate) struct TaskRow {
     pub assigned_to_user_id: Option<Uuid>,
     pub parent_task_id: Option<Uuid>,
     pub recurrence: Option<String>,
+    pub is_habit: bool,
+    pub habit_kind: String,
+    pub habit_target: Option<i32>,
+    pub habit_unit: Option<String>,
     pub updated_by_user_id: Uuid,
     pub title: String,
     pub notes: String,
@@ -642,6 +727,10 @@ impl From<TaskRow> for Task {
             assigned_to_user_id: r.assigned_to_user_id,
             parent_task_id: r.parent_task_id,
             recurrence: r.recurrence,
+            is_habit: r.is_habit,
+            habit_kind: r.habit_kind,
+            habit_target: r.habit_target,
+            habit_unit: r.habit_unit,
             updated_by_user_id: r.updated_by_user_id,
             title: r.title,
             notes: r.notes,

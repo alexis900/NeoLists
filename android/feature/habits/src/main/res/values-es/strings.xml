@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="habits_title">Hábitos</string>
+    <string name="habits_empty">Todavía no hay hábitos. Crea el primero abajo.</string>
+    <string name="habits_add">Añadir</string>
+    <string name="habits_relapse">Recaída</string>
+    <string name="habits_relapse_body">Se registra una recaída y la racha vuelve a empezar.</string>
+    <string name="habits_new">Nuevo hábito</string>
+    <string name="habits_name">Nombre</string>
+    <string name="habits_target">Objetivo diario</string>
+    <string name="habits_unit">Unidad (páginas…)</string>
+    <string name="habits_kind_build">Acumular</string>
+    <string name="habits_kind_quit">Evitar (recaídas)</string>
+    <string name="habits_create">Crear hábito</string>
+    <string name="habits_close">Cerrar</string>
+    <string name="habits_amount">Cantidad</string>
+    <string name="habits_amount_unit">Cantidad (%1$s)</string>
+    <string name="habits_progress">%1$d de %2$d %3$s</string>
+    <string name="habits_progress_plain">%1$d · racha %2$d</string>
+    <string name="habits_quit_clean">%1$d días limpio</string>
+    <string name="habits_quit_relapsed">%1$d recaídas · racha %2$d</string>
+    <string name="habits_period_day">Hoy</string>
+    <string name="habits_period_week">Semana</string>
+    <string name="habits_period_month">Mes</string>
+</resources>

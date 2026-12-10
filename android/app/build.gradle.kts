@@ -98,6 +98,7 @@ dependencies {
     implementation(project(":feature:auth"))
     implementation(project(":feature:workspaces"))
     implementation(project(":feature:tasks"))
+    implementation(project(":feature:habits"))
     implementation(project(":feature:lists"))
 
     implementation(libs.androidx.core.ktx)

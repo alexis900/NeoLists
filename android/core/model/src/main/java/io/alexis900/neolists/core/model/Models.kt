@@ -146,7 +146,11 @@ data class Task(
     val labelIds: List<String> = emptyList(),
     val parentTaskId: String? = null,
     val recurrence: TaskRecurrence? = null,
-    val deletedAtMillis: Long? = null
+    val deletedAtMillis: Long? = null,
+    val isHabit: Boolean = false,
+    val habitKind: HabitKind = HabitKind.BUILD,
+    val habitTarget: Int? = null,
+    val habitUnit: String? = null
 )
 
 /** A workspace-scoped tag that can be attached to tasks. */
@@ -214,4 +218,27 @@ data class TaskCompletionSummary(
     val today: Int = 0,
     val lastWeek: Int = 0,
     val lastMonth: Int = 0
+)
+
+/** `BUILD` accumulates progress; `QUIT` records relapses of something to avoid. */
+enum class HabitKind {
+    BUILD,
+    QUIT;
+
+    companion object {
+        fun fromWire(value: String?): HabitKind =
+            if (value.equals("quit", ignoreCase = true)) QUIT else BUILD
+    }
+}
+
+/** One recorded amount (or relapse) for a habit on a given day. */
+data class HabitEntry(
+    val id: String,
+    val workspaceId: String,
+    val taskId: String,
+    val entryDate: java.time.LocalDate,
+    val amount: Int,
+    val createdByUserId: String,
+    val createdAtMillis: Long,
+    val localSyncState: LocalSyncState
 )

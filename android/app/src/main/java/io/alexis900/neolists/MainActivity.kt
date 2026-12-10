@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.GroupWork
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -651,6 +652,17 @@ private fun HomeScaffold(
                     onClick = { selectedTab = 1 },
                     icon = {
                         Icon(
+                            Icons.Rounded.Repeat,
+                            contentDescription = stringResource(R.string.tab_habits)
+                        )
+                    },
+                    label = { Text(stringResource(R.string.tab_habits)) }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    icon = {
+                        Icon(
                             Icons.Rounded.FormatListBulleted,
                             contentDescription = stringResource(R.string.tab_lists)
                         )
@@ -658,8 +670,8 @@ private fun HomeScaffold(
                     label = { Text(stringResource(R.string.tab_lists)) }
                 )
                 NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
                     icon = {
                         Icon(
                             Icons.Rounded.GroupWork,
@@ -669,8 +681,8 @@ private fun HomeScaffold(
                     label = { Text(stringResource(R.string.tab_spaces)) }
                 )
                 NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
+                    selected = selectedTab == 4,
+                    onClick = { selectedTab = 4 },
                     icon = {
                         Icon(
                             Icons.Rounded.Settings,
@@ -689,8 +701,9 @@ private fun HomeScaffold(
         ) {
             when (selectedTab) {
                 0 -> TasksScreen(quickAddRequest = quickAddRequest)
-                1 -> ListsScreen()
-                2 -> WorkspacesScreen()
+                1 -> io.alexis900.neolists.feature.habits.HabitsScreen()
+                2 -> ListsScreen()
+                3 -> WorkspacesScreen()
                 else -> SettingsScreen(
                     appVersion = BuildConfig.VERSION_NAME,
                     appCommit = BuildConfig.GIT_COMMIT,

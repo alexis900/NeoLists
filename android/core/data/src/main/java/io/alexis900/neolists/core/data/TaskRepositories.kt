@@ -37,6 +37,7 @@ import io.alexis900.neolists.core.model.Label
 import io.alexis900.neolists.core.model.ListItem
 import io.alexis900.neolists.core.model.ListKind
 import io.alexis900.neolists.core.model.ServerInfo
+import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.LocalSyncState
 import io.alexis900.neolists.core.model.SyncConflictNotice
 import io.alexis900.neolists.core.model.SyncSummary
@@ -144,7 +145,11 @@ class TaskRepositoryImpl @Inject constructor(
         assignedToUserId: String?,
         labelIds: List<String>,
         parentTaskId: String?,
-        recurrence: TaskRecurrence?
+        recurrence: TaskRecurrence?,
+        isHabit: Boolean,
+        habitKind: HabitKind,
+        habitTarget: Int?,
+        habitUnit: String?
     ): Result<String> = runCatching {
         val cleanTitle = Validation.validateTaskTitle(title).getOrThrow()
         val userId = sessionStore.getStoredSession()?.userId ?: "local"
@@ -162,6 +167,10 @@ class TaskRepositoryImpl @Inject constructor(
             put("label_ids", JsonArray(cleanLabelIds.map(::JsonPrimitive)))
             put("parent_task_id", parentTaskId?.let(::JsonPrimitive) ?: JsonNull)
             put("recurrence", recurrence?.wire?.let(::JsonPrimitive) ?: JsonNull)
+            put("is_habit", isHabit)
+            put("habit_kind", if (habitKind == HabitKind.QUIT) "quit" else "build")
+            put("habit_target", habitTarget?.let(::JsonPrimitive) ?: JsonNull)
+            put("habit_unit", habitUnit?.let(::JsonPrimitive) ?: JsonNull)
         }
 
         db.withTransaction {
@@ -188,7 +197,11 @@ class TaskRepositoryImpl @Inject constructor(
                     localSyncState = LocalSyncState.PENDING_CREATE.name,
                     labelIds = encodeLabelIds(cleanLabelIds),
                     parentTaskId = parentTaskId,
-                    recurrence = recurrence?.wire
+                    recurrence = recurrence?.wire,
+                    isHabit = isHabit,
+                    habitKind = if (habitKind == HabitKind.QUIT) "quit" else "build",
+                    habitTarget = habitTarget,
+                    habitUnit = habitUnit
                 )
             )
             outboxDao.insert(
@@ -290,7 +303,11 @@ class TaskRepositoryImpl @Inject constructor(
         dueAtMillis: Long?,
         assignedToUserId: String?,
         labelIds: List<String>,
-        recurrence: TaskRecurrence?
+        recurrence: TaskRecurrence?,
+        isHabit: Boolean,
+        habitKind: HabitKind,
+        habitTarget: Int?,
+        habitUnit: String?
     ): Result<Unit> = runCatching {
         val cleanTitle = Validation.validateTaskTitle(title).getOrThrow()
         val userId = sessionStore.getStoredSession()?.userId ?: "local"
@@ -315,7 +332,11 @@ class TaskRepositoryImpl @Inject constructor(
                     updatedAtMillis = now,
                     localSyncState = nextState,
                     labelIds = encodeLabelIds(cleanLabelIds),
-                    recurrence = effectiveRecurrence?.wire
+                    recurrence = effectiveRecurrence?.wire,
+                    isHabit = isHabit,
+                    habitKind = if (habitKind == HabitKind.QUIT) "quit" else "build",
+                    habitTarget = habitTarget,
+                    habitUnit = habitUnit
                 )
             )
             val payload = buildJsonObject {
@@ -326,6 +347,10 @@ class TaskRepositoryImpl @Inject constructor(
                 put("assigned_to_user_id", assignedToUserId?.let(::JsonPrimitive) ?: JsonNull)
                 put("label_ids", JsonArray(cleanLabelIds.map(::JsonPrimitive)))
                 put("recurrence", effectiveRecurrence?.wire?.let(::JsonPrimitive) ?: JsonNull)
+                put("is_habit", isHabit)
+                put("habit_kind", if (habitKind == HabitKind.QUIT) "quit" else "build")
+                put("habit_target", habitTarget?.let(::JsonPrimitive) ?: JsonNull)
+                put("habit_unit", habitUnit?.let(::JsonPrimitive) ?: JsonNull)
             }
             outboxDao.insert(
                 SyncOperationEntity(

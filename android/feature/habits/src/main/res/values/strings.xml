@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="habits_title">Habits</string>
+    <string name="habits_empty">No habits yet. Create the first one below.</string>
+    <string name="habits_add">Add</string>
+    <string name="habits_relapse">Relapse</string>
+    <string name="habits_relapse_body">Records a relapse and restarts the streak.</string>
+    <string name="habits_new">New habit</string>
+    <string name="habits_name">Name</string>
+    <string name="habits_target">Daily goal</string>
+    <string name="habits_unit">Unit (pages…)</string>
+    <string name="habits_kind_build">Build</string>
+    <string name="habits_kind_quit">Quit (relapses)</string>
+    <string name="habits_create">Create habit</string>
+    <string name="habits_close">Close</string>
+    <string name="habits_amount">Amount</string>
+    <string name="habits_amount_unit">Amount (%1$s)</string>
+    <string name="habits_progress">%1$d of %2$d %3$s</string>
+    <string name="habits_progress_plain">%1$d · streak %2$d</string>
+    <string name="habits_quit_clean">%1$d days clean</string>
+    <string name="habits_quit_relapsed">%1$d relapses · streak %2$d</string>
+    <string name="habits_period_day">Today</string>
+    <string name="habits_period_week">Week</string>
+    <string name="habits_period_month">Month</string>
+</resources>
