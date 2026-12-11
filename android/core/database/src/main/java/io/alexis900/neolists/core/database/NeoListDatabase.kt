@@ -29,7 +29,7 @@ import javax.inject.Singleton
         HabitCompletionEntity::class,
         HabitReminderEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class NeoListDatabase : RoomDatabase() {
@@ -64,7 +64,8 @@ object DatabaseModule {
                 MIGRATION_7_8,
                 MIGRATION_8_9,
                 MIGRATION_9_10,
-                MIGRATION_10_11
+                MIGRATION_10_11,
+                MIGRATION_11_12
             )
             .fallbackToDestructiveMigration()
             .build()
@@ -395,5 +396,40 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
             "CREATE INDEX IF NOT EXISTS `index_tasks_deletedAtMillis` " +
                 "ON `tasks` (`deletedAtMillis`)"
         )
+    }
+}
+
+/** Adds the sync columns to the habit reminders so they travel between devices. */
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `habit_reminders_new` (
+                `habitId` TEXT NOT NULL,
+                `hour` INTEGER NOT NULL,
+                `minute` INTEGER NOT NULL,
+                `days` TEXT NOT NULL,
+                `enabled` INTEGER NOT NULL,
+                `updatedAtMillis` INTEGER NOT NULL,
+                `serverSeq` INTEGER NOT NULL,
+                `deletedAtMillis` INTEGER,
+                `localSyncState` TEXT NOT NULL,
+                PRIMARY KEY(`habitId`)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            INSERT INTO `habit_reminders_new` (
+                `habitId`, `hour`, `minute`, `days`, `enabled`, `updatedAtMillis`,
+                `serverSeq`, `deletedAtMillis`, `localSyncState`
+            )
+            SELECT `habitId`, `hour`, `minute`, `days`, `enabled`, `updatedAtMillis`,
+                   0, NULL, 'SYNCED'
+            FROM `habit_reminders`
+            """.trimIndent()
+        )
+        db.execSQL("DROP TABLE `habit_reminders`")
+        db.execSQL("ALTER TABLE `habit_reminders_new` RENAME TO `habit_reminders`")
     }
 }

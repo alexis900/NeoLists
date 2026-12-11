@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use neolist_domain::{
-    Label, SyncChanges, SyncPullResponse, Workspace, WorkspaceKind, WorkspaceMember, WorkspaceRole,
+    HabitReminder, Label, SyncChanges, SyncPullResponse, Workspace, WorkspaceKind, WorkspaceMember,
+    WorkspaceRole,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -101,6 +102,10 @@ pub async fn pull_deltas(
             SELECT server_seq FROM habit_categories WHERE workspace_id = ANY($1) AND server_seq > $2
             UNION ALL
             SELECT server_seq FROM habit_completions WHERE workspace_id = ANY($1) AND server_seq > $2
+            UNION ALL
+            SELECT r.server_seq FROM habit_reminders r
+            JOIN habits h ON h.id = r.habit_id
+            WHERE h.workspace_id = ANY($1) AND r.server_seq > $2
         ) s
         ORDER BY server_seq ASC
         LIMIT $3
@@ -369,6 +374,50 @@ pub async fn pull_deltas(
     .map(Into::into)
     .collect();
 
+    let habit_reminders = sqlx::query_as::<
+        _,
+        (
+            Uuid,
+            i16,
+            i16,
+            Option<Vec<i16>>,
+            bool,
+            DateTime<Utc>,
+            Option<DateTime<Utc>>,
+            i64,
+        ),
+    >(
+        r#"
+        SELECT r.habit_id, r.hour, r.minute, r.days, r.enabled, r.updated_at, r.deleted_at,
+               r.server_seq
+        FROM habit_reminders r
+        JOIN habits h ON h.id = r.habit_id
+        WHERE h.workspace_id = ANY($1) AND r.server_seq > $2 AND r.server_seq <= $3
+        ORDER BY r.server_seq ASC
+        "#,
+    )
+    .bind(&active_workspace_ids)
+    .bind(cursor)
+    .bind(window_max_seq)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(
+        |(habit_id, hour, minute, days, enabled, updated_at, deleted_at, server_seq)| {
+            HabitReminder {
+                habit_id,
+                hour,
+                minute,
+                days: days.unwrap_or_default(),
+                enabled,
+                updated_at,
+                deleted_at,
+                server_seq,
+            }
+        },
+    )
+    .collect();
+
     let habit_categories = sqlx::query_as::<_, crate::push::CategoryRow>(
         r#"
         SELECT id, workspace_id, owner_user_id, name, color_key, created_at, updated_at,
@@ -421,6 +470,7 @@ pub async fn pull_deltas(
             habits,
             habit_categories,
             habit_completions,
+            habit_reminders,
         },
     })
 }

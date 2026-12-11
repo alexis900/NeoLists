@@ -118,7 +118,10 @@ class HabitMappingTest {
             minute = 30,
             days = encodeDaysOfWeek(listOf(1, 3, 5)),
             enabled = true,
-            updatedAtMillis = 1_800_000_000_000
+            updatedAtMillis = 1_800_000_000_000,
+            serverSeq = 43,
+            deletedAtMillis = null,
+            localSyncState = LocalSyncState.SYNCED.name
         ).toDomain()
 
         assertThat(reminder.hour).isEqualTo(21)
@@ -133,7 +136,10 @@ class HabitMappingTest {
             minute = 0,
             days = "",
             enabled = false,
-            updatedAtMillis = 0
+            updatedAtMillis = 0,
+            serverSeq = 0,
+            deletedAtMillis = null,
+            localSyncState = LocalSyncState.PENDING_UPDATE.name
         ).toDomain()
         assertThat(everyDay.everyDay).isTrue()
         assertThat(everyDay.enabled).isFalse()
