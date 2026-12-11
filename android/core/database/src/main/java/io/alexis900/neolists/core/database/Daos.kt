@@ -499,6 +499,13 @@ interface HabitTrackerDao {
     @Query("DELETE FROM habit_completions WHERE id = :id")
     suspend fun hardDeleteCompletion(id: String)
 
+    /** Hides every live record of a deleted habit until the tombstone arrives. */
+    @Query(
+        "UPDATE habit_completions SET deletedAtMillis = :now, localSyncState = 'SYNCED' " +
+            "WHERE habitId = :habitId AND deletedAtMillis IS NULL"
+    )
+    suspend fun tombstoneCompletions(habitId: String, now: Long)
+
     @Query("SELECT * FROM habit_reminders WHERE habitId = :habitId")
     suspend fun getReminder(habitId: String): HabitReminderEntity?
 

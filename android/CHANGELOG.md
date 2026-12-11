@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.1
+
+### Fixed
+
+- Borrar un hábito borra también sus registros para todos los miembros del espacio; antes quedaban
+  vivos en el servidor y en la exportación aunque el hábito ya no se viera.
+
 ## 0.24.0
 
 ### Added
