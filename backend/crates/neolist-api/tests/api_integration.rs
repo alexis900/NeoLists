@@ -2266,6 +2266,52 @@ async fn habit_categories_and_completions_respect_the_author() {
     assert_eq!(foreign["results"][0]["status"], "rejected", "{foreign}");
     assert_eq!(foreign["results"][0]["error_code"], "FORBIDDEN");
 
+    // Sam corrects their own entry before undoing it.
+    let (status, corrected) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&sam_tok),
+        Some(json!({
+            "device_id": sam_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_completion",
+                "entity_id": sam_entry,
+                "op_type": "update",
+                "base_version": 1,
+                "payload": { "amount": 4, "note": "Paseo largo" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "correct: {corrected}");
+    assert_eq!(corrected["results"][0]["status"], "applied", "{corrected}");
+
+    // Alex renames their own category.
+    let (status, renamed) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_category",
+                "entity_id": category_id,
+                "op_type": "update",
+                "base_version": 1,
+                "payload": { "name": "Salud y deporte", "color_key": "teal" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "rename: {renamed}");
+    assert_eq!(renamed["results"][0]["status"], "applied", "{renamed}");
+
     // Sam deletes their own entry.
     let (status, deleted) = json_req(
         &app,
