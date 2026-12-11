@@ -2758,6 +2758,61 @@ async fn habit_state_past_records_and_category_deletion() {
         .find(|h| h["id"] == json!(habit_id.to_string()))
         .unwrap_or_else(|| panic!("habit survives: {pull}"));
     assert!(habit["deleted_at"].is_null(), "{pull}");
+
+    // Deleting the habit also tombstones its live records.
+    let (status, removed) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token),
+        Some(json!({
+            "device_id": device,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit",
+                "entity_id": habit_id,
+                "op_type": "delete",
+                "base_version": 4,
+                "payload": {}
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "delete habit: {removed}");
+    assert_eq!(removed["results"][0]["status"], "applied", "{removed}");
+
+    let (status, pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let habit_records: Vec<&Value> = pull["changes"]["habit_completions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|completion| completion["habit_id"] == json!(habit_id.to_string()))
+        .collect();
+    assert_eq!(
+        habit_records
+            .iter()
+            .filter(|completion| completion["deleted_at"].is_null())
+            .count(),
+        0,
+        "{pull}"
+    );
+    assert_eq!(
+        habit_records
+            .iter()
+            .filter(|completion| !completion["deleted_at"].is_null())
+            .count(),
+        2,
+        "{pull}"
+    );
 }
 
 async fn add_workspace_member(workspace_id: Uuid, user_id: Uuid) {

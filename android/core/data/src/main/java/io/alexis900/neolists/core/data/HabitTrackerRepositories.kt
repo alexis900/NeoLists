@@ -186,6 +186,8 @@ class HabitTrackerRepositoryImpl @Inject constructor(
                 now
             )
             habitDao.deleteReminder(habitId)
+            // The server tombstones them too; hide them here right away.
+            habitDao.tombstoneCompletions(habitId, now)
         }
         reminderScheduler.cancel(habitId)
         syncScheduler.enqueueImmediateSync()
