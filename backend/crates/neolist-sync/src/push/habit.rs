@@ -84,6 +84,25 @@ pub(super) async fn apply_habit_op(
     if let Err(message) = validate(&payload) {
         return Ok(rejected(op.operation_id, "VALIDATION_ERROR", message));
     }
+    if let Some(category_id) = payload.category_id {
+        let known = sqlx::query_scalar::<_, i64>(
+            r#"
+            SELECT 1::bigint FROM habit_categories
+            WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL
+            "#,
+        )
+        .bind(category_id)
+        .bind(op.workspace_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+        if known.is_none() {
+            return Ok(rejected(
+                op.operation_id,
+                "CATEGORY_NOT_FOUND",
+                "that category does not exist in this workspace",
+            ));
+        }
+    }
 
     match op.op_type {
         SyncOpType::Create => {

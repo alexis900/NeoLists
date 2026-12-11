@@ -239,7 +239,10 @@ Devuelve deltas de todos los workspaces con membresía activa (`server_seq > cur
     "tasks": [],
     "lists": [],
     "list_items": [],
-    "labels": []
+    "labels": [],
+    "habits": [],
+    "habit_categories": [],
+    "habit_completions": []
   }
 }
 ```
@@ -249,14 +252,80 @@ Devuelve deltas de todos los workspaces con membresía activa (`server_seq > cur
 - **Subtareas:** `parent_task_id` en el mismo workspace, un solo nivel; borrar el padre genera
   tombstones con nuevo `server_seq`.
 - **Recurrencia:** `daily`, `weekdays`, `weekly`, `monthly`, `yearly`; requiere `due_at`.
-- **Hábitos:** la tarea lleva `is_habit`, `habit_kind` (`build`/`quit`), `habit_target` y
-  `habit_unit`; el progreso viaja en `changes.habit_entries` (`task_id`, `entry_date`, `amount`).
-  Las entradas son solo de inserción: `create` y `delete`, sin `update`.
+- **Hábitos (modelo antiguo):** la tarea lleva `is_habit`, `habit_kind` (`build`/`quit`),
+  `habit_target` y `habit_unit`; el progreso viaja en `changes.habit_entries` (`task_id`,
+  `entry_date`, `amount`). Las entradas son solo de inserción: `create` y `delete`, sin `update`.
+- **Hábitos (modelo nuevo):** entidades propias, ver [Hábitos](#hábitos).
 - **Cursor antiguo:** si el cursor queda por debajo del suelo de compactación (retención de
   tombstones de 90 días), devuelve `full_resync_required: true` y `next_cursor` con ese suelo. El
   cliente vacía su copia local (respetando la cola de operaciones pendientes) y repite la petición con
   `cursor=0&reset=true`; `reset` salta el control una vez y devuelve el delta completo de lo que sigue
   vivo.
+
+## Hábitos
+
+Los hábitos son entidades propias, no tareas. Se sincronizan por el mismo push/pull que el resto.
+
+### `habit`
+
+- `create`, `update`, `delete` (tombstone). Solo el dueño o un `admin` del workspace puede
+  modificarlo; `delete` respeta la misma regla.
+- Payload: `name` (1–120), `description`, `icon_key`, `color_key`, `kind` (`build`/`quit`), `unit`
+  (1–24), `target` (1–100000), `goal_scope` (`individual`/`collective`), `frequency`
+  (`daily`/`weekly`/`monthly`/`custom`), `days_of_week` (1–7), `times_per_period`, `interval_days`,
+  `starts_on`, `ends_on`, `status` (`active`/`paused`/`archived`), `category_id`.
+- `category_id` debe existir en el mismo workspace; si no, `CATEGORY_NOT_FOUND`.
+
+### `habit_category`
+
+- `create`, `update`, `delete`. Cada categoría pertenece a quien la crea: otro miembro recibe
+  `FORBIDDEN` al intentar renombrarla o borrarla.
+- Payload: `name` (1–40), `color_key`.
+
+### `habit_completion`
+
+- `create`, `update`, `delete`. El registro es del autor (`user_id` = quien lo crea) y solo el autor
+  puede corregirlo o borrarlo; el resto recibe `FORBIDDEN`. Son aditivos: dos registros del mismo día
+  suman, y una corrección deja el histórico de `server_seq`.
+- Payload: `habit_id`, `completed_on` (fecha local del cliente, entre ayer y hace 31 días),
+  `timezone` (IANA, máx. 64), `amount` (1–100000), `note` (máx. 280).
+- El hábito debe existir y no estar borrado en ese workspace (`HABIT_NOT_FOUND`).
+
+### `GET /v1/habits/progress?workspace_id=&from=&to=`
+
+Agregados calculados al vuelo desde los registros vivos (`deleted_at IS NULL`, `amount > 0`) del
+periodo, para cualquier miembro activo del workspace (`403` si no lo es). `from`/`to` son fechas y el
+periodo no puede pasar de un año.
+
+```json
+{
+  "from": "2026-12-01",
+  "to": "2026-12-11",
+  "habits": [
+    {
+      "habit_id": "0193d0...",
+      "name": "Caminar",
+      "kind": "build",
+      "unit": "km",
+      "target": 5,
+      "goal_scope": "individual",
+      "total_amount": 5,
+      "goal_amount": 10,
+      "ratio": 0.5,
+      "members": [
+        { "user_id": "0193u1...", "display_name": "Alex", "amount": 3, "days": 1, "ratio": 0.6 },
+        { "user_id": "0193u2...", "display_name": "Sam", "amount": 2, "days": 1, "ratio": 0.4 }
+      ]
+    }
+  ]
+}
+```
+
+- `goal_scope: individual`: cada miembro tiene su propio objetivo; `goal_amount` es el objetivo por
+  el número de miembros.
+- `goal_scope: collective`: el objetivo es compartido; `goal_amount` es `target`.
+- `ratio` se recorta a `1.0` y es `null` si el hábito no tiene objetivo. Todos los miembros activos
+  aparecen, con ceros si no registraron nada.
 
 ## Preferencias
 

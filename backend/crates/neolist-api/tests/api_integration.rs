@@ -2256,3 +2256,415 @@ async fn habits_sync_with_owner_controls_and_isolation() {
     assert_eq!(status, StatusCode::OK, "delete: {deleted}");
     assert_eq!(deleted["results"][0]["status"], "applied", "{deleted}");
 }
+
+#[tokio::test]
+async fn habit_categories_and_completions_respect_the_author() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+
+    let (_alex, alex_dev, alex_tok, _r1) =
+        register_user(&app, "detail-a@example.test", "Detail A").await;
+    let (sam_id, sam_dev, sam_tok, _r2) =
+        register_user(&app, "detail-b@example.test", "Detail B").await;
+
+    // A shared workspace with both members.
+    let (status, shared) = json_req(
+        &app,
+        Method::POST,
+        "/v1/workspaces",
+        Some(&alex_tok),
+        Some(json!({ "name": "Hogar", "icon_key": "home" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "workspace: {shared}");
+    let workspace_id = shared["id"].as_str().unwrap().to_string();
+
+    let db_url = std::env::var("NEOLIST_TEST_DATABASE_URL").expect("test database url");
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&db_url)
+        .await
+        .expect("connect");
+    sqlx::query(
+        "INSERT INTO workspace_members (id, workspace_id, user_id, role, status)
+         VALUES ($1, $2, $3, 'member', 'active')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(Uuid::parse_str(&workspace_id).unwrap())
+    .bind(sam_id)
+    .execute(&pool)
+    .await
+    .expect("sam membership");
+
+    let habit_id = Uuid::now_v7();
+    let (status, habit) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit",
+                "entity_id": habit_id,
+                "op_type": "create",
+                "base_version": 0,
+                "payload": { "name": "Caminar", "unit": "km", "target": 5, "frequency": "daily" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "habit: {habit}");
+    assert_eq!(habit["results"][0]["status"], "applied");
+
+    // A category owned by Alex.
+    let category_id = Uuid::now_v7();
+    let (status, category) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_category",
+                "entity_id": category_id,
+                "op_type": "create",
+                "base_version": 0,
+                "payload": { "name": "Salud", "color_key": "teal" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "category: {category}");
+    assert_eq!(category["results"][0]["status"], "applied", "{category}");
+
+    // A habit cannot point at a category that is not in this workspace.
+    let (status, unknown) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit",
+                "entity_id": Uuid::now_v7(),
+                "op_type": "create",
+                "base_version": 0,
+                "payload": {
+                    "name": "Fantasma",
+                    "category_id": Uuid::now_v7()
+                }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "unknown category: {unknown}");
+    assert_eq!(
+        unknown["results"][0]["error_code"], "CATEGORY_NOT_FOUND",
+        "{unknown}"
+    );
+
+    let today = chrono::Utc::now().date_naive();
+    let alex_entry = Uuid::now_v7();
+    let sam_entry = Uuid::now_v7();
+    for (device, token, entry, amount) in [
+        (alex_dev, &alex_tok, alex_entry, 3),
+        (sam_dev, &sam_tok, sam_entry, 2),
+    ] {
+        let (status, body) = json_req(
+            &app,
+            Method::POST,
+            "/v1/sync/push",
+            Some(token),
+            Some(json!({
+                "device_id": device,
+                "operations": [{
+                    "operation_id": Uuid::now_v7(),
+                    "workspace_id": workspace_id,
+                    "entity_type": "habit_completion",
+                    "entity_id": entry,
+                    "op_type": "create",
+                    "base_version": 0,
+                    "payload": {
+                        "habit_id": habit_id,
+                        "completed_on": today.to_string(),
+                        "timezone": "Europe/Madrid",
+                        "amount": amount
+                    }
+                }]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "completion: {body}");
+        assert_eq!(body["results"][0]["status"], "applied", "{body}");
+    }
+
+    // Alex cannot correct or delete Sam's progress.
+    let (status, foreign) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_completion",
+                "entity_id": sam_entry,
+                "op_type": "update",
+                "base_version": 1,
+                "payload": { "amount": 99 }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(foreign["results"][0]["status"], "rejected", "{foreign}");
+    assert_eq!(foreign["results"][0]["error_code"], "FORBIDDEN");
+
+    // Sam deletes their own entry.
+    let (status, deleted) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&sam_tok),
+        Some(json!({
+            "device_id": sam_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_completion",
+                "entity_id": sam_entry,
+                "op_type": "delete",
+                "base_version": 1,
+                "payload": {}
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "delete: {deleted}");
+    assert_eq!(deleted["results"][0]["status"], "applied", "{deleted}");
+
+    let (status, pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        pull["changes"]["habit_categories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|category| category["id"] == json!(category_id.to_string()))
+            .count(),
+        1,
+        "category in pull: {pull}"
+    );
+    let live: Vec<&Value> = pull["changes"]["habit_completions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry["deleted_at"].is_null())
+        .collect();
+    assert_eq!(live.len(), 1, "only Alex's completion stays: {pull}");
+    assert!(live[0]["user_id"].is_string());
+    assert_eq!(live[0]["amount"], 3);
+}
+
+#[tokio::test]
+async fn habit_progress_adds_individual_and_collective_goals() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+
+    let (_alex, alex_dev, alex_tok, _r1) =
+        register_user(&app, "progress-a@example.test", "Alex").await;
+    let (sam_id, sam_dev, sam_tok, _r2) =
+        register_user(&app, "progress-b@example.test", "Sam").await;
+    let (_lone, lone_dev, lone_tok, _r3) =
+        register_user(&app, "progress-c@example.test", "Lone").await;
+
+    let (status, shared) = json_req(
+        &app,
+        Method::POST,
+        "/v1/workspaces",
+        Some(&alex_tok),
+        Some(json!({ "name": "Hogar", "icon_key": "home" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "workspace: {shared}");
+    let workspace_id = Uuid::parse_str(shared["id"].as_str().unwrap()).unwrap();
+    add_workspace_member(workspace_id, sam_id).await;
+
+    let walk = Uuid::now_v7();
+    let water = Uuid::now_v7();
+    for (habit_id, name, unit, target, scope) in [
+        (walk, "Caminar", Some("km"), 5, "individual"),
+        (water, "Regar", None, 3, "collective"),
+    ] {
+        let (status, body) = json_req(
+            &app,
+            Method::POST,
+            "/v1/sync/push",
+            Some(&alex_tok),
+            Some(json!({
+                "device_id": alex_dev,
+                "operations": [{
+                    "operation_id": Uuid::now_v7(),
+                    "workspace_id": workspace_id,
+                    "entity_type": "habit",
+                    "entity_id": habit_id,
+                    "op_type": "create",
+                    "base_version": 0,
+                    "payload": {
+                        "name": name,
+                        "unit": unit,
+                        "target": target,
+                        "goal_scope": scope,
+                        "frequency": "daily"
+                    }
+                }]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "habit {name}: {body}");
+        assert_eq!(body["results"][0]["status"], "applied", "{body}");
+    }
+
+    let today = chrono::Utc::now().date_naive();
+    for (device, token, habit_id, amount) in [
+        (alex_dev, &alex_tok, walk, 3),
+        (sam_dev, &sam_tok, walk, 2),
+        (alex_dev, &alex_tok, water, 1),
+        (sam_dev, &sam_tok, water, 2),
+    ] {
+        let (status, body) = json_req(
+            &app,
+            Method::POST,
+            "/v1/sync/push",
+            Some(token),
+            Some(json!({
+                "device_id": device,
+                "operations": [{
+                    "operation_id": Uuid::now_v7(),
+                    "workspace_id": workspace_id,
+                    "entity_type": "habit_completion",
+                    "entity_id": Uuid::now_v7(),
+                    "op_type": "create",
+                    "base_version": 0,
+                    "payload": {
+                        "habit_id": habit_id,
+                        "completed_on": today.to_string(),
+                        "timezone": "Europe/Madrid",
+                        "amount": amount
+                    }
+                }]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "completion: {body}");
+        assert_eq!(body["results"][0]["status"], "applied", "{body}");
+    }
+
+    let (status, progress) = json_req(
+        &app,
+        Method::GET,
+        &format!("/v1/habits/progress?workspace_id={workspace_id}&from={today}&to={today}"),
+        Some(&sam_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "progress: {progress}");
+    let habits = progress["habits"].as_array().unwrap();
+    assert_eq!(habits.len(), 2, "{progress}");
+
+    let walk_progress = habits
+        .iter()
+        .find(|h| h["habit_id"] == json!(walk.to_string()))
+        .unwrap();
+    assert_eq!(walk_progress["goal_scope"], "individual");
+    assert_eq!(walk_progress["total_amount"], 5);
+    // Two members, five each: individual goals add up.
+    assert_eq!(walk_progress["goal_amount"], 10);
+    assert_eq!(walk_progress["ratio"], 0.5);
+    let walk_members = walk_progress["members"].as_array().unwrap();
+    assert_eq!(walk_members.len(), 2, "{walk_progress}");
+    let amount_of = |name: &str| {
+        walk_members
+            .iter()
+            .find(|member| member["display_name"] == json!(name))
+            .unwrap()["amount"]
+            .clone()
+    };
+    assert_eq!(amount_of("Alex"), 3);
+    assert_eq!(amount_of("Sam"), 2);
+    assert_eq!(walk_members[0]["days"], 1);
+
+    let water_progress = habits
+        .iter()
+        .find(|h| h["habit_id"] == json!(water.to_string()))
+        .unwrap();
+    assert_eq!(water_progress["goal_scope"], "collective");
+    assert_eq!(water_progress["total_amount"], 3);
+    assert_eq!(water_progress["goal_amount"], 3);
+    assert_eq!(water_progress["ratio"], 1.0);
+
+    // Someone outside the workspace cannot read its progress.
+    let (status, _) = json_req(
+        &app,
+        Method::GET,
+        &format!("/v1/habits/progress?workspace_id={workspace_id}&from={today}&to={today}"),
+        Some(&lone_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let _ = lone_dev;
+
+    // A reversed period is a validation error.
+    let yesterday = today - chrono::Duration::days(1);
+    let (status, _) = json_req(
+        &app,
+        Method::GET,
+        &format!("/v1/habits/progress?workspace_id={workspace_id}&from={today}&to={yesterday}"),
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+async fn add_workspace_member(workspace_id: Uuid, user_id: Uuid) {
+    let db_url = std::env::var("NEOLIST_TEST_DATABASE_URL").expect("test database url");
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&db_url)
+        .await
+        .expect("connect");
+    sqlx::query(
+        "INSERT INTO workspace_members (id, workspace_id, user_id, role, status)
+         VALUES ($1, $2, $3, 'member', 'active')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(user_id)
+    .execute(&pool)
+    .await
+    .expect("workspace membership");
+}
