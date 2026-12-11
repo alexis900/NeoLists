@@ -2084,7 +2084,7 @@ async fn habits_sync_with_owner_controls_and_isolation() {
 
     let (_alex, alex_dev, alex_tok, _r1) =
         register_user(&app, "habit-a@example.test", "Habit A").await;
-    let (_sam, _sam_dev, sam_tok, _r2) =
+    let (_sam, sam_dev, sam_tok, _r2) =
         register_user(&app, "habit-b@example.test", "Habit B").await;
 
     let (status, workspaces) =
@@ -2182,7 +2182,7 @@ async fn habits_sync_with_owner_controls_and_isolation() {
         "/v1/sync/push",
         Some(&sam_tok),
         Some(json!({
-            "device_id": Uuid::now_v7(),
+            "device_id": sam_dev,
             "operations": [{
                 "operation_id": Uuid::now_v7(),
                 "workspace_id": alex_space,
