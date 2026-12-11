@@ -143,6 +143,7 @@ class HabitTrackerRepositoryImpl @Inject constructor(
                         intervalDays = clean.intervalDays,
                         startsOn = clean.startsOn.toString(),
                         endsOn = clean.endsOn?.toString(),
+                        status = clean.status.wire,
                         updatedAtMillis = now,
                         localSyncState = LocalSyncState.PENDING_UPDATE.name
                     )
@@ -241,6 +242,38 @@ class HabitTrackerRepositoryImpl @Inject constructor(
         id
     }
 
+    override suspend fun updateCompletion(
+        completionId: String,
+        amount: Int,
+        note: String?
+    ): Result<Unit> = runCatching {
+        require(amount in 1..100_000) { "Amount must be between 1 and 100000" }
+        require(note == null || note.length <= 280) { "Note is too long" }
+        val now = System.currentTimeMillis()
+        val current = habitDao.getCompletion(completionId) ?: error("Completion not found")
+        require(current.deletedAtMillis == null) { "Completion is deleted" }
+        require(current.userId == currentUserId()) {
+            "Only the author can correct a completion"
+        }
+        val workspaceId = current.workspaceId ?: error("Completion has no workspace")
+        db.withTransaction {
+            habitDao.upsertCompletion(
+                current.copy(
+                    amount = amount,
+                    note = note,
+                    updatedAtMillis = now,
+                    localSyncState = LocalSyncState.PENDING_UPDATE.name
+                )
+            )
+            val payload = buildJsonObject {
+                put("amount", amount)
+                put("note", note?.let(::JsonPrimitive) ?: JsonNull)
+            }
+            enqueue(workspaceId, "habit_completion", completionId, "update", null, payload, now)
+        }
+        syncScheduler.enqueueImmediateSync()
+    }
+
     override suspend fun deleteCompletion(completionId: String): Result<Unit> = runCatching {
         val now = System.currentTimeMillis()
         val current = habitDao.getCompletion(completionId) ?: error("Completion not found")
@@ -333,6 +366,40 @@ class HabitTrackerRepositoryImpl @Inject constructor(
     override suspend fun clearReminder(habitId: String): Result<Unit> = runCatching {
         habitDao.deleteReminder(habitId)
         reminderScheduler.cancel(habitId)
+    }
+
+    override suspend fun updateCategory(
+        categoryId: String,
+        name: String,
+        colorKey: String
+    ): Result<Unit> = runCatching {
+        val cleanName = name.trim()
+        require(cleanName.isNotEmpty() && cleanName.length <= 40) {
+            "Category name must be 1–40 characters"
+        }
+        val now = System.currentTimeMillis()
+        val current = habitDao.getCategory(categoryId) ?: error("Category not found")
+        require(current.deletedAtMillis == null) { "Category is deleted" }
+        require(current.ownerUserId == currentUserId()) {
+            "Only the owner can change a category"
+        }
+        val workspaceId = current.workspaceId ?: error("Category has no workspace")
+        db.withTransaction {
+            habitDao.upsertCategory(
+                current.copy(
+                    name = cleanName,
+                    colorKey = colorKey,
+                    updatedAtMillis = now,
+                    localSyncState = LocalSyncState.PENDING_UPDATE.name
+                )
+            )
+            val payload = buildJsonObject {
+                put("name", cleanName)
+                put("color_key", colorKey)
+            }
+            enqueue(workspaceId, "habit_category", categoryId, "update", null, payload, now)
+        }
+        syncScheduler.enqueueImmediateSync()
     }
 
     override suspend fun deleteCategory(categoryId: String): Result<Unit> = runCatching {
@@ -437,6 +504,7 @@ class HabitTrackerRepositoryImpl @Inject constructor(
         put("starts_on", draft.startsOn.toString())
         put("ends_on", draft.endsOn?.toString()?.let(::JsonPrimitive) ?: JsonNull)
         put("category_id", draft.categoryId?.let(::JsonPrimitive) ?: JsonNull)
+        put("status", draft.status.wire)
     }
 }
 
@@ -447,4 +515,7 @@ private val io.alexis900.neolists.core.model.GoalScope.wire: String
     get() = if (this == io.alexis900.neolists.core.model.GoalScope.COLLECTIVE) "collective" else "individual"
 
 private val io.alexis900.neolists.core.model.HabitFrequency.wire: String
+    get() = name.lowercase()
+
+private val io.alexis900.neolists.core.model.HabitStatus.wire: String
     get() = name.lowercase()

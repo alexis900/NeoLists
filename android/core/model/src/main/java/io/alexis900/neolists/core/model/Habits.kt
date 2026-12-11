@@ -81,7 +81,8 @@ data class HabitDraft(
     val intervalDays: Int? = null,
     val startsOn: LocalDate = LocalDate.now(),
     val endsOn: LocalDate? = null,
-    val categoryId: String? = null
+    val categoryId: String? = null,
+    val status: HabitStatus = HabitStatus.ACTIVE
 )
 
 /** A member's own tracking labels; only its owner can rename or delete it. */

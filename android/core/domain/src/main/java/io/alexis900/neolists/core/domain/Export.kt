@@ -1,5 +1,8 @@
 package io.alexis900.neolists.core.domain
 
+import io.alexis900.neolists.core.model.Habit
+import io.alexis900.neolists.core.model.HabitCategory
+import io.alexis900.neolists.core.model.HabitCompletion
 import io.alexis900.neolists.core.model.Label
 import io.alexis900.neolists.core.model.ListItem
 import io.alexis900.neolists.core.model.Task
@@ -18,7 +21,10 @@ data class ExportSnapshot(
     val tasks: List<Task>,
     val lists: List<TaskList>,
     val listItems: List<ListItem>,
-    val labels: List<Label>
+    val labels: List<Label>,
+    val habits: List<Habit> = emptyList(),
+    val habitCategories: List<HabitCategory> = emptyList(),
+    val habitCompletions: List<HabitCompletion> = emptyList()
 )
 
 enum class ExportFormat { JSON, MARKDOWN }
@@ -107,6 +113,52 @@ object ExportFormatter {
                     "total_items" to list.totalItemCount
                 )
             },
+            "habit_categories" to snapshot.habitCategories.map { category ->
+                linkedMapOf(
+                    "id" to category.id,
+                    "workspace_id" to category.workspaceId,
+                    "owner_user_id" to category.ownerUserId,
+                    "name" to category.name,
+                    "color_key" to category.colorKey
+                )
+            },
+            "habits" to snapshot.habits.map { habit ->
+                linkedMapOf(
+                    "id" to habit.id,
+                    "workspace_id" to habit.workspaceId,
+                    "owner_user_id" to habit.ownerUserId,
+                    "category_id" to habit.categoryId,
+                    "name" to habit.name,
+                    "description" to habit.description,
+                    "kind" to habit.kind.name.lowercase(),
+                    "unit" to habit.unit,
+                    "target" to habit.target,
+                    "goal_scope" to habit.goalScope.name.lowercase(),
+                    "frequency" to habit.frequency.name.lowercase(),
+                    "days_of_week" to habit.daysOfWeek,
+                    "times_per_period" to habit.timesPerPeriod,
+                    "interval_days" to habit.intervalDays,
+                    "starts_on" to habit.startsOn.toString(),
+                    "ends_on" to habit.endsOn?.toString(),
+                    "status" to habit.status.name.lowercase(),
+                    "updated_at" to timestamp.format(Instant.ofEpochMilli(habit.updatedAtMillis))
+                )
+            },
+            "habit_completions" to snapshot.habitCompletions.map { completion ->
+                linkedMapOf(
+                    "id" to completion.id,
+                    "habit_id" to completion.habitId,
+                    "workspace_id" to completion.workspaceId,
+                    "user_id" to completion.userId,
+                    "completed_on" to completion.completedOn.toString(),
+                    "timezone" to completion.timezone,
+                    "amount" to completion.amount,
+                    "note" to completion.note,
+                    "updated_at" to timestamp.format(
+                        Instant.ofEpochMilli(completion.updatedAtMillis)
+                    )
+                )
+            },
             "list_items" to snapshot.listItems.map { item ->
                 linkedMapOf(
                     "id" to item.id,
@@ -133,11 +185,15 @@ object ExportFormatter {
         out.appendLine()
         out.appendLine(
             "${snapshot.workspaces.size} espacios · ${snapshot.tasks.size} tareas · " +
-                "${snapshot.lists.size} listas · ${snapshot.listItems.size} ítems"
+                "${snapshot.lists.size} listas · ${snapshot.listItems.size} ítems · " +
+                "${snapshot.habits.size} hábitos · ${snapshot.habitCompletions.size} registros"
         )
         out.appendLine()
 
         val tasksByWorkspace = snapshot.tasks.groupBy { it.workspaceId }
+        val habitsByWorkspace = snapshot.habits.groupBy { it.workspaceId }
+        val categoriesById = snapshot.habitCategories.associateBy { it.id }
+        val completionsByHabit = snapshot.habitCompletions.groupBy { it.habitId }
         val listsByWorkspace = snapshot.lists.groupBy { it.workspaceId }
         val labelsByWorkspace = snapshot.labels.groupBy { it.workspaceId }
         val membersByWorkspace = snapshot.members.groupBy { it.workspaceId }
@@ -173,6 +229,38 @@ object ExportFormatter {
                     done.forEach { out.appendLine(taskLine(it)) }
                     out.appendLine()
                 }
+            }
+
+            val habits = habitsByWorkspace[workspace.id].orEmpty()
+            if (habits.isNotEmpty()) {
+                out.appendLine("### Hábitos (${habits.size})")
+                out.appendLine()
+                habits.forEach { habit ->
+                    val category = habit.categoryId
+                        ?.let { categoriesById[it]?.name }
+                        ?.let { " · $it" }
+                        .orEmpty()
+                    val goal = habit.target?.let {
+                        " · objetivo $it " + (habit.unit ?: "")
+                    }.orEmpty()
+                    out.appendLine(
+                        "- ${habit.name} (" +
+                            "${habit.kind.name.lowercase()}, " +
+                            "${habit.goalScope.name.lowercase()}, " +
+                            "${habit.frequency.name.lowercase()}$category$goal, " +
+                            "${habit.status.name.lowercase()})"
+                    )
+                    completionsByHabit[habit.id]
+                        .orEmpty()
+                        .sortedByDescending { it.completedOn }
+                        .forEach { completion ->
+                            val note = completion.note?.let { " · $it" }.orEmpty()
+                            out.appendLine(
+                                "  - ${completion.completedOn} · ${completion.amount}$note"
+                            )
+                        }
+                }
+                out.appendLine()
             }
 
             for (list in lists) {

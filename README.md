@@ -4,7 +4,7 @@
 Android nativa (Kotlin + Compose Material 3) con backend Rust propio y autohospedable.
 
 - **Backend:** `0.18.0` · Rust + Axum + SQLx + PostgreSQL.
-- **Android:** `0.23.0` (versionCode 45) · Kotlin + Compose + Room + Hilt.
+- **Android:** `0.24.0` (versionCode 46) · Kotlin + Compose + Room + Hilt.
 - **Estado:** M0–M4 completos (MVP offline-first, colaboración, NeoID opcional y endurecimiento),
   con Habit Tracker; ver [docs/roadmap.md](docs/roadmap.md).
 - **Repositorio:** `github.com/alexis900/NeoLists` (privado).
