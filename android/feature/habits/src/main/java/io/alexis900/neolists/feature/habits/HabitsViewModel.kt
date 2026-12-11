@@ -44,14 +44,11 @@ enum class HabitScreenMode {
     ALL
 }
 
-/** One square of the last-weeks heatmap. */
-data class HeatCell(val date: LocalDate, val level: Int)
-
 data class HabitStats(
     val compliance: Int?,
     val previousCompliance: Int?,
     val deltaPoints: Int?,
-    val heat: List<HeatCell>
+    val heat: List<io.alexis900.neolists.core.model.HabitHeatCell>
 )
 
 /** Progress of one member in the window. */
@@ -340,19 +337,7 @@ class HabitsViewModel @Inject constructor(
         val compliance = percent(current, currentGoal)
         val previousCompliance = percent(previous, previousGoal)
         val byDay = mine.groupBy { it.completedOn }.mapValues { (_, day) -> day.sumOf { it.amount } }
-        val target = HabitSchedule.dailyTarget(habit)
-        val heat = (0 until 56).map { offset ->
-            val date = today.minusDays(55L - offset)
-            val amount = byDay[date] ?: 0
-            val level = when {
-                amount <= 0 -> 0
-                habit.kind == HabitKind.QUIT -> 3
-                amount * 2 < target -> 1
-                amount < target -> 2
-                else -> 3
-            }
-            HeatCell(date, level)
-        }
+        val heat = HabitSchedule.heatmap(habit, byDay, today)
         return HabitStats(
             compliance = compliance,
             previousCompliance = previousCompliance,
