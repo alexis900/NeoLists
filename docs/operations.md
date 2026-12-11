@@ -4,7 +4,7 @@
 
 | Elemento | Valor |
 |---|---|
-| Backend | `0.17.0`, binario `neolist-server` |
+| Backend | `0.18.0`, binario `neolist-server` |
 | Base de datos | PostgreSQL 16+; migraciones embebidas y aplicadas al arrancar |
 | Proxy | Caddy global del homelab; TLS con CA interna |
 | Host | `neolist.home.arpa` (fallback `https://10.0.1.10/neolist`) |

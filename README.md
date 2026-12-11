@@ -3,10 +3,10 @@
 **Listas y tareas compartidas, offline-first, para el día a día de una pareja o un hogar.** App
 Android nativa (Kotlin + Compose Material 3) con backend Rust propio y autohospedable.
 
-- **Backend:** `0.13.0` · Rust + Axum + SQLx + PostgreSQL.
-- **Android:** `0.22.0` (versionCode 44) · Kotlin + Compose + Room + Hilt.
-- **Estado:** M0–M3 completos (MVP offline-first, colaboración en tiempo real y NeoID opcional).
-  M4 (endurecimiento) pendiente; ver [docs/roadmap.md](docs/roadmap.md).
+- **Backend:** `0.18.0` · Rust + Axum + SQLx + PostgreSQL.
+- **Android:** `0.23.0` (versionCode 45) · Kotlin + Compose + Room + Hilt.
+- **Estado:** M0–M4 completos (MVP offline-first, colaboración, NeoID opcional y endurecimiento),
+  con Habit Tracker; ver [docs/roadmap.md](docs/roadmap.md).
 - **Repositorio:** `github.com/alexis900/NeoLists` (privado).
 
 ## Qué es y qué no es
