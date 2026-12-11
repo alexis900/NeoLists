@@ -43,7 +43,10 @@ poder ser **parciales y acumulativos** (5 + 10 páginas = 15), no un valor únic
 1. **F0** — esquema y modelo de dominio (esta decisión).
 2. **F1** — backend: sync de `habit`, `habit_completion` y `habit_category`, permisos y agregados.
    Hecho: push/pull de las tres entidades con control por autor y `GET /v1/habits/progress`.
-3. **F2** — datos en la app: Room, DTOs, repositorios y outbox.
-4. **F3** — UI: Hoy, Mis hábitos, detalle y estadísticas.
+3. **F2** — datos en la app: Room, DTOs, repositorios y outbox. Hecho: Room v9, repositorio con
+   outbox y pull de las tres entidades.
+4. **F3** — UI: Hoy, Mis hábitos, detalle y estadísticas. Hecho: la pestaña Hábitos usa el modelo
+   nuevo, con alta (objetivo individual o compartido, frecuencia, días y categoría), detalle con
+   progreso por miembro, estadísticas del periodo y borrado de registros propios.
 5. **F4** — recordatorios locales por hábito.
 6. **F5** — pruebas de la especificación y retirada del modelo antiguo.
