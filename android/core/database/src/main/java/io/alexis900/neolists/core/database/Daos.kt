@@ -487,6 +487,9 @@ interface HabitTrackerDao {
     )
     fun observeCategories(workspaceId: String): Flow<List<HabitCategoryEntity>>
 
+    @Query("SELECT * FROM habit_categories WHERE deletedAtMillis IS NULL ORDER BY name COLLATE NOCASE")
+    fun observeAllCategories(): Flow<List<HabitCategoryEntity>>
+
     @Query(
         "SELECT * FROM habit_completions " +
             "WHERE workspaceId = :workspaceId AND deletedAtMillis IS NULL " +
@@ -494,6 +497,13 @@ interface HabitTrackerDao {
             "ORDER BY completedOn DESC, createdAtMillis DESC"
     )
     fun observeCompletions(workspaceId: String, from: String, to: String): Flow<List<HabitCompletionEntity>>
+
+    @Query(
+        "SELECT * FROM habit_completions " +
+            "WHERE deletedAtMillis IS NULL AND completedOn BETWEEN :from AND :to " +
+            "ORDER BY completedOn DESC, createdAtMillis DESC"
+    )
+    fun observeAllCompletions(from: String, to: String): Flow<List<HabitCompletionEntity>>
 
     @Query(
         "SELECT * FROM habit_completions " +

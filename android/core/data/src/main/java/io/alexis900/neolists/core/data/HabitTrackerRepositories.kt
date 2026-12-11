@@ -41,6 +41,9 @@ class HabitTrackerRepositoryImpl @Inject constructor(
     override fun observeHabits(workspaceId: String): Flow<List<Habit>> =
         habitDao.observeForWorkspace(workspaceId).map { rows -> rows.map { it.toDomain() } }
 
+    override fun observeAllHabits(): Flow<List<Habit>> =
+        habitDao.observeAll().map { rows -> rows.map { it.toDomain() } }
+
     override fun observeCompletions(
         workspaceId: String,
         from: LocalDate,
@@ -49,11 +52,21 @@ class HabitTrackerRepositoryImpl @Inject constructor(
         habitDao.observeCompletions(workspaceId, from.toString(), to.toString())
             .map { rows -> rows.map { it.toDomain() } }
 
+    override fun observeCompletionsBetween(
+        from: LocalDate,
+        to: LocalDate
+    ): Flow<List<HabitCompletion>> =
+        habitDao.observeAllCompletions(from.toString(), to.toString())
+            .map { rows -> rows.map { it.toDomain() } }
+
     override fun observeCompletionsForHabit(habitId: String): Flow<List<HabitCompletion>> =
         habitDao.observeCompletionsForHabit(habitId).map { rows -> rows.map { it.toDomain() } }
 
     override fun observeCategories(workspaceId: String): Flow<List<HabitCategory>> =
         habitDao.observeCategories(workspaceId).map { rows -> rows.map { it.toDomain() } }
+
+    override fun observeAllCategories(): Flow<List<HabitCategory>> =
+        habitDao.observeAllCategories().map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun createHabit(draft: HabitDraft): Result<String> = runCatching {
         val clean = validated(draft)

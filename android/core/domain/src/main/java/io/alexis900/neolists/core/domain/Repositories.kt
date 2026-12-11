@@ -240,11 +240,19 @@ interface HabitRepository {
 interface HabitTrackerRepository {
     fun observeHabits(workspaceId: String): Flow<List<Habit>>
 
+    /** Every live habit across the caller's workspaces. */
+    fun observeAllHabits(): Flow<List<Habit>>
+
     fun observeCompletions(workspaceId: String, from: LocalDate, to: LocalDate): Flow<List<HabitCompletion>>
+
+    /** Progress of every workspace in the window, for the aggregated screen. */
+    fun observeCompletionsBetween(from: LocalDate, to: LocalDate): Flow<List<HabitCompletion>>
 
     fun observeCompletionsForHabit(habitId: String): Flow<List<HabitCompletion>>
 
     fun observeCategories(workspaceId: String): Flow<List<HabitCategory>>
+
+    fun observeAllCategories(): Flow<List<HabitCategory>>
 
     suspend fun createHabit(draft: HabitDraft): Result<String>
 

@@ -5,9 +5,15 @@
 ### Added
 
 - **Hábitos** con pestaña propia en el dock: de acumular (leer 10 páginas) o de evitar (no fumar),
-  con objetivo y unidad, con vistas de día, semana y mes. Se registra una vez al día (volver a guardar
-  corrige la cantidad) y la racha se calcula en el dispositivo; en los hábitos de evitar la entrada
-  del día es una recaída. El progreso se sincroniza entre dispositivos y miembros del espacio.
+  con objetivo y unidad y vistas de día, semana y mes. Los registros son acumulativos (anotar 5 y
+  luego 10 suma 15) y se puede deshacer el propio; la racha y el progreso del periodo se calculan en
+  el dispositivo. En los hábitos de evitar cada registro es una recaída.
+
+- **Hábitos compartidos**: el objetivo puede ser propio de cada miembro o común al espacio, con
+  frecuencia diaria, semanal, mensual o personalizada, días de la semana, categorías y notas en cada
+  registro. La pestaña muestra el progreso propio y el de todo el espacio, y el detalle lista el
+  avance por miembro y los últimos registros. El progreso se sincroniza entre dispositivos y
+  miembros del espacio, y nadie edita los registros de otro.
 
 - **Exportación** desde Ajustes → Acerca de: copia de espacios, miembros, tareas, listas, ítems y
   etiquetas en JSON o Markdown, compartida con la hoja del sistema (archivos, correo, nube).
