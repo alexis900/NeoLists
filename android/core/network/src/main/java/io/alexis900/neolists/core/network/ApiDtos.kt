@@ -293,11 +293,7 @@ data class TaskDto(
     @SerialName("deleted_at") val deletedAt: String? = null,
     @SerialName("label_ids") val labelIds: List<String> = emptyList(),
     @SerialName("parent_task_id") val parentTaskId: String? = null,
-    val recurrence: String? = null,
-    @SerialName("is_habit") val isHabit: Boolean = false,
-    @SerialName("habit_kind") val habitKind: String = "build",
-    @SerialName("habit_target") val habitTarget: Int? = null,
-    @SerialName("habit_unit") val habitUnit: String? = null
+    val recurrence: String? = null
 )
 
 @Serializable
@@ -359,7 +355,6 @@ data class SyncChangesDto(
     val lists: List<TaskListDto> = emptyList(),
     @SerialName("list_items") val listItems: List<ListItemDto> = emptyList(),
     val labels: List<LabelDto> = emptyList(),
-    @SerialName("habit_entries") val habitEntries: List<HabitEntryDto> = emptyList(),
     val habits: List<HabitDto> = emptyList(),
     @SerialName("habit_categories") val habitCategories: List<HabitCategoryDto> = emptyList(),
     @SerialName("habit_completions") val habitCompletions: List<HabitCompletionDto> = emptyList()
@@ -375,19 +370,7 @@ data class SyncPullResponseDto(
     val changes: SyncChangesDto
 )
 
-@Serializable
-data class HabitEntryDto(
-    val id: String,
-    @SerialName("workspace_id") val workspaceId: String,
-    @SerialName("task_id") val taskId: String,
-    @SerialName("entry_date") val entryDate: String,
-    val amount: Int,
-    @SerialName("created_by_user_id") val createdByUserId: String,
-    @SerialName("created_at") val createdAt: String,
-    @SerialName("updated_at") val updatedAt: String,
-    @SerialName("deleted_at") val deletedAt: String? = null,
-    @SerialName("server_seq") val serverSeq: Long
-)
+
 
 @Serializable
 data class HabitDto(

@@ -146,11 +146,7 @@ data class Task(
     val labelIds: List<String> = emptyList(),
     val parentTaskId: String? = null,
     val recurrence: TaskRecurrence? = null,
-    val deletedAtMillis: Long? = null,
-    val isHabit: Boolean = false,
-    val habitKind: HabitKind = HabitKind.BUILD,
-    val habitTarget: Int? = null,
-    val habitUnit: String? = null
+    val deletedAtMillis: Long? = null
 )
 
 /** A workspace-scoped tag that can be attached to tasks. */
@@ -231,14 +227,4 @@ enum class HabitKind {
     }
 }
 
-/** One recorded amount (or relapse) for a habit on a given day. */
-data class HabitEntry(
-    val id: String,
-    val workspaceId: String,
-    val taskId: String,
-    val entryDate: java.time.LocalDate,
-    val amount: Int,
-    val createdByUserId: String,
-    val createdAtMillis: Long,
-    val localSyncState: LocalSyncState
-)
+
