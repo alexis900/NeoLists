@@ -2529,6 +2529,237 @@ async fn habit_progress_adds_individual_and_collective_goals() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
+#[tokio::test]
+async fn habit_state_past_records_and_category_deletion() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+
+    let (_user, device, token, _refresh) =
+        register_user(&app, "habit-state@example.test", "State").await;
+    let (status, workspaces) =
+        json_req(&app, Method::GET, "/v1/workspaces", Some(&token), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let workspace_id = workspaces["workspaces"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let category_id = Uuid::now_v7();
+    let (status, category) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token),
+        Some(json!({
+            "device_id": device,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_category",
+                "entity_id": category_id,
+                "op_type": "create",
+                "base_version": 0,
+                "payload": { "name": "Salud", "color_key": "teal" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "category: {category}");
+    assert_eq!(category["results"][0]["status"], "applied", "{category}");
+
+    let habit_id = Uuid::now_v7();
+    let (status, habit) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token),
+        Some(json!({
+            "device_id": device,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit",
+                "entity_id": habit_id,
+                "op_type": "create",
+                "base_version": 0,
+                "payload": {
+                    "name": "Caminar",
+                    "unit": "km",
+                    "target": 5,
+                    "frequency": "daily",
+                    "category_id": category_id
+                }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "habit: {habit}");
+    assert_eq!(habit["results"][0]["status"], "applied", "{habit}");
+
+    // Pause, then archive; the pull must reflect both states.
+    for (new_status, version) in [("paused", 2), ("archived", 3)] {
+        let (status, updated) = json_req(
+            &app,
+            Method::POST,
+            "/v1/sync/push",
+            Some(&token),
+            Some(json!({
+                "device_id": device,
+                "operations": [{
+                    "operation_id": Uuid::now_v7(),
+                    "workspace_id": workspace_id,
+                    "entity_type": "habit",
+                    "entity_id": habit_id,
+                    "op_type": "update",
+                    "base_version": version - 1,
+                    "payload": { "status": new_status }
+                }]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "status {new_status}: {updated}");
+        assert_eq!(updated["results"][0]["status"], "applied", "{updated}");
+        assert_eq!(
+            updated["results"][0]["entity_version"], version,
+            "{updated}"
+        );
+
+        let (status, pull) = json_req(
+            &app,
+            Method::GET,
+            "/v1/sync/pull?cursor=0",
+            Some(&token),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let stored = pull["changes"]["habits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|h| h["id"] == json!(habit_id.to_string()))
+            .unwrap_or_else(|| panic!("habit in pull: {pull}"));
+        assert_eq!(stored["status"], json!(new_status), "{pull}");
+    }
+
+    // Yesterday and the oldest allowed day are accepted; one day more is not.
+    let today = chrono::Utc::now().date_naive();
+    for (days_ago, expected) in [("1", "applied"), ("31", "applied"), ("32", "rejected")] {
+        let date = today - chrono::Duration::days(days_ago.parse::<i64>().unwrap());
+        let (status, body) = json_req(
+            &app,
+            Method::POST,
+            "/v1/sync/push",
+            Some(&token),
+            Some(json!({
+                "device_id": device,
+                "operations": [{
+                    "operation_id": Uuid::now_v7(),
+                    "workspace_id": workspace_id,
+                    "entity_type": "habit_completion",
+                    "entity_id": Uuid::now_v7(),
+                    "op_type": "create",
+                    "base_version": 0,
+                    "payload": {
+                        "habit_id": habit_id,
+                        "completed_on": date.to_string(),
+                        "timezone": "Europe/Madrid",
+                        "amount": 1
+                    }
+                }]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{days_ago}: {body}");
+        assert_eq!(body["results"][0]["status"], expected, "{days_ago}: {body}");
+        if expected == "rejected" {
+            assert_eq!(
+                body["results"][0]["error_code"], "ENTRY_DATE_OUT_OF_RANGE",
+                "{body}"
+            );
+        }
+    }
+
+    let (status, pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let stored_dates: Vec<String> = pull["changes"]["habit_completions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|completion| completion["habit_id"] == json!(habit_id.to_string()))
+        .filter(|completion| completion["deleted_at"].is_null())
+        .map(|completion| completion["completed_on"].as_str().unwrap().to_string())
+        .collect();
+    assert!(
+        stored_dates.contains(&(today - chrono::Duration::days(1)).to_string()),
+        "{pull}"
+    );
+    assert!(
+        stored_dates.contains(&(today - chrono::Duration::days(31)).to_string()),
+        "{pull}"
+    );
+    assert!(
+        !stored_dates.contains(&(today - chrono::Duration::days(32)).to_string()),
+        "{pull}"
+    );
+
+    // Deleting a category used by a habit keeps the habit and tombstones the category.
+    let (status, deleted) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token),
+        Some(json!({
+            "device_id": device,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_category",
+                "entity_id": category_id,
+                "op_type": "delete",
+                "base_version": 1,
+                "payload": {}
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "delete category: {deleted}");
+    assert_eq!(deleted["results"][0]["status"], "applied", "{deleted}");
+
+    let (status, pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let category = pull["changes"]["habit_categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == json!(category_id.to_string()))
+        .unwrap_or_else(|| panic!("category in pull: {pull}"));
+    assert!(!category["deleted_at"].is_null(), "{pull}");
+    let habit = pull["changes"]["habits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h["id"] == json!(habit_id.to_string()))
+        .unwrap_or_else(|| panic!("habit survives: {pull}"));
+    assert!(habit["deleted_at"].is_null(), "{pull}");
+}
+
 async fn add_workspace_member(workspace_id: Uuid, user_id: Uuid) {
     let db_url = std::env::var("NEOLIST_TEST_DATABASE_URL").expect("test database url");
     let pool = PgPoolOptions::new()
