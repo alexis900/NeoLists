@@ -11,8 +11,14 @@ import io.alexis900.neolists.core.model.LocalSyncState
 import io.alexis900.neolists.core.model.Task
 import io.alexis900.neolists.core.model.TaskList
 import io.alexis900.neolists.core.model.TaskPriority
+import io.alexis900.neolists.core.model.GoalScope
+import io.alexis900.neolists.core.model.Habit
+import io.alexis900.neolists.core.model.HabitCategory
+import io.alexis900.neolists.core.model.HabitCompletion
 import io.alexis900.neolists.core.model.HabitEntry
+import io.alexis900.neolists.core.model.HabitFrequency
 import io.alexis900.neolists.core.model.HabitKind
+import io.alexis900.neolists.core.model.HabitStatus
 import io.alexis900.neolists.core.model.TaskRecurrence
 import io.alexis900.neolists.core.model.TaskStatus
 import io.alexis900.neolists.core.model.Workspace
@@ -324,6 +330,143 @@ data class HabitEntryEntity(
         amount = amount,
         createdByUserId = createdByUserId,
         createdAtMillis = createdAtMillis,
+        localSyncState = LocalSyncState.valueOf(localSyncState)
+    )
+}
+
+fun encodeDaysOfWeek(days: List<Int>): String =
+    days.filter { it in 1..7 }.distinct().sorted().joinToString(",")
+
+fun decodeDaysOfWeek(raw: String): List<Int> =
+    if (raw.isBlank()) emptyList() else raw.split(",").mapNotNull { it.toIntOrNull() }
+
+@Entity(
+    tableName = "habits",
+    indices = [
+        Index(value = ["workspaceId"]),
+        Index(value = ["ownerUserId"])
+    ]
+)
+data class HabitEntity(
+    @PrimaryKey val id: String,
+    val workspaceId: String?,
+    val ownerUserId: String,
+    val categoryId: String?,
+    val name: String,
+    val description: String,
+    val iconKey: String,
+    val colorKey: String,
+    val kind: String,
+    val unit: String?,
+    val target: Int?,
+    val goalScope: String,
+    val frequency: String,
+    /** ISO weekdays as a comma-separated list, `1` = Monday. */
+    val daysOfWeek: String,
+    val timesPerPeriod: Int?,
+    val intervalDays: Int?,
+    /** ISO dates, `yyyy-MM-dd`. */
+    val startsOn: String,
+    val endsOn: String?,
+    val status: String,
+    val version: Long,
+    val serverSeq: Long,
+    val updatedAtMillis: Long,
+    val deletedAtMillis: Long?,
+    val localSyncState: String
+) {
+    fun toDomain(): Habit = Habit(
+        id = id,
+        workspaceId = workspaceId,
+        ownerUserId = ownerUserId,
+        categoryId = categoryId,
+        name = name,
+        description = description,
+        iconKey = iconKey,
+        colorKey = colorKey,
+        kind = HabitKind.fromWire(kind),
+        unit = unit,
+        target = target,
+        goalScope = GoalScope.fromWire(goalScope),
+        frequency = HabitFrequency.fromWire(frequency),
+        daysOfWeek = decodeDaysOfWeek(daysOfWeek),
+        timesPerPeriod = timesPerPeriod,
+        intervalDays = intervalDays,
+        startsOn = java.time.LocalDate.parse(startsOn),
+        endsOn = endsOn?.let(java.time.LocalDate::parse),
+        status = HabitStatus.fromWire(status),
+        version = version,
+        serverSeq = serverSeq,
+        updatedAtMillis = updatedAtMillis,
+        localSyncState = LocalSyncState.valueOf(localSyncState)
+    )
+}
+
+@Entity(
+    tableName = "habit_categories",
+    indices = [
+        Index(value = ["workspaceId"]),
+        Index(value = ["ownerUserId"])
+    ]
+)
+data class HabitCategoryEntity(
+    @PrimaryKey val id: String,
+    val workspaceId: String?,
+    val ownerUserId: String,
+    val name: String,
+    val colorKey: String,
+    val createdAtMillis: Long,
+    val updatedAtMillis: Long,
+    val deletedAtMillis: Long?,
+    val serverSeq: Long,
+    val localSyncState: String
+) {
+    fun toDomain(): HabitCategory = HabitCategory(
+        id = id,
+        workspaceId = workspaceId,
+        ownerUserId = ownerUserId,
+        name = name,
+        colorKey = colorKey,
+        updatedAtMillis = updatedAtMillis,
+        localSyncState = LocalSyncState.valueOf(localSyncState)
+    )
+}
+
+@Entity(
+    tableName = "habit_completions",
+    indices = [
+        Index(value = ["habitId", "completedOn"]),
+        Index(value = ["workspaceId", "completedOn"]),
+        Index(value = ["userId"])
+    ]
+)
+data class HabitCompletionEntity(
+    @PrimaryKey val id: String,
+    val habitId: String,
+    val workspaceId: String?,
+    val userId: String,
+    /** ISO date, `yyyy-MM-dd`. */
+    val completedOn: String,
+    val timezone: String,
+    val amount: Int,
+    val note: String?,
+    val createdAtMillis: Long,
+    val updatedAtMillis: Long,
+    val deletedAtMillis: Long?,
+    val serverSeq: Long,
+    val localSyncState: String
+) {
+    fun toDomain(): HabitCompletion = HabitCompletion(
+        id = id,
+        habitId = habitId,
+        workspaceId = workspaceId,
+        userId = userId,
+        completedOn = java.time.LocalDate.parse(completedOn),
+        timezone = timezone,
+        amount = amount,
+        note = note,
+        createdAtMillis = createdAtMillis,
+        updatedAtMillis = updatedAtMillis,
         localSyncState = LocalSyncState.valueOf(localSyncState)
     )
 }

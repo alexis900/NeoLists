@@ -359,7 +359,10 @@ data class SyncChangesDto(
     val lists: List<TaskListDto> = emptyList(),
     @SerialName("list_items") val listItems: List<ListItemDto> = emptyList(),
     val labels: List<LabelDto> = emptyList(),
-    @SerialName("habit_entries") val habitEntries: List<HabitEntryDto> = emptyList()
+    @SerialName("habit_entries") val habitEntries: List<HabitEntryDto> = emptyList(),
+    val habits: List<HabitDto> = emptyList(),
+    @SerialName("habit_categories") val habitCategories: List<HabitCategoryDto> = emptyList(),
+    @SerialName("habit_completions") val habitCompletions: List<HabitCompletionDto> = emptyList()
 )
 
 @Serializable
@@ -380,6 +383,63 @@ data class HabitEntryDto(
     @SerialName("entry_date") val entryDate: String,
     val amount: Int,
     @SerialName("created_by_user_id") val createdByUserId: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("deleted_at") val deletedAt: String? = null,
+    @SerialName("server_seq") val serverSeq: Long
+)
+
+@Serializable
+data class HabitDto(
+    val id: String,
+    @SerialName("workspace_id") val workspaceId: String? = null,
+    @SerialName("owner_user_id") val ownerUserId: String,
+    @SerialName("category_id") val categoryId: String? = null,
+    val name: String,
+    val description: String = "",
+    @SerialName("icon_key") val iconKey: String = "habit",
+    @SerialName("color_key") val colorKey: String = "emerald",
+    val kind: String = "build",
+    val unit: String? = null,
+    val target: Int? = null,
+    @SerialName("goal_scope") val goalScope: String = "individual",
+    val frequency: String = "daily",
+    @SerialName("days_of_week") val daysOfWeek: List<Int> = emptyList(),
+    @SerialName("times_per_period") val timesPerPeriod: Int? = null,
+    @SerialName("interval_days") val intervalDays: Int? = null,
+    @SerialName("starts_on") val startsOn: String,
+    @SerialName("ends_on") val endsOn: String? = null,
+    val status: String = "active",
+    val version: Long,
+    @SerialName("server_seq") val serverSeq: Long,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("deleted_at") val deletedAt: String? = null
+)
+
+@Serializable
+data class HabitCategoryDto(
+    val id: String,
+    @SerialName("workspace_id") val workspaceId: String? = null,
+    @SerialName("owner_user_id") val ownerUserId: String,
+    val name: String,
+    @SerialName("color_key") val colorKey: String = "emerald",
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("deleted_at") val deletedAt: String? = null,
+    @SerialName("server_seq") val serverSeq: Long
+)
+
+@Serializable
+data class HabitCompletionDto(
+    val id: String,
+    @SerialName("habit_id") val habitId: String,
+    @SerialName("workspace_id") val workspaceId: String? = null,
+    @SerialName("user_id") val userId: String,
+    @SerialName("completed_on") val completedOn: String,
+    val timezone: String = "UTC",
+    val amount: Int,
+    val note: String? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
     @SerialName("deleted_at") val deletedAt: String? = null,

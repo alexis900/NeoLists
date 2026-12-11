@@ -56,8 +56,8 @@ NEOLIST_TEST_DATABASE_URL=postgres://neolist:neolist_dev_change_me@localhost:543
 
 Android, desde `android/`: no hay Gradle wrapper y Gradle/JDK no están garantizados en `PATH`. Usa
 JDK 17 + Gradle 9.3.1 (AGP 9.1.1, Kotlin 2.2.10 con Kotlin integrado) y ejecuta
-`gradle :app:assembleDebug` o `gradle test`. Hay tests unitarios solo en `core:model`,
-`core:domain` y `core:sync`; no hay tests instrumentados. Las versiones de dependencias viven en
+`gradle :app:assembleDebug` o `gradle test`. Hay tests unitarios en `core:model`,
+`core:domain`, `core:database` y `core:sync`; no hay tests instrumentados. Las versiones de dependencias viven en
 `gradle/libs.versions.toml`, no inline en los módulos.
 
 En este checkout el toolchain está en `~/.local/opt/jdk17` y `~/.local/opt/gradle-9.3.1`. Las
@@ -141,10 +141,11 @@ formulario. El despliegue del homelab usa `neoid`.
 
 - Invariante offline-first: una mutación local escribe su fila Room y su fila en `sync_operations`
   dentro de la misma `@Transaction`; el pull no sobrescribe entidades con operaciones pendientes.
-- La base Room está en versión 7, con `exportSchema = false` y `fallbackToDestructiveMigration()`.
+- La base Room está en versión 9, con `exportSchema = false` y `fallbackToDestructiveMigration()`.
   Las migraciones viven en `NeoListDatabase.kt` (`MIGRATION_1_2` etiquetas, `2_3` subtareas, `3_4`
   recurrencia, `4_5` índices de completado, `5_6` índice de vencimiento para el calendario, `6_7`
-  avatar de miembro); cambiar entidades sin migración descarta datos locales.
+  avatar de miembro, `7_8` hábitos como tareas, `8_9` hábitos, categorías y registros propios);
+  cambiar entidades sin migración descarta datos locales.
 - Los tokens y el `device_id` se guardan con Tink AEAD + Android Keystore + DataStore. No uses
   `EncryptedSharedPreferences`.
 - La URL del servidor es configurable en ejecución con un interceptor de OkHttp; el

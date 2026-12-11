@@ -143,8 +143,8 @@ pertenecer al mismo workspace.
 ## Room frente a PostgreSQL
 
 Room replica las tablas sincronizadas (`workspaces`, `workspace_members`, `tasks`, `lists`,
-`list_items`, `labels`, `task_labels`) y añade tablas locales (`sync_operations`, `sync_state`,
-`sync_conflicts`). Sobre las sincronizadas añade:
+`list_items`, `labels`, `habits`, `habit_categories`, `habit_completions`) y añade tablas locales
+(`sync_operations`, `sync_state`, `sync_conflicts`). Sobre las sincronizadas añade:
 
 - `local_sync_state`: `SYNCED | PENDING_CREATE | PENDING_UPDATE | PENDING_DELETE | CONFLICT`.
 - `has_pending_local_ops`: consulta o índice contra `sync_operations` para que un pull nunca
@@ -174,9 +174,32 @@ JSON e IP. Registra registro, login local y con NeoID, logout, reutilización de
 refresh, revocación de dispositivo, invitaciones y cambios de miembro o
 propiedad. Se consulta con `neolist-admin audit`.
 
-### `habit_entries`
+### `habits`
 
-Progreso de un hábito, solo de inserción. `task_id` apunta a una tarea con `is_habit`; `entry_date`
-es la fecha local del dispositivo y `amount` la cantidad (páginas, vasos, o 1 en una recaída de un
-hábito `quit`). Hay una única entrada viva por tarea y día (índice único parcial): registrar de nuevo es un
-`update` sobre la misma fila y deshacer es un borrado lógico. Ver [ADR-0008](adr/0008-habits-as-tasks.md).
+Hábito como entidad propia. `workspace_id` lo ata al espacio (el personal si es privado) y
+`owner_user_id` identifica a su dueño; solo el dueño o un `admin` lo editan. `goal_scope` decide si
+el objetivo es de cada miembro (`individual`) o compartido (`collective`); `frequency`,
+`days_of_week`, `times_per_period`, `interval_days`, `starts_on` y `ends_on` describen la cadencia.
+`kind` distingue acumular (`build`) de evitar (`quit`). Ver
+[ADR-0009](adr/0009-habit-tracker-model.md).
+
+### `habit_categories`
+
+Etiquetas de hábito por workspace. Pertenecen a quien las crea (`owner_user_id`): otro miembro no
+puede renombrarlas ni borrarlas, y ningún hábito puede apuntar a una categoría de otro espacio.
+
+### `habit_completions`
+
+Registros de progreso, solo de inserción y **aditivos**: dos registros del mismo día suman (5 + 10
+páginas = 15). `user_id` es el autor y solo él puede corregir o borrar su registro, así que nadie
+edita el progreso de otro miembro. `completed_on` es la fecha local del dispositivo, `timezone` la
+zona con la que se registró, y `amount` la cantidad (o 1 en una recaída de un hábito `quit`).
+Corregir deja histórico vía `server_seq`; no hay fila única por día. Ver
+[ADR-0009](adr/0009-habit-tracker-model.md).
+
+### `habit_entries` (modelo antiguo)
+
+Progreso de un hábito modelado como tarea, solo de inserción. `task_id` apunta a una tarea con
+`is_habit`; hay una única entrada viva por tarea y día y registrar de nuevo es un `update`. Se
+mantiene mientras la app use el modelo antiguo y se retira en la fase F5 de
+[ADR-0009](adr/0009-habit-tracker-model.md); el modelo nuevo es `habits` + `habit_completions`.

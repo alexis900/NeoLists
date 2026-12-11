@@ -11,6 +11,10 @@ import io.alexis900.neolists.core.model.PendingInvitation
 import io.alexis900.neolists.core.model.ServerInfo
 import io.alexis900.neolists.core.model.SyncConflictNotice
 import io.alexis900.neolists.core.model.SyncSummary
+import io.alexis900.neolists.core.model.Habit
+import io.alexis900.neolists.core.model.HabitCategory
+import io.alexis900.neolists.core.model.HabitCompletion
+import io.alexis900.neolists.core.model.HabitDraft
 import io.alexis900.neolists.core.model.HabitEntry
 import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.Task
@@ -25,6 +29,7 @@ import io.alexis900.neolists.core.model.Workspace
 import io.alexis900.neolists.core.model.WorkspaceMember
 import io.alexis900.neolists.core.model.WorkspaceRole
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 
 interface AuthRepository {
     val sessionFlow: Flow<UserSession?>
@@ -226,6 +231,47 @@ interface HabitRepository {
 
     /** Undoes one entry. */
     suspend fun removeEntry(entryId: String): Result<Unit>
+}
+
+/**
+ * First-class habits: the habit itself, its categories and the additive
+ * progress records. Everything is written locally first and queued for sync.
+ */
+interface HabitTrackerRepository {
+    fun observeHabits(workspaceId: String): Flow<List<Habit>>
+
+    fun observeCompletions(workspaceId: String, from: LocalDate, to: LocalDate): Flow<List<HabitCompletion>>
+
+    fun observeCompletionsForHabit(habitId: String): Flow<List<HabitCompletion>>
+
+    fun observeCategories(workspaceId: String): Flow<List<HabitCategory>>
+
+    suspend fun createHabit(draft: HabitDraft): Result<String>
+
+    suspend fun updateHabit(habitId: String, draft: HabitDraft): Result<Unit>
+
+    suspend fun deleteHabit(habitId: String): Result<Unit>
+
+    /**
+     * Records [amount] for the habit on [completedOn]. Records are additive, so
+     * calling it twice on the same day sums up; only the author can undo it.
+     */
+    suspend fun recordCompletion(
+        habitId: String,
+        amount: Int,
+        completedOn: LocalDate = LocalDate.now(),
+        note: String? = null
+    ): Result<String>
+
+    suspend fun deleteCompletion(completionId: String): Result<Unit>
+
+    suspend fun createCategory(
+        workspaceId: String,
+        name: String,
+        colorKey: String = "emerald"
+    ): Result<String>
+
+    suspend fun deleteCategory(categoryId: String): Result<Unit>
 }
 
 interface LabelRepository {

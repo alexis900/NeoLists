@@ -21,8 +21,13 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.alexis900.neolists.core.auth.SessionStore
 import io.alexis900.neolists.core.database.LabelDao
+import io.alexis900.neolists.core.database.HabitCategoryEntity
+import io.alexis900.neolists.core.database.HabitCompletionEntity
 import io.alexis900.neolists.core.database.HabitDao
+import io.alexis900.neolists.core.database.HabitEntity
 import io.alexis900.neolists.core.database.HabitEntryEntity
+import io.alexis900.neolists.core.database.HabitTrackerDao
+import io.alexis900.neolists.core.database.encodeDaysOfWeek
 import io.alexis900.neolists.core.database.LabelEntity
 import io.alexis900.neolists.core.database.ListDao
 import io.alexis900.neolists.core.database.ListItemEntity
@@ -42,6 +47,9 @@ import io.alexis900.neolists.core.database.encodeLabelIds
 import io.alexis900.neolists.core.model.LocalSyncState
 import io.alexis900.neolists.core.model.SyncSummary
 import io.alexis900.neolists.core.model.UuidV7
+import io.alexis900.neolists.core.network.HabitCategoryDto
+import io.alexis900.neolists.core.network.HabitCompletionDto
+import io.alexis900.neolists.core.network.HabitDto
 import io.alexis900.neolists.core.network.HabitEntryDto
 import io.alexis900.neolists.core.network.LabelDto
 import io.alexis900.neolists.core.network.ListItemDto
@@ -78,6 +86,7 @@ class SyncEngine @Inject constructor(
     private val syncStateDao: SyncStateDao,
     private val syncResetDao: SyncResetDao,
     private val habitDao: HabitDao,
+    private val habitTrackerDao: HabitTrackerDao,
     private val reminderScheduler: TaskReminderScheduler
 ) {
     private val syncMutex = Mutex()
@@ -178,6 +187,9 @@ class SyncEngine @Inject constructor(
                                 // The progress never reached the server, so drop the
                                 // local row too instead of showing it forever.
                                 habitDao.hardDelete(op.entityId)
+                                outboxDao.deleteById(op.operationId)
+                            } else if (op.entityType == "habit_completion") {
+                                habitTrackerDao.hardDeleteCompletion(op.entityId)
                                 outboxDao.deleteById(op.operationId)
                             } else {
                                 outboxDao.markPermanentFailure(op.operationId, msg)
@@ -284,6 +296,24 @@ class SyncEngine @Inject constructor(
                     habitDao.upsertAll(habitEntries)
                 }
 
+                val habitsToUpsert = pull.changes.habits
+                    .filter { !outboxDao.hasPendingForEntity(it.id) }
+                    .map { it.toEntity() }
+                if (habitsToUpsert.isNotEmpty()) habitTrackerDao.upsertHabits(habitsToUpsert)
+
+                val categoriesToUpsert = pull.changes.habitCategories
+                    .filter { !outboxDao.hasPendingForEntity(it.id) }
+                    .map { it.toEntity() }
+                if (categoriesToUpsert.isNotEmpty()) {
+                    habitTrackerDao.upsertCategories(categoriesToUpsert)
+                }
+
+                // Completions are additive events, not versioned rows: keep them all.
+                val completionsToUpsert = pull.changes.habitCompletions.map { it.toEntity() }
+                if (completionsToUpsert.isNotEmpty()) {
+                    habitTrackerDao.upsertCompletions(completionsToUpsert)
+                }
+
                 val tasksToUpsert = pull.changes.tasks
                     .filter { !outboxDao.hasPendingForEntity(it.id) }
                     .map { it.toEntity() }
@@ -359,6 +389,24 @@ class SyncEngine @Inject constructor(
                     )
                 )
             }
+            "habit" -> habitTrackerDao.getHabit(entityId)?.let { row ->
+                habitTrackerDao.upsertHabit(
+                    row.copy(
+                        version = newVersion ?: row.version,
+                        localSyncState = LocalSyncState.SYNCED.name
+                    )
+                )
+            }
+            "habit_category" -> habitTrackerDao.getCategory(entityId)?.let { row ->
+                habitTrackerDao.upsertCategory(
+                    row.copy(localSyncState = LocalSyncState.SYNCED.name)
+                )
+            }
+            "habit_completion" -> habitTrackerDao.getCompletion(entityId)?.let { row ->
+                habitTrackerDao.upsertCompletion(
+                    row.copy(localSyncState = LocalSyncState.SYNCED.name)
+                )
+            }
         }
     }
 
@@ -381,6 +429,14 @@ class SyncEngine @Inject constructor(
             "label" -> {
                 val dto = json.decodeFromJsonElement<LabelDto>(serverEntity)
                 labelDao.upsert(dto.toEntity())
+            }
+            "habit" -> {
+                val dto = json.decodeFromJsonElement<HabitDto>(serverEntity)
+                habitTrackerDao.upsertHabit(dto.toEntity())
+            }
+            "habit_category" -> {
+                val dto = json.decodeFromJsonElement<HabitCategoryDto>(serverEntity)
+                habitTrackerDao.upsertCategory(dto.toEntity())
             }
         }
     }
@@ -531,3 +587,59 @@ private fun ListItemDto.toEntity(): ListItemEntity = ListItemEntity(
 
 private fun parseIsoMillis(iso: String): Long =
     runCatching { Instant.parse(iso).toEpochMilli() }.getOrDefault(0L)
+
+private fun HabitDto.toEntity(): HabitEntity = HabitEntity(
+    id = id,
+    workspaceId = workspaceId,
+    ownerUserId = ownerUserId,
+    categoryId = categoryId,
+    name = name,
+    description = description,
+    iconKey = iconKey,
+    colorKey = colorKey,
+    kind = kind,
+    unit = unit,
+    target = target,
+    goalScope = goalScope,
+    frequency = frequency,
+    daysOfWeek = encodeDaysOfWeek(daysOfWeek),
+    timesPerPeriod = timesPerPeriod,
+    intervalDays = intervalDays,
+    startsOn = startsOn,
+    endsOn = endsOn,
+    status = status,
+    version = version,
+    serverSeq = serverSeq,
+    updatedAtMillis = parseIsoMillis(updatedAt),
+    deletedAtMillis = deletedAt?.let(::parseIsoMillis),
+    localSyncState = LocalSyncState.SYNCED.name
+)
+
+private fun HabitCategoryDto.toEntity(): HabitCategoryEntity = HabitCategoryEntity(
+    id = id,
+    workspaceId = workspaceId,
+    ownerUserId = ownerUserId,
+    name = name,
+    colorKey = colorKey,
+    createdAtMillis = parseIsoMillis(createdAt),
+    updatedAtMillis = parseIsoMillis(updatedAt),
+    deletedAtMillis = deletedAt?.let(::parseIsoMillis),
+    serverSeq = serverSeq,
+    localSyncState = LocalSyncState.SYNCED.name
+)
+
+private fun HabitCompletionDto.toEntity(): HabitCompletionEntity = HabitCompletionEntity(
+    id = id,
+    habitId = habitId,
+    workspaceId = workspaceId,
+    userId = userId,
+    completedOn = completedOn,
+    timezone = timezone,
+    amount = amount,
+    note = note,
+    createdAtMillis = parseIsoMillis(createdAt),
+    updatedAtMillis = parseIsoMillis(updatedAt),
+    deletedAtMillis = deletedAt?.let(::parseIsoMillis),
+    serverSeq = serverSeq,
+    localSyncState = LocalSyncState.SYNCED.name
+)

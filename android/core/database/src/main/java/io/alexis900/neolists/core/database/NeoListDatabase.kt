@@ -24,9 +24,12 @@ import javax.inject.Singleton
         SyncOperationEntity::class,
         SyncStateEntity::class,
         SyncConflictEntity::class,
-        HabitEntryEntity::class
+        HabitEntryEntity::class,
+        HabitEntity::class,
+        HabitCategoryEntity::class,
+        HabitCompletionEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class NeoListDatabase : RoomDatabase() {
@@ -42,6 +45,8 @@ abstract class NeoListDatabase : RoomDatabase() {
     abstract fun exportDao(): ExportDao
 
     abstract fun habitDao(): HabitDao
+
+    abstract fun habitTrackerDao(): HabitTrackerDao
 }
 
 @Module
@@ -58,7 +63,8 @@ object DatabaseModule {
                 MIGRATION_4_5,
                 MIGRATION_5_6,
                 MIGRATION_6_7,
-                MIGRATION_7_8
+                MIGRATION_7_8,
+                MIGRATION_8_9
             )
             .fallbackToDestructiveMigration()
             .build()
@@ -89,6 +95,9 @@ object DatabaseModule {
 
     @Provides
     fun provideHabitDao(db: NeoListDatabase): HabitDao = db.habitDao()
+
+    @Provides
+    fun provideHabitTrackerDao(db: NeoListDatabase): HabitTrackerDao = db.habitTrackerDao()
 }
 
 /** Adds workspace labels and the task label-id column without discarding local data. */
@@ -198,6 +207,102 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
         db.execSQL(
             "CREATE INDEX IF NOT EXISTS `index_habit_entries_workspaceId` " +
                 "ON `habit_entries` (`workspaceId`)"
+        )
+    }
+}
+
+/** Adds the first-class habit model: habits, categories and additive completions. */
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `habits` (
+                `id` TEXT NOT NULL,
+                `workspaceId` TEXT,
+                `ownerUserId` TEXT NOT NULL,
+                `categoryId` TEXT,
+                `name` TEXT NOT NULL,
+                `description` TEXT NOT NULL,
+                `iconKey` TEXT NOT NULL,
+                `colorKey` TEXT NOT NULL,
+                `kind` TEXT NOT NULL,
+                `unit` TEXT,
+                `target` INTEGER,
+                `goalScope` TEXT NOT NULL,
+                `frequency` TEXT NOT NULL,
+                `daysOfWeek` TEXT NOT NULL,
+                `timesPerPeriod` INTEGER,
+                `intervalDays` INTEGER,
+                `startsOn` TEXT NOT NULL,
+                `endsOn` TEXT,
+                `status` TEXT NOT NULL,
+                `version` INTEGER NOT NULL,
+                `serverSeq` INTEGER NOT NULL,
+                `updatedAtMillis` INTEGER NOT NULL,
+                `deletedAtMillis` INTEGER,
+                `localSyncState` TEXT NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_habits_workspaceId` ON `habits` (`workspaceId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_habits_ownerUserId` ON `habits` (`ownerUserId`)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `habit_categories` (
+                `id` TEXT NOT NULL,
+                `workspaceId` TEXT,
+                `ownerUserId` TEXT NOT NULL,
+                `name` TEXT NOT NULL,
+                `colorKey` TEXT NOT NULL,
+                `createdAtMillis` INTEGER NOT NULL,
+                `updatedAtMillis` INTEGER NOT NULL,
+                `deletedAtMillis` INTEGER,
+                `serverSeq` INTEGER NOT NULL,
+                `localSyncState` TEXT NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_habit_categories_workspaceId` " +
+                "ON `habit_categories` (`workspaceId`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_habit_categories_ownerUserId` " +
+                "ON `habit_categories` (`ownerUserId`)"
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `habit_completions` (
+                `id` TEXT NOT NULL,
+                `habitId` TEXT NOT NULL,
+                `workspaceId` TEXT,
+                `userId` TEXT NOT NULL,
+                `completedOn` TEXT NOT NULL,
+                `timezone` TEXT NOT NULL,
+                `amount` INTEGER NOT NULL,
+                `note` TEXT,
+                `createdAtMillis` INTEGER NOT NULL,
+                `updatedAtMillis` INTEGER NOT NULL,
+                `deletedAtMillis` INTEGER,
+                `serverSeq` INTEGER NOT NULL,
+                `localSyncState` TEXT NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_habit_completions_habitId_completedOn` " +
+                "ON `habit_completions` (`habitId`, `completedOn`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_habit_completions_workspaceId_completedOn` " +
+                "ON `habit_completions` (`workspaceId`, `completedOn`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_habit_completions_userId` " +
+                "ON `habit_completions` (`userId`)"
         )
     }
 }
