@@ -73,5 +73,6 @@ jobs:
           :app:assembleDebug
           :core:model:test
           :core:domain:test
+          :core:database:test
           :core:sync:test
           --console=plain

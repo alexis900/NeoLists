@@ -56,8 +56,8 @@ NEOLIST_TEST_DATABASE_URL=postgres://neolist:neolist_dev_change_me@localhost:543
 
 Android, desde `android/`: no hay Gradle wrapper y Gradle/JDK no están garantizados en `PATH`. Usa
 JDK 17 + Gradle 9.3.1 (AGP 9.1.1, Kotlin 2.2.10 con Kotlin integrado) y ejecuta
-`gradle :app:assembleDebug` o `gradle test`. Hay tests unitarios solo en `core:model`,
-`core:domain` y `core:sync`; no hay tests instrumentados. Las versiones de dependencias viven en
+`gradle :app:assembleDebug` o `gradle test`. Hay tests unitarios en `core:model`,
+`core:domain`, `core:database` y `core:sync`; no hay tests instrumentados. Las versiones de dependencias viven en
 `gradle/libs.versions.toml`, no inline en los módulos.
 
 En este checkout el toolchain está en `~/.local/opt/jdk17` y `~/.local/opt/gradle-9.3.1`. Las
