@@ -115,6 +115,7 @@ pub fn build_router(state: AppState) -> Router {
             "/invitations/accept",
             post(routes::workspaces::accept_workspace_invitation),
         )
+        .route("/habits/progress", get(routes::habits::get_habits_progress))
         .route("/sync/push", post(routes::sync::push))
         .route("/sync/events", get(routes::sync::events))
         .route("/sync/pull", get(routes::sync::pull));

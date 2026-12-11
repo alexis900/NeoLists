@@ -6,6 +6,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 mod habit;
+mod habit_category;
+mod habit_completion;
 mod habit_entry;
 mod label;
 mod list;
@@ -21,6 +23,10 @@ pub(crate) use task::TaskRow;
 
 use habit::apply_habit_op;
 pub(crate) use habit::HabitRow;
+use habit_category::apply_habit_category_op;
+pub(crate) use habit_category::CategoryRow;
+use habit_completion::apply_habit_completion_op;
+pub(crate) use habit_completion::CompletionRow;
 use habit_entry::apply_habit_entry_op;
 use label::apply_label_op;
 use list::apply_list_op;
@@ -153,11 +159,8 @@ async fn process_single_op(
         SyncEntityType::Workspace => apply_workspace_op(&mut tx, user_id, role, &op).await?,
         SyncEntityType::HabitEntry => apply_habit_entry_op(&mut tx, user_id, &op).await?,
         SyncEntityType::Habit => apply_habit_op(&mut tx, user_id, &op).await?,
-        SyncEntityType::HabitCategory | SyncEntityType::HabitCompletion => rejected(
-            op.operation_id,
-            "UNSUPPORTED_ENTITY",
-            "that habit entity is not enabled yet",
-        ),
+        SyncEntityType::HabitCategory => apply_habit_category_op(&mut tx, user_id, &op).await?,
+        SyncEntityType::HabitCompletion => apply_habit_completion_op(&mut tx, user_id, &op).await?,
     };
 
     let response_json = serde_json::to_value(&result).unwrap_or(Value::Null);

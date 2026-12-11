@@ -42,6 +42,7 @@ poder ser **parciales y acumulativos** (5 + 10 páginas = 15), no un valor únic
 
 1. **F0** — esquema y modelo de dominio (esta decisión).
 2. **F1** — backend: sync de `habit`, `habit_completion` y `habit_category`, permisos y agregados.
+   Hecho: push/pull de las tres entidades con control por autor y `GET /v1/habits/progress`.
 3. **F2** — datos en la app: Room, DTOs, repositorios y outbox.
 4. **F3** — UI: Hoy, Mis hábitos, detalle y estadísticas.
 5. **F4** — recordatorios locales por hábito.

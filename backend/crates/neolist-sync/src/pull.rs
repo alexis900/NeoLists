@@ -100,6 +100,10 @@ pub async fn pull_deltas(
             SELECT server_seq FROM habit_entries WHERE workspace_id = ANY($1) AND server_seq > $2
             UNION ALL
             SELECT server_seq FROM habits WHERE workspace_id = ANY($1) AND server_seq > $2
+            UNION ALL
+            SELECT server_seq FROM habit_categories WHERE workspace_id = ANY($1) AND server_seq > $2
+            UNION ALL
+            SELECT server_seq FROM habit_completions WHERE workspace_id = ANY($1) AND server_seq > $2
         ) s
         ORDER BY server_seq ASC
         LIMIT $3
@@ -424,6 +428,42 @@ pub async fn pull_deltas(
     .map(Into::into)
     .collect();
 
+    let habit_categories = sqlx::query_as::<_, crate::push::CategoryRow>(
+        r#"
+        SELECT id, workspace_id, owner_user_id, name, color_key, created_at, updated_at,
+               deleted_at, server_seq
+        FROM habit_categories
+        WHERE workspace_id = ANY($1) AND server_seq > $2 AND server_seq <= $3
+        ORDER BY server_seq ASC
+        "#,
+    )
+    .bind(&active_workspace_ids)
+    .bind(cursor)
+    .bind(window_max_seq)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(Into::into)
+    .collect();
+
+    let habit_completions = sqlx::query_as::<_, crate::push::CompletionRow>(
+        r#"
+        SELECT id, habit_id, workspace_id, user_id, completed_on, timezone, amount, note,
+               created_at, updated_at, deleted_at, server_seq
+        FROM habit_completions
+        WHERE workspace_id = ANY($1) AND server_seq > $2 AND server_seq <= $3
+        ORDER BY server_seq ASC
+        "#,
+    )
+    .bind(&active_workspace_ids)
+    .bind(cursor)
+    .bind(window_max_seq)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(Into::into)
+    .collect();
+
     Ok(SyncPullResponse {
         cursor,
         next_cursor,
@@ -439,8 +479,8 @@ pub async fn pull_deltas(
             labels,
             habit_entries,
             habits,
-            habit_categories: Vec::new(),
-            habit_completions: Vec::new(),
+            habit_categories,
+            habit_completions,
         },
     })
 }
