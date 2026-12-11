@@ -4,8 +4,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::{
-    Habit, HabitCategory, HabitCompletion, Label, ListItem, Task, TaskList, Workspace,
-    WorkspaceMember,
+    Habit, HabitCategory, HabitCompletion, HabitReminder, Label, ListItem, Task, TaskList,
+    Workspace, WorkspaceMember,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,6 +19,7 @@ pub enum SyncEntityType {
     Habit,
     HabitCategory,
     HabitCompletion,
+    HabitReminder,
 }
 
 impl SyncEntityType {
@@ -32,6 +33,7 @@ impl SyncEntityType {
             Self::Habit => "habit",
             Self::HabitCategory => "habit_category",
             Self::HabitCompletion => "habit_completion",
+            Self::HabitReminder => "habit_reminder",
         }
     }
 }
@@ -114,6 +116,7 @@ pub struct SyncChanges {
     pub habits: Vec<Habit>,
     pub habit_categories: Vec<HabitCategory>,
     pub habit_completions: Vec<HabitCompletion>,
+    pub habit_reminders: Vec<HabitReminder>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

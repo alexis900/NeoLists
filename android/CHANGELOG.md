@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.0
+
+### Added
+
+- **Recordatorios sincronizados**: el horario y los días del recordatorio viajan con el hábito, así
+  que el mismo ajuste aparece en todos los dispositivos y miembros del espacio. Cada dispositivo
+  programa su alarma local y sigue callando si ya hay progreso ese día.
+
 ## 0.25.1
 
 ### Fixed

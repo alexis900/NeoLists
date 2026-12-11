@@ -2759,6 +2759,29 @@ async fn habit_state_past_records_and_category_deletion() {
         .unwrap_or_else(|| panic!("habit survives: {pull}"));
     assert!(habit["deleted_at"].is_null(), "{pull}");
 
+    // The habit gets a reminder before it is deleted.
+    let (status, reminder) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token),
+        Some(json!({
+            "device_id": device,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_reminder",
+                "entity_id": habit_id,
+                "op_type": "create",
+                "base_version": 0,
+                "payload": { "hour": 21, "minute": 0, "days": [1, 2, 3, 4, 5], "enabled": true }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "reminder: {reminder}");
+    assert_eq!(reminder["results"][0]["status"], "applied", "{reminder}");
+
     // Deleting the habit also tombstones its live records.
     let (status, removed) = json_req(
         &app,
@@ -2813,6 +2836,240 @@ async fn habit_state_past_records_and_category_deletion() {
         2,
         "{pull}"
     );
+    let reminder = pull["changes"]["habit_reminders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["habit_id"] == json!(habit_id.to_string()))
+        .unwrap_or_else(|| panic!("reminder in pull: {pull}"));
+    assert!(!reminder["deleted_at"].is_null(), "{pull}");
+}
+
+#[tokio::test]
+async fn habit_reminders_sync_across_devices() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+
+    let (_alex, alex_dev, alex_tok, _r1) =
+        register_user(&app, "reminder-a@example.test", "Reminder A").await;
+    let (sam_id, _sam_dev, sam_tok, _r2) =
+        register_user(&app, "reminder-b@example.test", "Reminder B").await;
+
+    let (status, shared) = json_req(
+        &app,
+        Method::POST,
+        "/v1/workspaces",
+        Some(&alex_tok),
+        Some(json!({ "name": "Hogar", "icon_key": "home" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "workspace: {shared}");
+    let workspace_id = Uuid::parse_str(shared["id"].as_str().unwrap()).unwrap();
+    add_workspace_member(workspace_id, sam_id).await;
+
+    let habit_id = Uuid::now_v7();
+    let (status, created) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit",
+                "entity_id": habit_id,
+                "op_type": "create",
+                "base_version": 0,
+                "payload": { "name": "Caminar", "target": 5, "unit": "km" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "habit: {created}");
+    assert_eq!(created["results"][0]["status"], "applied", "{created}");
+
+    let (status, reminder) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_reminder",
+                "entity_id": habit_id,
+                "op_type": "create",
+                "base_version": 0,
+                "payload": { "hour": 21, "minute": 30, "days": [1, 3, 5], "enabled": true }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "reminder: {reminder}");
+    assert_eq!(reminder["results"][0]["status"], "applied", "{reminder}");
+
+    // The other member of the shared space sees the same reminder.
+    let (status, sam_pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&sam_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let stored = sam_pull["changes"]["habit_reminders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["habit_id"] == json!(habit_id.to_string()))
+        .unwrap_or_else(|| panic!("reminder in pull: {sam_pull}"));
+    assert_eq!(stored["hour"], 21);
+    assert_eq!(stored["minute"], 30);
+    assert_eq!(stored["days"], json!([1, 3, 5]));
+    assert_eq!(stored["enabled"], true);
+
+    // Update the time and disable it.
+    let (status, updated) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_reminder",
+                "entity_id": habit_id,
+                "op_type": "update",
+                "base_version": 1,
+                "payload": { "hour": 7, "minute": 0, "days": [], "enabled": false }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "update: {updated}");
+    assert_eq!(updated["results"][0]["status"], "applied", "{updated}");
+
+    let (status, pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let stored = pull["changes"]["habit_reminders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["habit_id"] == json!(habit_id.to_string()))
+        .unwrap();
+    assert_eq!(stored["hour"], 7);
+    assert_eq!(stored["days"], json!([]));
+    assert_eq!(stored["enabled"], false);
+
+    // Invalid times and habits from another workspace are rejected.
+    for (payload, code) in [
+        (json!({ "hour": 24 }), "VALIDATION_ERROR"),
+        (json!({ "days": [0, 8] }), "VALIDATION_ERROR"),
+    ] {
+        let (status, rejected) = json_req(
+            &app,
+            Method::POST,
+            "/v1/sync/push",
+            Some(&alex_tok),
+            Some(json!({
+                "device_id": alex_dev,
+                "operations": [{
+                    "operation_id": Uuid::now_v7(),
+                    "workspace_id": workspace_id,
+                    "entity_type": "habit_reminder",
+                    "entity_id": habit_id,
+                    "op_type": "update",
+                    "base_version": 1,
+                    "payload": payload
+                }]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(rejected["results"][0]["status"], "rejected", "{rejected}");
+        assert_eq!(rejected["results"][0]["error_code"], code, "{rejected}");
+    }
+
+    let (status, unknown) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_reminder",
+                "entity_id": Uuid::now_v7(),
+                "op_type": "create",
+                "base_version": 0,
+                "payload": { "hour": 9 }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        unknown["results"][0]["error_code"], "HABIT_NOT_FOUND",
+        "{unknown}"
+    );
+
+    // Deleting leaves a tombstone in the pull.
+    let (status, deleted) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_reminder",
+                "entity_id": habit_id,
+                "op_type": "delete",
+                "base_version": 2,
+                "payload": {}
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "delete: {deleted}");
+    assert_eq!(deleted["results"][0]["status"], "applied", "{deleted}");
+
+    let (status, pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let stored = pull["changes"]["habit_reminders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["habit_id"] == json!(habit_id.to_string()))
+        .unwrap();
+    assert!(!stored["deleted_at"].is_null(), "{pull}");
 }
 
 async fn add_workspace_member(workspace_id: Uuid, user_id: Uuid) {

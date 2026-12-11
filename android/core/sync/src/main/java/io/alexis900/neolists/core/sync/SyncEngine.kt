@@ -24,6 +24,7 @@ import io.alexis900.neolists.core.database.LabelDao
 import io.alexis900.neolists.core.database.HabitCategoryEntity
 import io.alexis900.neolists.core.database.HabitCompletionEntity
 import io.alexis900.neolists.core.database.HabitEntity
+import io.alexis900.neolists.core.database.HabitReminderEntity
 import io.alexis900.neolists.core.database.HabitTrackerDao
 import io.alexis900.neolists.core.database.encodeDaysOfWeek
 import io.alexis900.neolists.core.database.LabelEntity
@@ -48,6 +49,7 @@ import io.alexis900.neolists.core.model.UuidV7
 import io.alexis900.neolists.core.network.HabitCategoryDto
 import io.alexis900.neolists.core.network.HabitCompletionDto
 import io.alexis900.neolists.core.network.HabitDto
+import io.alexis900.neolists.core.network.HabitReminderDto
 import io.alexis900.neolists.core.network.LabelDto
 import io.alexis900.neolists.core.network.ListItemDto
 import io.alexis900.neolists.core.network.NeoListApi
@@ -294,6 +296,14 @@ class SyncEngine @Inject constructor(
                     habitTrackerDao.upsertCompletions(completionsToUpsert)
                 }
 
+                val remindersToUpsert = pull.changes.habitReminders
+                    .filter { !outboxDao.hasPendingForEntityType("habit_reminder", it.habitId) }
+                    .map { it.toEntity() }
+                if (remindersToUpsert.isNotEmpty()) {
+                    habitTrackerDao.upsertReminders(remindersToUpsert)
+                    remindersToUpsert.forEach { habitReminderScheduler.refresh(it.habitId) }
+                }
+
                 val tasksToUpsert = pull.changes.tasks
                     .filter { !outboxDao.hasPendingForEntity(it.id) }
                     .map { it.toEntity() }
@@ -384,6 +394,11 @@ class SyncEngine @Inject constructor(
             }
             "habit_completion" -> habitTrackerDao.getCompletion(entityId)?.let { row ->
                 habitTrackerDao.upsertCompletion(
+                    row.copy(localSyncState = LocalSyncState.SYNCED.name)
+                )
+            }
+            "habit_reminder" -> habitTrackerDao.getReminder(entityId)?.let { row ->
+                habitTrackerDao.upsertReminder(
                     row.copy(localSyncState = LocalSyncState.SYNCED.name)
                 )
             }
@@ -603,5 +618,17 @@ private fun HabitCompletionDto.toEntity(): HabitCompletionEntity = HabitCompleti
     updatedAtMillis = parseIsoMillis(updatedAt),
     deletedAtMillis = deletedAt?.let(::parseIsoMillis),
     serverSeq = serverSeq,
+    localSyncState = LocalSyncState.SYNCED.name
+)
+
+private fun HabitReminderDto.toEntity(): HabitReminderEntity = HabitReminderEntity(
+    habitId = habitId,
+    hour = hour,
+    minute = minute,
+    days = encodeDaysOfWeek(days),
+    enabled = enabled,
+    updatedAtMillis = parseIsoMillis(updatedAt),
+    serverSeq = serverSeq,
+    deletedAtMillis = deletedAt?.let(::parseIsoMillis),
     localSyncState = LocalSyncState.SYNCED.name
 )
