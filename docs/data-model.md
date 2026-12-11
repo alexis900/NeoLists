@@ -178,5 +178,5 @@ propiedad. Se consulta con `neolist-admin audit`.
 
 Progreso de un hábito, solo de inserción. `task_id` apunta a una tarea con `is_habit`; `entry_date`
 es la fecha local del dispositivo y `amount` la cantidad (páginas, vasos, o 1 en una recaída de un
-hábito `quit`). Las filas vivas de un día se suman, así que dos dispositivos nunca se pisan; deshacer
-es un borrado lógico. Ver [ADR-0008](adr/0008-habits-as-tasks.md).
+hábito `quit`). Hay una única entrada viva por tarea y día (índice único parcial): registrar de nuevo es un
+`update` sobre la misma fila y deshacer es un borrado lógico. Ver [ADR-0008](adr/0008-habits-as-tasks.md).

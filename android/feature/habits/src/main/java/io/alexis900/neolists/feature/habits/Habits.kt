@@ -73,6 +73,7 @@ enum class HabitPeriod(val days: Long) {
 /** A habit with the numbers the row needs. */
 data class HabitRow(
     val task: Task,
+    val today: Int,
     val total: Int,
     val goal: Int?,
     val relapses: Int,
@@ -167,6 +168,7 @@ class HabitsViewModel @Inject constructor(
         val windowStart = today.minusDays(period.days - 1)
         val inWindow = entries.filter { it.entryDate >= windowStart && it.entryDate <= today }
         val total = inWindow.sumOf { it.amount }
+        val todayTotal = entries.filter { it.entryDate == today }.sumOf { it.amount }
         val dailyTotals = entries.groupBy { it.entryDate }.mapValues { (_, day) -> day.sumOf { it.amount } }
 
         val streak = if (habit.habitKind == HabitKind.QUIT) {
@@ -200,6 +202,7 @@ class HabitsViewModel @Inject constructor(
         }
         return HabitRow(
             task = habit,
+            today = todayTotal,
             total = total,
             goal = habit.habitTarget?.let { it * period.days.toInt() },
             relapses = if (habit.habitKind == HabitKind.QUIT) inWindow.size else 0,
@@ -303,7 +306,10 @@ fun HabitsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            OutlinedButton(onClick = { recording = habit.task }) {
+                            OutlinedButton(onClick = {
+                                amount = if (habit.today > 0) habit.today.toString() else "1"
+                                recording = habit.task
+                            }) {
                                 Text(
                                     stringResource(
                                         if (habit.task.habitKind == HabitKind.QUIT) {

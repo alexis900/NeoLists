@@ -52,6 +52,36 @@ class HabitRepositoryImpl @Inject constructor(
         db.withTransaction {
             val habit = taskDao.getById(taskId) ?: error("Habit not found")
             require(habit.isHabit) { "Task is not a habit" }
+
+            // At most one entry per day: recording again corrects it.
+            val existing = habitDao.entryForDay(taskId, today)
+            if (existing != null) {
+                habitDao.upsert(
+                    existing.copy(
+                        amount = amount,
+                        updatedAtMillis = now,
+                        localSyncState = LocalSyncState.PENDING_UPDATE.name
+                    )
+                )
+                db.syncOutboxDao().insert(
+                    SyncOperationEntity(
+                        operationId = UuidV7.generate(now),
+                        workspaceId = habit.workspaceId,
+                        entityType = "habit_entry",
+                        entityId = existing.id,
+                        opType = "update",
+                        baseVersion = 0,
+                        payloadJson = buildJsonObject { put("amount", amount) }.toString(),
+                        status = "pending",
+                        retryCount = 0,
+                        lastError = null,
+                        createdAtMillis = now
+                    )
+                )
+                syncScheduler.enqueueImmediateSync()
+                return@withTransaction
+            }
+
             habitDao.upsert(
                 HabitEntryEntity(
                     id = entryId,
