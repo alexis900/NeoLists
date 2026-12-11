@@ -8,8 +8,7 @@ pub use error::DomainError;
 pub use habits::{Habit, HabitCategory, HabitCompletion};
 pub use items::{
     validate_label_name, validate_list_item_label, validate_list_title, validate_task_notes,
-    validate_task_title, HabitEntry, Label, ListItem, ListKind, Task, TaskList, TaskPriority,
-    TaskStatus,
+    validate_task_title, Label, ListItem, ListKind, Task, TaskList, TaskPriority, TaskStatus,
 };
 pub use sync::{
     SyncChanges, SyncConflict, SyncEntityType, SyncOpResult, SyncOpResultStatus, SyncOpType,

@@ -50,4 +50,5 @@ poder ser **parciales y acumulativos** (5 + 10 páginas = 15), no un valor únic
    progreso por miembro, estadísticas del periodo y borrado de registros propios.
 5. **F4** — recordatorios locales por hábito. Hecho: hora, días concretos o todos, alarma exacta con
    WorkManager y notificación; se guardan por dispositivo en `habit_reminders` y no viajan al servidor.
-6. **F5** — pruebas de la especificación y retirada del modelo antiguo.
+6. **F5** — pruebas de la especificación y retirada del modelo antiguo. Hecho: migración 0017
+   elimina `habit_entries` y las columnas de hábito de `tasks`, y la app deja de conocerlas.

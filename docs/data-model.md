@@ -196,10 +196,3 @@ edita el progreso de otro miembro. `completed_on` es la fecha local del disposit
 zona con la que se registró, y `amount` la cantidad (o 1 en una recaída de un hábito `quit`).
 Corregir deja histórico vía `server_seq`; no hay fila única por día. Ver
 [ADR-0009](adr/0009-habit-tracker-model.md).
-
-### `habit_entries` (modelo antiguo)
-
-Progreso de un hábito modelado como tarea, solo de inserción. `task_id` apunta a una tarea con
-`is_habit`; hay una única entrada viva por tarea y día y registrar de nuevo es un `update`. Se
-mantiene mientras la app use el modelo antiguo y se retira en la fase F5 de
-[ADR-0009](adr/0009-habit-tracker-model.md); el modelo nuevo es `habits` + `habit_completions`.
