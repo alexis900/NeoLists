@@ -36,6 +36,16 @@ object HabitSchedule {
         return days
     }
 
+    /**
+     * Amount that counts as done on a single day: the daily target, or a single
+     * record for weekly and monthly habits, whose goal is per period.
+     */
+    fun dailyTarget(habit: Habit): Int =
+        if (habit.frequency == HabitFrequency.DAILY) habit.target ?: 1 else 1
+
+    fun isDoneToday(habit: Habit, amountToday: Int): Boolean =
+        amountToday >= dailyTarget(habit)
+
     /** Amount the window expects, or null when the habit has no target. */
     fun periodGoal(habit: Habit, from: LocalDate, to: LocalDate): Int? {
         val target = habit.target ?: return null

@@ -499,6 +499,14 @@ interface HabitTrackerDao {
     @Query("DELETE FROM habit_completions WHERE id = :id")
     suspend fun hardDeleteCompletion(id: String)
 
+    /** Amount recorded on a day; pass a user id for a personal goal, null for the whole space. */
+    @Query(
+        "SELECT COALESCE(SUM(amount), 0) FROM habit_completions " +
+            "WHERE habitId = :habitId AND completedOn = :date AND deletedAtMillis IS NULL " +
+            "AND (:userId IS NULL OR userId = :userId)"
+    )
+    suspend fun amountForDay(habitId: String, date: String, userId: String?): Int
+
     /** Hides every live record of a deleted habit until the tombstone arrives. */
     @Query(
         "UPDATE habit_completions SET deletedAtMillis = :now, localSyncState = 'SYNCED' " +

@@ -38,6 +38,22 @@ enum class HabitPeriod(val days: Long) {
     MONTH(30)
 }
 
+/** Today's check-in list or every habit with its period numbers. */
+enum class HabitScreenMode {
+    TODAY,
+    ALL
+}
+
+/** One square of the last-weeks heatmap. */
+data class HeatCell(val date: LocalDate, val level: Int)
+
+data class HabitStats(
+    val compliance: Int?,
+    val previousCompliance: Int?,
+    val deltaPoints: Int?,
+    val heat: List<HeatCell>
+)
+
 /** Progress of one member in the window. */
 data class MemberProgress(
     val userId: String,
@@ -54,7 +70,9 @@ data class HabitRow(
     val allTotal: Int,
     val goal: Int?,
     val streak: Int,
-    val relapses: Int
+    val relapses: Int,
+    val dueToday: Boolean,
+    val doneToday: Boolean
 )
 
 data class HabitDetailState(
@@ -69,7 +87,8 @@ data class HabitDetailState(
     val records: List<HabitCompletion>,
     val memberNames: Map<String, String>,
     val canManage: Boolean,
-    val reminder: HabitReminder?
+    val reminder: HabitReminder?,
+    val stats: HabitStats
 )
 
 data class HabitsUiState(
@@ -78,6 +97,9 @@ data class HabitsUiState(
     val workspaces: List<Workspace> = emptyList(),
     val syncSummary: SyncSummary = SyncSummary.Synced,
     val period: HabitPeriod = HabitPeriod.DAY,
+    val mode: HabitScreenMode = HabitScreenMode.TODAY,
+    val todayDone: Int = 0,
+    val todayTotal: Int = 0,
     val myUserId: String? = null,
     val selected: HabitDetailState? = null,
     val showArchived: Boolean = false,
@@ -94,8 +116,9 @@ class HabitsViewModel @Inject constructor(
 ) : ViewModel() {
     private val period = MutableStateFlow(HabitPeriod.DAY)
     private val showArchived = MutableStateFlow(false)
-    private val viewSettings = combine(period, showArchived) { period, archived ->
-        period to archived
+    private val mode = MutableStateFlow(HabitScreenMode.TODAY)
+    private val viewSettings = combine(period, showArchived, mode) { period, archived, mode ->
+        Triple(period, archived, mode)
     }
     private val selectedHabitId = MutableStateFlow<String?>(null)
     /** The selection plus the reminder of the open habit, if any. */
@@ -125,7 +148,7 @@ class HabitsViewModel @Inject constructor(
         selection,
         authRepository.sessionFlow
     ) { habitsData, spaceData, settings, selected, session ->
-        val (selectedPeriod, archivedVisible) = settings
+        val (selectedPeriod, archivedVisible, selectedMode) = settings
         val (habits, categories, completions) = habitsData
         val (workspaces, members, syncSummary) = spaceData
         val myId = session?.userId
@@ -141,11 +164,22 @@ class HabitsViewModel @Inject constructor(
             workspaces = workspaces,
             syncSummary = syncSummary,
             period = selectedPeriod,
+            mode = selectedMode,
+            todayDone = rows.count { it.dueToday && it.doneToday },
+            todayTotal = rows.count { it.dueToday },
             showArchived = archivedVisible,
             myUserId = myId,
             selected = selectedId?.let { id ->
                 rows.firstOrNull { it.habit.id == id }?.let { row ->
-                    detailOf(row, completions, members, workspaces, myId, selectedReminder)
+                    detailOf(
+                        row,
+                        completions,
+                        members,
+                        workspaces,
+                        myId,
+                        selectedReminder,
+                        selectedPeriod
+                    )
                 }
             },
             loading = false
@@ -158,6 +192,21 @@ class HabitsViewModel @Inject constructor(
 
     fun toggleArchived() {
         showArchived.value = !showArchived.value
+    }
+
+    fun selectMode(value: HabitScreenMode) {
+        mode.value = value
+    }
+
+    /** Records what is missing today, so one tap completes the day. */
+    fun checkIn(row: HabitRow) {
+        val amount = when {
+            row.habit.kind == HabitKind.QUIT -> 1
+            row.habit.frequency == io.alexis900.neolists.core.model.HabitFrequency.DAILY ->
+                (HabitSchedule.dailyTarget(row.habit) - row.myToday).coerceAtLeast(1)
+            else -> 1
+        }
+        record(row.habit, amount, LocalDate.now())
     }
 
     fun openHabit(habitId: String) {
@@ -255,10 +304,11 @@ class HabitsViewModel @Inject constructor(
         val mineInWindow = mine.filter { it.completedOn in from..today }
         val allInWindow = all.filter { it.completedOn in from..today }
         val goal = HabitSchedule.periodGoal(habit, from, today)
+        val myToday = mine.filter { it.completedOn == today }.sumOf { it.amount }
         return HabitRow(
             habit = habit,
             categoryName = categories.firstOrNull { it.id == habit.categoryId }?.name,
-            myToday = mine.filter { it.completedOn == today }.sumOf { it.amount },
+            myToday = myToday,
             myTotal = mineInWindow.sumOf { it.amount },
             allTotal = allInWindow.sumOf { it.amount },
             goal = goal,
@@ -267,8 +317,57 @@ class HabitsViewModel @Inject constructor(
                 mine.groupBy { it.completedOn }.mapValues { (_, day) -> day.sumOf { it.amount } },
                 today
             ),
-            relapses = if (habit.kind == HabitKind.QUIT) mineInWindow.size else 0
+            relapses = if (habit.kind == HabitKind.QUIT) mineInWindow.size else 0,
+            dueToday = HabitSchedule.isDueOn(habit, today),
+            doneToday = HabitSchedule.isDoneToday(habit, myToday)
         )
+    }
+
+    private fun statsOf(
+        habit: Habit,
+        completions: List<HabitCompletion>,
+        myId: String?,
+        period: HabitPeriod
+    ): HabitStats {
+        val mine = completions.filter { it.habitId == habit.id && it.userId == myId }
+        val from = today.minusDays(period.days - 1)
+        val previousTo = from.minusDays(1)
+        val previousFrom = previousTo.minusDays(period.days - 1)
+        val current = mine.filter { it.completedOn in from..today }.sumOf { it.amount }
+        val previous = mine.filter { it.completedOn in previousFrom..previousTo }.sumOf { it.amount }
+        val currentGoal = HabitSchedule.periodGoal(habit, from, today)
+        val previousGoal = HabitSchedule.periodGoal(habit, previousFrom, previousTo)
+        val compliance = percent(current, currentGoal)
+        val previousCompliance = percent(previous, previousGoal)
+        val byDay = mine.groupBy { it.completedOn }.mapValues { (_, day) -> day.sumOf { it.amount } }
+        val target = HabitSchedule.dailyTarget(habit)
+        val heat = (0 until 56).map { offset ->
+            val date = today.minusDays(55L - offset)
+            val amount = byDay[date] ?: 0
+            val level = when {
+                amount <= 0 -> 0
+                habit.kind == HabitKind.QUIT -> 3
+                amount * 2 < target -> 1
+                amount < target -> 2
+                else -> 3
+            }
+            HeatCell(date, level)
+        }
+        return HabitStats(
+            compliance = compliance,
+            previousCompliance = previousCompliance,
+            deltaPoints = if (compliance != null && previousCompliance != null) {
+                compliance - previousCompliance
+            } else {
+                null
+            },
+            heat = heat
+        )
+    }
+
+    private fun percent(amount: Int, goal: Int?): Int? {
+        if (goal == null || goal <= 0) return null
+        return ((amount * 100) / goal).coerceAtMost(100)
     }
 
     private fun detailOf(
@@ -277,7 +376,8 @@ class HabitsViewModel @Inject constructor(
         members: List<WorkspaceMember>,
         workspaces: List<Workspace>,
         myId: String?,
-        reminder: HabitReminder?
+        reminder: HabitReminder?,
+        period: HabitPeriod
     ): HabitDetailState {
         val habit = row.habit
         val workspaceMembers = members.filter { it.workspaceId == habit.workspaceId }
@@ -311,7 +411,8 @@ class HabitsViewModel @Inject constructor(
                 .take(50),
             memberNames = names,
             canManage = habit.ownerUserId == myId || role == "owner" || role == "admin",
-            reminder = reminder
+            reminder = reminder,
+            stats = statsOf(habit, completions, myId, period)
         )
     }
 }
