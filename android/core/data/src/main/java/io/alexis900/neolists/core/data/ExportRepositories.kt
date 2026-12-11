@@ -24,7 +24,10 @@ class ExportRepositoryImpl @Inject constructor(
             tasks = exportDao.tasks().map { it.toDomain() },
             lists = exportDao.lists().map { it.toDomain() },
             listItems = exportDao.listItems().map { it.toDomain() },
-            labels = exportDao.labels().map { it.toDomain() }
+            labels = exportDao.labels().map { it.toDomain() },
+            habits = exportDao.habits().map { it.toDomain() },
+            habitCategories = exportDao.habitCategories().map { it.toDomain() },
+            habitCompletions = exportDao.habitCompletions().map { it.toDomain() }
         )
         val stamp = FILE_STAMP.format(Instant.ofEpochMilli(snapshot.generatedAtMillis))
         return when (format) {

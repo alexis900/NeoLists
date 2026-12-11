@@ -414,6 +414,15 @@ interface ExportDao {
 
     @Query("SELECT * FROM labels WHERE deletedAtMillis IS NULL")
     suspend fun labels(): List<LabelEntity>
+
+    @Query("SELECT * FROM habits WHERE deletedAtMillis IS NULL")
+    suspend fun habits(): List<HabitEntity>
+
+    @Query("SELECT * FROM habit_categories WHERE deletedAtMillis IS NULL")
+    suspend fun habitCategories(): List<HabitCategoryEntity>
+
+    @Query("SELECT * FROM habit_completions WHERE deletedAtMillis IS NULL")
+    suspend fun habitCompletions(): List<HabitCompletionEntity>
 }
 
 @Dao
