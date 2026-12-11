@@ -13,6 +13,7 @@ import io.alexis900.neolists.core.model.HabitCompletion
 import io.alexis900.neolists.core.model.HabitDraft
 import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.HabitReminder
+import io.alexis900.neolists.core.model.HabitStatus
 import io.alexis900.neolists.core.model.HabitSchedule
 import io.alexis900.neolists.core.model.SyncSummary
 import io.alexis900.neolists.core.model.Workspace
@@ -79,6 +80,7 @@ data class HabitsUiState(
     val period: HabitPeriod = HabitPeriod.DAY,
     val myUserId: String? = null,
     val selected: HabitDetailState? = null,
+    val showArchived: Boolean = false,
     val loading: Boolean = true
 )
 
@@ -91,6 +93,10 @@ class HabitsViewModel @Inject constructor(
     authRepository: AuthRepository
 ) : ViewModel() {
     private val period = MutableStateFlow(HabitPeriod.DAY)
+    private val showArchived = MutableStateFlow(false)
+    private val viewSettings = combine(period, showArchived) { period, archived ->
+        period to archived
+    }
     private val selectedHabitId = MutableStateFlow<String?>(null)
     /** The selection plus the reminder of the open habit, if any. */
     private val selection = selectedHabitId.flatMapLatest { id ->
@@ -115,23 +121,28 @@ class HabitsViewModel @Inject constructor(
             workspaceRepository.observeAllMembers(),
             syncRepository.syncSummaryFlow
         ) { workspaces, members, sync -> Triple(workspaces, members, sync) },
-        period,
+        viewSettings,
         selection,
         authRepository.sessionFlow
-    ) { habitsData, spaceData, selectedPeriod, selected, session ->
+    ) { habitsData, spaceData, settings, selected, session ->
+        val (selectedPeriod, archivedVisible) = settings
         val (habits, categories, completions) = habitsData
         val (workspaces, members, syncSummary) = spaceData
         val myId = session?.userId
         val (selectedId, selectedReminder) = selected
-        val rows = habits.map { habit ->
-            rowOf(habit, categories, completions, myId, selectedPeriod)
-        }.sortedWith(compareBy({ it.categoryName ?: "" }, { it.habit.name.lowercase() }))
+        val rows = habits
+            .filter { archivedVisible || it.status != HabitStatus.ARCHIVED }
+            .map { habit ->
+                rowOf(habit, categories, completions, myId, selectedPeriod)
+            }
+            .sortedWith(compareBy({ it.categoryName ?: "" }, { it.habit.name.lowercase() }))
         HabitsUiState(
             habits = rows,
             categories = categories,
             workspaces = workspaces,
             syncSummary = syncSummary,
             period = selectedPeriod,
+            showArchived = archivedVisible,
             myUserId = myId,
             selected = selectedId?.let { id ->
                 rows.firstOrNull { it.habit.id == id }?.let { row ->
@@ -146,6 +157,10 @@ class HabitsViewModel @Inject constructor(
         period.value = value
     }
 
+    fun toggleArchived() {
+        showArchived.value = !showArchived.value
+    }
+
     fun openHabit(habitId: String) {
         selectedHabitId.value = habitId
     }
@@ -156,8 +171,42 @@ class HabitsViewModel @Inject constructor(
 
     fun create(draft: HabitDraft, onDone: () -> Unit = {}) {
         viewModelScope.launch {
-            habitRepository.createHabit(draft)
-            onDone()
+            habitRepository.createHabit(draft).onSuccess { onDone() }
+        }
+    }
+
+    fun updateHabit(habitId: String, draft: HabitDraft, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            habitRepository.updateHabit(habitId, draft).onSuccess { onDone() }
+        }
+    }
+
+    fun setStatus(habit: Habit, status: HabitStatus, onDone: () -> Unit = {}) {
+        updateHabit(habit.id, habit.toDraft().copy(status = status), onDone)
+    }
+
+    fun updateCompletion(completionId: String, amount: Int, note: String?) {
+        viewModelScope.launch {
+            habitRepository.updateCompletion(completionId, amount, note)
+        }
+    }
+
+    fun renameCategory(categoryId: String, name: String, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            habitRepository.updateCategory(categoryId, name).onSuccess { onDone() }
+        }
+    }
+
+    /** Deletes a category and clears it from the habits this device can manage. */
+    fun deleteCategory(categoryId: String) {
+        viewModelScope.launch {
+            val used = uiState.value.habits
+                .map { it.habit }
+                .filter { it.categoryId == categoryId }
+            used.forEach { habit ->
+                habitRepository.updateHabit(habit.id, habit.toDraft().copy(categoryId = null))
+            }
+            habitRepository.deleteCategory(categoryId)
         }
     }
 
@@ -167,9 +216,9 @@ class HabitsViewModel @Inject constructor(
         }
     }
 
-    fun record(habit: Habit, amount: Int, note: String? = null) {
+    fun record(habit: Habit, amount: Int, completedOn: LocalDate, note: String? = null) {
         viewModelScope.launch {
-            habitRepository.recordCompletion(habit.id, amount, note = note)
+            habitRepository.recordCompletion(habit.id, amount, completedOn, note)
         }
     }
 
@@ -267,3 +316,24 @@ class HabitsViewModel @Inject constructor(
         )
     }
 }
+
+/** Rebuilds the editable fields of an existing habit. */
+private fun Habit.toDraft(): HabitDraft = HabitDraft(
+    workspaceId = workspaceId ?: "",
+    name = name,
+    description = description,
+    iconKey = iconKey,
+    colorKey = colorKey,
+    kind = kind,
+    unit = unit,
+    target = target,
+    goalScope = goalScope,
+    frequency = frequency,
+    daysOfWeek = daysOfWeek,
+    timesPerPeriod = timesPerPeriod,
+    intervalDays = intervalDays,
+    startsOn = startsOn,
+    endsOn = endsOn,
+    categoryId = categoryId,
+    status = status
+)

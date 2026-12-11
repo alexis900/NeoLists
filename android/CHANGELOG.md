@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.24.0
+
+### Added
+
+- **Editar, pausar y archivar hábitos**: el detalle abre el mismo formulario del alta para cambiar
+  nombre, objetivo, frecuencia, categoría o descripción; el nuevo estado pausado se marca en la
+  lista y hay un filtro para ver los archivados y reactivarlos.
+- **Registrar en días pasados**: el registro admite cualquier fecha del último mes, y un registro
+  propio se puede corregir (cantidad o nota) sin borrarlo, conservando el historial.
+- **Gestión de categorías**: renombrar y borrar desde el formulario; los hábitos que usaban la
+  categoría se quedan sin ella y conservan sus registros.
+- **Exportación de hábitos**: el JSON y el Markdown incluyen hábitos, categorías y registros, con
+  el objetivo, la frecuencia y cada anotación.
+
 ## 0.23.0
 
 ### Added

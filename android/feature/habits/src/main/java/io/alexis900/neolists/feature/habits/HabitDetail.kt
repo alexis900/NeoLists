@@ -11,11 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -26,24 +22,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.alexis900.neolists.core.model.GoalScope
 import io.alexis900.neolists.core.model.HabitCompletion
 import io.alexis900.neolists.core.model.HabitFrequency
-import androidx.core.content.ContextCompat
 import io.alexis900.neolists.core.model.HabitKind
+import io.alexis900.neolists.core.model.HabitStatus
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,33 +47,38 @@ fun HabitDetail(
     period: HabitPeriod,
     myUserId: String?,
     onBack: () -> Unit,
-    onRecord: (Int, String?) -> Unit,
+    onRecord: (Int, LocalDate, String?) -> Unit,
+    onUpdateCompletion: (String, Int, String?) -> Unit,
     onDeleteCompletion: (String) -> Unit,
     onDeleteHabit: () -> Unit,
-    onSaveReminder: (Int, Int, Set<Int>, Boolean) -> Unit
+    onSaveReminder: (Int, Int, Set<Int>, Boolean) -> Unit,
+    onEditHabit: () -> Unit,
+    onSetStatus: (HabitStatus) -> Unit
 ) {
     var confirmingDelete by remember { mutableStateOf(false) }
+    var confirmingArchive by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
+    var editingCompletion by remember { mutableStateOf<HabitCompletion?>(null) }
     var pickingTime by remember { mutableStateOf(false) }
     var reminderDays by remember(state.reminder) {
         mutableStateOf(state.reminder?.days ?: emptySet())
     }
-    val context = LocalContext.current
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
             onSaveReminder(state.reminder?.hour ?: 20, state.reminder?.minute ?: 0, reminderDays, true)
         }
     }
     val enableReminder = { enabled: Boolean ->
-        val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
+        val needsPermission = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            androidx.core.content.ContextCompat.checkSelfPermission(
                 context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
         if (enabled && needsPermission) {
-            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         } else {
             onSaveReminder(
                 state.reminder?.hour ?: 20,
@@ -103,6 +102,12 @@ fun HabitDetail(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onEditHabit) {
+                        Icon(
+                            Icons.Rounded.Edit,
+                            contentDescription = stringResource(R.string.habits_edit_action)
+                        )
+                    }
                     if (state.canManage) {
                         TextButton(onClick = { confirmingDelete = true }) {
                             Text(
@@ -124,6 +129,30 @@ fun HabitDetail(
         ) {
             item {
                 HabitSummary(state, period)
+            }
+            if (state.canManage) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when (state.habit.status) {
+                            HabitStatus.ACTIVE -> OutlinedButton(
+                                onClick = { onSetStatus(HabitStatus.PAUSED) }
+                            ) {
+                                Text(stringResource(R.string.habits_pause))
+                            }
+                            HabitStatus.PAUSED -> OutlinedButton(
+                                onClick = { onSetStatus(HabitStatus.ACTIVE) }
+                            ) {
+                                Text(stringResource(R.string.habits_resume))
+                            }
+                            else -> Unit
+                        }
+                        if (state.habit.status != HabitStatus.ARCHIVED) {
+                            OutlinedButton(onClick = { confirmingArchive = true }) {
+                                Text(stringResource(R.string.habits_archive))
+                            }
+                        }
+                    }
+                }
             }
             item {
                 OutlinedButton(
@@ -204,14 +233,39 @@ fun HabitDetail(
                     record = record,
                     author = state.memberNames[record.userId],
                     mine = record.userId == myUserId,
+                    onEdit = { editingCompletion = record },
                     onDelete = { onDeleteCompletion(record.id) }
                 )
             }
         }
     }
 
+    if (recording) {
+        HabitRecordDialog(
+            habit = state.habit,
+            todayAmount = 0,
+            onDismiss = { recording = false },
+            onRecord = { amount, date, note ->
+                onRecord(amount, date, note)
+                recording = false
+            }
+        )
+    }
+
+    editingCompletion?.let { completion ->
+        HabitEditCompletionDialog(
+            habitName = state.habit.name,
+            completion = completion,
+            onDismiss = { editingCompletion = null },
+            onSave = { amount, note ->
+                onUpdateCompletion(completion.id, amount, note)
+                editingCompletion = null
+            }
+        )
+    }
+
     if (pickingTime) {
-        val picker = rememberTimePickerState(
+        val picker = androidx.compose.material3.rememberTimePickerState(
             initialHour = state.reminder?.hour ?: 20,
             initialMinute = state.reminder?.minute ?: 0,
             is24Hour = true
@@ -219,7 +273,7 @@ fun HabitDetail(
         AlertDialog(
             onDismissRequest = { pickingTime = false },
             title = { Text(stringResource(R.string.habits_reminder_time)) },
-            text = { TimePicker(state = picker) },
+            text = { androidx.compose.material3.TimePicker(state = picker) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -238,14 +292,25 @@ fun HabitDetail(
         )
     }
 
-    if (recording) {
-        RecordDialog(
-            habit = state.habit,
-            todayAmount = 0,
-            onDismiss = { recording = false },
-            onRecord = { amount, note ->
-                onRecord(amount, note)
-                recording = false
+    if (confirmingArchive) {
+        AlertDialog(
+            onDismissRequest = { confirmingArchive = false },
+            title = { Text(stringResource(R.string.habits_archive)) },
+            text = { Text(stringResource(R.string.habits_archive_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmingArchive = false
+                        onSetStatus(HabitStatus.ARCHIVED)
+                    }
+                ) {
+                    Text(stringResource(R.string.habits_archive))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingArchive = false }) {
+                    Text(stringResource(R.string.habits_close))
+                }
             }
         )
     }
@@ -291,6 +356,19 @@ private fun HabitSummary(state: HabitDetailState, period: HabitPeriod) {
                 )
             }
             Text(scheduleLabel(state), style = MaterialTheme.typography.bodyMedium)
+            if (state.habit.status != HabitStatus.ACTIVE) {
+                Text(
+                    stringResource(
+                        if (state.habit.status == HabitStatus.PAUSED) {
+                            R.string.habits_paused
+                        } else {
+                            R.string.habits_archived
+                        }
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
             when {
                 state.habit.kind == HabitKind.QUIT -> {
                     Text(
@@ -310,7 +388,7 @@ private fun HabitSummary(state: HabitDetailState, period: HabitPeriod) {
                             state.habit.unit.orEmpty()
                         ).trim()
                     )
-                    if (state.habit.goalScope == io.alexis900.neolists.core.model.GoalScope.COLLECTIVE) {
+                    if (state.habit.goalScope == GoalScope.COLLECTIVE) {
                         Text(
                             stringResource(R.string.habits_total_everyone, state.allTotal),
                             style = MaterialTheme.typography.bodyMedium,
@@ -355,7 +433,7 @@ private fun ReminderCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(stringResource(R.string.habits_reminder), style = MaterialTheme.typography.titleSmall)
-                Switch(checked = enabled, onCheckedChange = onToggle)
+                androidx.compose.material3.Switch(checked = enabled, onCheckedChange = onToggle)
             }
             Text(
                 stringResource(R.string.habits_reminder_local),
@@ -390,6 +468,7 @@ private fun RecordRow(
     record: HabitCompletion,
     author: String?,
     mine: Boolean,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     Row(
@@ -417,6 +496,9 @@ private fun RecordRow(
             )
         }
         if (mine) {
+            TextButton(onClick = onEdit) {
+                Text(stringResource(R.string.habits_edit_action))
+            }
             TextButton(onClick = onDelete) {
                 Text(stringResource(R.string.habits_undo))
             }
@@ -434,7 +516,7 @@ private fun scheduleLabel(state: HabitDetailState): String {
         HabitFrequency.CUSTOM -> stringResource(R.string.habits_freq_custom)
     }
     val scope = stringResource(
-        if (habit.goalScope == io.alexis900.neolists.core.model.GoalScope.COLLECTIVE) {
+        if (habit.goalScope == GoalScope.COLLECTIVE) {
             R.string.habits_scope_collective
         } else {
             R.string.habits_scope_individual

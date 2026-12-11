@@ -4,82 +4,92 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.alexis900.neolists.core.designsystem.components.SyncStatusPill
-import io.alexis900.neolists.core.model.Habit
-import io.alexis900.neolists.core.model.HabitDraft
-import io.alexis900.neolists.core.model.HabitFrequency
-import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.GoalScope
-import io.alexis900.neolists.core.model.Workspace
-import java.time.LocalDate
-import java.time.format.TextStyle
-import java.util.Locale
+import io.alexis900.neolists.core.model.Habit
+import io.alexis900.neolists.core.model.HabitKind
+import io.alexis900.neolists.core.model.HabitStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf<Habit?>(null) }
 
     val selected = state.selected
     BackHandler(enabled = selected != null) { viewModel.closeHabit() }
+
     if (selected != null) {
         HabitDetail(
             state = selected,
             period = state.period,
             myUserId = state.myUserId,
             onBack = viewModel::closeHabit,
-            onRecord = { amount, note -> viewModel.record(selected.habit, amount, note) },
+            onRecord = { amount, date, note ->
+                viewModel.record(selected.habit, amount, date, note)
+            },
+            onUpdateCompletion = viewModel::updateCompletion,
             onDeleteCompletion = viewModel::deleteCompletion,
             onDeleteHabit = { viewModel.deleteHabit(selected.habit.id) },
             onSaveReminder = { hour, minute, days, enabled ->
                 viewModel.saveReminder(selected.habit.id, hour, minute, days, enabled)
+            },
+            onEditHabit = { editing = true },
+            onSetStatus = { status ->
+                viewModel.setStatus(selected.habit, status) {
+                    // An archived habit leaves the list, so the detail closes itself.
+                    if (status == HabitStatus.ARCHIVED) viewModel.closeHabit()
+                }
             }
         )
+        if (editing) {
+            HabitFormDialog(
+                workspaces = state.workspaces,
+                categories = state.categories,
+                myUserId = state.myUserId,
+                initial = selected.habit,
+                onDismiss = { editing = false },
+                onCreateCategory = viewModel::createCategory,
+                onRenameCategory = { id, name -> viewModel.renameCategory(id, name) },
+                onDeleteCategory = viewModel::deleteCategory,
+                onSubmit = { draft ->
+                    viewModel.updateHabit(selected.habit.id, draft) { editing = false }
+                }
+            )
+        }
         return
     }
 
@@ -107,23 +117,32 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            SingleChoiceSegmentedButtonRow(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                HabitPeriod.entries.forEachIndexed { index, value ->
-                    SegmentedButton(
-                        selected = state.period == value,
-                        onClick = { viewModel.selectPeriod(value) },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = HabitPeriod.entries.size
-                        )
-                    ) {
-                        Text(periodLabel(value))
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+                    HabitPeriod.entries.forEachIndexed { index, value ->
+                        SegmentedButton(
+                            selected = state.period == value,
+                            onClick = { viewModel.selectPeriod(value) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = HabitPeriod.entries.size
+                            )
+                        ) {
+                            Text(periodLabel(value))
+                        }
                     }
                 }
+                androidx.compose.material3.FilterChip(
+                    selected = state.showArchived,
+                    onClick = viewModel::toggleArchived,
+                    label = { Text(stringResource(R.string.habits_show_archived)) }
+                )
             }
             if (state.habits.isEmpty()) {
                 Column(
@@ -157,24 +176,25 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
     }
 
     if (creating) {
-        NewHabitDialog(
+        HabitFormDialog(
             workspaces = state.workspaces,
             categories = state.categories,
+            myUserId = state.myUserId,
             onDismiss = { creating = false },
             onCreateCategory = viewModel::createCategory,
-            onCreate = { draft ->
-                viewModel.create(draft) { creating = false }
-            }
+            onRenameCategory = { id, name -> viewModel.renameCategory(id, name) },
+            onDeleteCategory = viewModel::deleteCategory,
+            onSubmit = { draft -> viewModel.create(draft) { creating = false } }
         )
     }
 
     recording?.let { habit ->
-        RecordDialog(
+        HabitRecordDialog(
             habit = habit,
             todayAmount = state.habits.firstOrNull { it.habit.id == habit.id }?.myToday ?: 0,
             onDismiss = { recording = null },
-            onRecord = { amount, note ->
-                viewModel.record(habit, amount, note)
+            onRecord = { amount, date, note ->
+                viewModel.record(habit, amount, date, note)
                 recording = null
             }
         )
@@ -197,7 +217,22 @@ private fun HabitCard(row: HabitRow, onClick: () -> Unit, onRecord: () -> Unit) 
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(row.habit.name, style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(row.habit.name, style = MaterialTheme.typography.titleMedium)
+                if (row.habit.status != HabitStatus.ACTIVE) {
+                    Text(
+                        stringResource(
+                            if (row.habit.status == HabitStatus.PAUSED) {
+                                R.string.habits_paused
+                            } else {
+                                R.string.habits_archived
+                            }
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+            }
             row.categoryName?.let {
                 Text(
                     text = it,
@@ -227,318 +262,6 @@ private fun HabitCard(row: HabitRow, onClick: () -> Unit, onRecord: () -> Unit) 
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun NewHabitDialog(
-    workspaces: List<Workspace>,
-    categories: List<io.alexis900.neolists.core.model.HabitCategory>,
-    onDismiss: () -> Unit,
-    onCreateCategory: (String, String, (String) -> Unit) -> Unit,
-    onCreate: (HabitDraft) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var target by remember { mutableStateOf("") }
-    var unit by remember { mutableStateOf("") }
-    var quit by remember { mutableStateOf(false) }
-    var collective by remember { mutableStateOf(false) }
-    var frequency by remember { mutableStateOf(HabitFrequency.DAILY) }
-    var days by remember { mutableStateOf(setOf<Int>()) }
-    var interval by remember { mutableStateOf("") }
-    var categoryId by remember { mutableStateOf<String?>(null) }
-    var workspace by remember { mutableStateOf(workspaces.firstOrNull()) }
-    var newCategory by remember { mutableStateOf(false) }
-    var newCategoryName by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.habits_new)) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(120) },
-                    label = { Text(stringResource(R.string.habits_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = target,
-                        onValueChange = { value -> target = value.filter(Char::isDigit) },
-                        label = { Text(stringResource(R.string.habits_target)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = unit,
-                        onValueChange = { unit = it.take(24) },
-                        label = { Text(stringResource(R.string.habits_unit)) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                SectionLabel(stringResource(R.string.habits_type))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !quit,
-                        onClick = { quit = false },
-                        label = { Text(stringResource(R.string.habits_kind_build)) }
-                    )
-                    FilterChip(
-                        selected = quit,
-                        onClick = { quit = true },
-                        label = { Text(stringResource(R.string.habits_kind_quit)) }
-                    )
-                }
-                SectionLabel(stringResource(R.string.habits_scope))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !collective,
-                        onClick = { collective = false },
-                        label = { Text(stringResource(R.string.habits_scope_individual)) }
-                    )
-                    FilterChip(
-                        selected = collective,
-                        onClick = { collective = true },
-                        label = { Text(stringResource(R.string.habits_scope_collective)) }
-                    )
-                }
-                SectionLabel(stringResource(R.string.habits_frequency))
-                FrequencyChips(value = frequency, onChange = { frequency = it })
-                if (frequency == HabitFrequency.WEEKLY) {
-                    WeekdayChips(selected = days, onChange = { days = it })
-                }
-                if (frequency == HabitFrequency.CUSTOM) {
-                    OutlinedTextField(
-                        value = interval,
-                        onValueChange = { value -> interval = value.filter(Char::isDigit) },
-                        label = { Text(stringResource(R.string.habits_interval)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                SectionLabel(stringResource(R.string.habits_category))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = categoryId == null,
-                        onClick = { categoryId = null },
-                        label = { Text(stringResource(R.string.habits_category_none)) }
-                    )
-                    categories.forEach { category ->
-                        FilterChip(
-                            selected = categoryId == category.id,
-                            onClick = { categoryId = category.id },
-                            label = { Text(category.name) }
-                        )
-                    }
-                    FilterChip(
-                        selected = false,
-                        onClick = { newCategory = true },
-                        label = { Text(stringResource(R.string.habits_new_category)) }
-                    )
-                }
-                if (workspaces.size > 1) {
-                    SectionLabel(stringResource(R.string.habits_workspace))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        workspaces.forEach { option ->
-                            FilterChip(
-                                selected = workspace?.id == option.id,
-                                onClick = { workspace = option },
-                                label = { Text(option.name) }
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val selected = workspace ?: return@TextButton
-                    onCreate(
-                        HabitDraft(
-                            workspaceId = selected.id,
-                            name = name.trim(),
-                            kind = if (quit) HabitKind.QUIT else HabitKind.BUILD,
-                            unit = unit.trim().ifBlank { null },
-                            target = target.toIntOrNull(),
-                            goalScope = if (collective) GoalScope.COLLECTIVE else GoalScope.INDIVIDUAL,
-                            frequency = frequency,
-                            daysOfWeek = days.toList(),
-                            intervalDays = interval.toIntOrNull(),
-                            categoryId = categoryId,
-                            startsOn = LocalDate.now()
-                        )
-                    )
-                },
-                enabled = name.isNotBlank() && workspace != null
-            ) {
-                Text(stringResource(R.string.habits_create))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.habits_close))
-            }
-        }
-    )
-
-    if (newCategory) {
-        AlertDialog(
-            onDismissRequest = { newCategory = false },
-            title = { Text(stringResource(R.string.habits_new_category)) },
-            text = {
-                OutlinedTextField(
-                    value = newCategoryName,
-                    onValueChange = { newCategoryName = it.take(40) },
-                    label = { Text(stringResource(R.string.habits_category_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val target = workspace ?: return@TextButton
-                        onCreateCategory(target.id, newCategoryName.trim()) { created ->
-                            categoryId = created
-                        }
-                        newCategoryName = ""
-                        newCategory = false
-                    },
-                    enabled = newCategoryName.isNotBlank() && workspace != null
-                ) {
-                    Text(stringResource(R.string.habits_create))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { newCategory = false }) {
-                    Text(stringResource(R.string.habits_close))
-                }
-            }
-        )
-    }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FrequencyChips(value: HabitFrequency, onChange: (HabitFrequency) -> Unit) {
-    val options = listOf(
-        HabitFrequency.DAILY to R.string.habits_freq_daily,
-        HabitFrequency.WEEKLY to R.string.habits_freq_weekly,
-        HabitFrequency.MONTHLY to R.string.habits_freq_monthly,
-        HabitFrequency.CUSTOM to R.string.habits_freq_custom
-    )
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (freq, label) ->
-            FilterChip(
-                selected = value == freq,
-                onClick = { onChange(freq) },
-                label = { Text(stringResource(label)) }
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun WeekdayChips(selected: Set<Int>, onChange: (Set<Int>) -> Unit) {
-    val labels = (1..7).map { day ->
-        java.time.DayOfWeek.of(day).getDisplayName(TextStyle.SHORT, Locale.getDefault())
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        labels.forEachIndexed { index, label ->
-            val day = index + 1
-            FilterChip(
-                selected = day in selected,
-                onClick = {
-                    onChange(if (day in selected) selected - day else selected + day)
-                },
-                label = { Text(label) }
-            )
-        }
-    }
-}
-
-@Composable
-internal fun RecordDialog(
-    habit: Habit,
-    todayAmount: Int,
-    onDismiss: () -> Unit,
-    onRecord: (Int, String?) -> Unit
-) {
-    val quitHabit = habit.kind == HabitKind.QUIT
-    var amount by remember { mutableStateOf(if (todayAmount > 0) todayAmount.toString() else "1") }
-    var note by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(habit.name) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (quitHabit) {
-                    Text(stringResource(R.string.habits_relapse_body))
-                } else {
-                    OutlinedTextField(
-                        value = amount,
-                        onValueChange = { value -> amount = value.filter(Char::isDigit) },
-                        label = {
-                            Text(
-                                habit.unit?.let {
-                                    stringResource(R.string.habits_amount_unit, it)
-                                } ?: stringResource(R.string.habits_amount)
-                            )
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it.take(280) },
-                    label = { Text(stringResource(R.string.habits_note)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onRecord(
-                        if (quitHabit) 1 else amount.toIntOrNull() ?: 0,
-                        note.trim().ifBlank { null }
-                    )
-                },
-                enabled = quitHabit || (amount.toIntOrNull() ?: 0) > 0
-            ) {
-                Text(stringResource(if (quitHabit) R.string.habits_relapse else R.string.habits_add))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.habits_close))
-            }
-        }
-    )
-}
-
 @Composable
 private fun periodLabel(period: HabitPeriod): String = stringResource(
     when (period) {
@@ -551,7 +274,7 @@ private fun periodLabel(period: HabitPeriod): String = stringResource(
 @Composable
 private fun habitProgressLabel(row: HabitRow): String {
     val habit = row.habit
-    val plural = if (habit.goalScope == GoalScope.COLLECTIVE) {
+    val every = if (habit.goalScope == GoalScope.COLLECTIVE) {
         stringResource(R.string.habits_total_everyone, row.allTotal)
     } else {
         null
@@ -565,11 +288,11 @@ private fun habitProgressLabel(row: HabitRow): String {
             }
         row.goal != null -> listOfNotNull(
             stringResource(R.string.habits_progress, row.myTotal, row.goal, habit.unit.orEmpty()).trim(),
-            plural
+            every
         ).joinToString(" · ")
         else -> listOfNotNull(
             stringResource(R.string.habits_progress_plain, row.myTotal),
-            plural
+            every
         ).joinToString(" · ")
     }
 }

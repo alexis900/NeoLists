@@ -239,6 +239,13 @@ interface HabitTrackerRepository {
         note: String? = null
     ): Result<String>
 
+    /** Corrects the amount or note of one of the caller's own records. */
+    suspend fun updateCompletion(
+        completionId: String,
+        amount: Int,
+        note: String?
+    ): Result<Unit>
+
     suspend fun deleteCompletion(completionId: String): Result<Unit>
 
     suspend fun createCategory(
@@ -246,6 +253,12 @@ interface HabitTrackerRepository {
         name: String,
         colorKey: String = "emerald"
     ): Result<String>
+
+    suspend fun updateCategory(
+        categoryId: String,
+        name: String,
+        colorKey: String = "emerald"
+    ): Result<Unit>
 
     suspend fun deleteCategory(categoryId: String): Result<Unit>
 
