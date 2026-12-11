@@ -2074,3 +2074,185 @@ async fn habit_entries_are_daily_and_editable() {
         "{rejected_future}"
     );
 }
+
+#[tokio::test]
+async fn habits_sync_with_owner_controls_and_isolation() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+
+    let (_alex, alex_dev, alex_tok, _r1) =
+        register_user(&app, "habit-a@example.test", "Habit A").await;
+    let (_sam, sam_dev, sam_tok, _r2) =
+        register_user(&app, "habit-b@example.test", "Habit B").await;
+
+    let (status, workspaces) =
+        json_req(&app, Method::GET, "/v1/workspaces", Some(&alex_tok), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let alex_space = workspaces["workspaces"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let habit_id = Uuid::now_v7();
+    let create = json!({
+        "device_id": alex_dev,
+        "operations": [{
+            "operation_id": Uuid::now_v7(),
+            "workspace_id": alex_space,
+            "entity_type": "habit",
+            "entity_id": habit_id,
+            "op_type": "create",
+            "base_version": 0,
+            "payload": {
+                "name": "Leer",
+                "description": "Antes de dormir",
+                "kind": "build",
+                "unit": "páginas",
+                "target": 20,
+                "frequency": "daily",
+                "goal_scope": "individual",
+                "color_key": "rose"
+            }
+        }]
+    });
+
+    let (status, created) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(create),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "create: {created}");
+    assert_eq!(created["results"][0]["status"], "applied", "{created}");
+
+    // A habit with a bad frequency is rejected, not stored.
+    let (status, invalid) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": alex_space,
+                "entity_type": "habit",
+                "entity_id": Uuid::now_v7(),
+                "op_type": "create",
+                "base_version": 0,
+                "payload": { "name": "Rota", "frequency": "hourly" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(invalid["results"][0]["status"], "rejected", "{invalid}");
+
+    // Editing the goal and the status bumps the version.
+    let (status, updated) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": alex_space,
+                "entity_type": "habit",
+                "entity_id": habit_id,
+                "op_type": "update",
+                "base_version": 1,
+                "payload": { "target": 30, "status": "paused" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "update: {updated}");
+    assert_eq!(updated["results"][0]["status"], "applied", "{updated}");
+
+    // A stranger cannot touch it: the workspace check runs first.
+    let (status, forbidden) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&sam_tok),
+        Some(json!({
+            "device_id": sam_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": alex_space,
+                "entity_type": "habit",
+                "entity_id": habit_id,
+                "op_type": "update",
+                "base_version": 2,
+                "payload": { "name": "Secuestrado" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(forbidden["results"][0]["status"], "rejected", "{forbidden}");
+
+    let (status, pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let habit = pull["changes"]["habits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|habit| habit["id"] == json!(habit_id.to_string()))
+        .expect("habit in pull");
+    assert_eq!(habit["target"], 30);
+    assert_eq!(habit["status"], "paused");
+    assert_eq!(habit["unit"], "páginas");
+    assert!(habit["owner_user_id"].is_string());
+
+    // The other user's pull does not see it.
+    let (status, sam_pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&sam_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        sam_pull["changes"]["habits"].as_array().unwrap().is_empty(),
+        "cross-workspace leak: {sam_pull}"
+    );
+
+    // Deleting removes it from the live view.
+    let (status, deleted) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": alex_space,
+                "entity_type": "habit",
+                "entity_id": habit_id,
+                "op_type": "delete",
+                "base_version": 2,
+                "payload": {}
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "delete: {deleted}");
+    assert_eq!(deleted["results"][0]["status"], "applied", "{deleted}");
+}
