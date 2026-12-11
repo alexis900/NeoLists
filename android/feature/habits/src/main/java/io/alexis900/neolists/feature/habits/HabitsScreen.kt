@@ -121,30 +121,69 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
-                    HabitPeriod.entries.forEachIndexed { index, value ->
-                        SegmentedButton(
-                            selected = state.period == value,
-                            onClick = { viewModel.selectPeriod(value) },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = HabitPeriod.entries.size
-                            )
-                        ) {
-                            Text(periodLabel(value))
-                        }
-                    }
-                }
                 androidx.compose.material3.FilterChip(
-                    selected = state.showArchived,
-                    onClick = viewModel::toggleArchived,
-                    label = { Text(stringResource(R.string.habits_show_archived)) }
+                    selected = state.mode == HabitScreenMode.TODAY,
+                    onClick = { viewModel.selectMode(HabitScreenMode.TODAY) },
+                    label = { Text(stringResource(R.string.habits_mode_today)) }
+                )
+                androidx.compose.material3.FilterChip(
+                    selected = state.mode == HabitScreenMode.ALL,
+                    onClick = { viewModel.selectMode(HabitScreenMode.ALL) },
+                    label = { Text(stringResource(R.string.habits_mode_all)) }
                 )
             }
-            if (state.habits.isEmpty()) {
+            if (state.mode == HabitScreenMode.ALL) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+                        HabitPeriod.entries.forEachIndexed { index, value ->
+                            SegmentedButton(
+                                selected = state.period == value,
+                                onClick = { viewModel.selectPeriod(value) },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = HabitPeriod.entries.size
+                                )
+                            ) {
+                                Text(periodLabel(value))
+                            }
+                        }
+                    }
+                    androidx.compose.material3.FilterChip(
+                        selected = state.showArchived,
+                        onClick = viewModel::toggleArchived,
+                        label = { Text(stringResource(R.string.habits_show_archived)) }
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(
+                        R.string.habits_today_summary,
+                        state.todayDone,
+                        state.todayTotal
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+            val visible = if (state.mode == HabitScreenMode.TODAY) {
+                state.habits
+                    .filter { it.dueToday }
+                    .sortedWith(compareBy({ it.doneToday }, { it.habit.name.lowercase() }))
+            } else {
+                state.habits.filter {
+                    state.showArchived || it.habit.status != HabitStatus.ARCHIVED
+                }
+            }
+            if (visible.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -152,7 +191,13 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = stringResource(R.string.habits_empty),
+                        text = stringResource(
+                            if (state.mode == HabitScreenMode.TODAY) {
+                                R.string.habits_today_empty
+                            } else {
+                                R.string.habits_empty
+                            }
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -163,16 +208,18 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(
-                        state.habits.filter {
-                            state.showArchived || it.habit.status != HabitStatus.ARCHIVED
-                        },
-                        key = { it.habit.id }
-                    ) { row ->
+                    items(visible, key = { it.habit.id }) { row ->
                         HabitCard(
                             row = row,
+                            todayMode = state.mode == HabitScreenMode.TODAY,
                             onClick = { viewModel.openHabit(row.habit.id) },
-                            onRecord = { recording = row.habit }
+                            onAction = {
+                                if (state.mode == HabitScreenMode.TODAY) {
+                                    viewModel.checkIn(row)
+                                } else {
+                                    recording = row.habit
+                                }
+                            }
                         )
                     }
                 }
@@ -207,7 +254,12 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
 }
 
 @Composable
-private fun HabitCard(row: HabitRow, onClick: () -> Unit, onRecord: () -> Unit) {
+private fun HabitCard(
+    row: HabitRow,
+    todayMode: Boolean,
+    onClick: () -> Unit,
+    onAction: () -> Unit
+) {
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -245,22 +297,38 @@ private fun HabitCard(row: HabitRow, onClick: () -> Unit, onRecord: () -> Unit) 
                     color = MaterialTheme.colorScheme.primary
                 )
             }
-            Text(
-                text = habitProgressLabel(row),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onRecord) {
-                    Text(
-                        stringResource(
-                            if (row.habit.kind == HabitKind.QUIT) {
-                                R.string.habits_relapse
-                            } else {
-                                R.string.habits_add
-                            }
+            if (todayMode) {
+                Text(
+                    text = stringResource(
+                        if (row.doneToday) R.string.habits_done else R.string.habits_check_in
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (row.doneToday) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            } else {
+                Text(
+                    text = habitProgressLabel(row),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (!todayMode || !row.doneToday) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onAction) {
+                        Text(
+                            stringResource(
+                                when {
+                                    row.habit.kind == HabitKind.QUIT -> R.string.habits_relapse
+                                    todayMode -> R.string.habits_check_in
+                                    else -> R.string.habits_add
+                                }
+                            )
                         )
-                    )
+                    }
                 }
             }
         }

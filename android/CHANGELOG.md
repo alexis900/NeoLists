@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.25.0
+
+### Added
+
+- **Vista Hoy**: solo los hábitos que tocan hoy, ordenados con los pendientes primero, cuántos van
+  hechos y un toque para registrar lo que falta del objetivo del día.
+- **Estadísticas por hábito**: cumplimiento del periodo, comparación con el periodo anterior y un
+  mapa de calor de las últimas ocho semanas.
+- **Recordatorio condicionado**: si hoy ya hay progreso suficiente (propio en objetivos individuales,
+  de todo el espacio en los compartidos) la notificación no llega.
+
 ## 0.24.1
 
 ### Fixed

@@ -1,12 +1,15 @@
 package io.alexis900.neolists.feature.habits
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -24,12 +27,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.alexis900.neolists.core.model.GoalScope
@@ -129,6 +134,9 @@ fun HabitDetail(
         ) {
             item {
                 HabitSummary(state, period)
+            }
+            item {
+                StatsCard(state.stats)
             }
             if (state.canManage) {
                 item {
@@ -416,6 +424,74 @@ private fun HabitSummary(state: HabitDetailState, period: HabitPeriod) {
 }
 
 @Composable
+private fun StatsCard(stats: HabitStats) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(stringResource(R.string.habits_stats), style = MaterialTheme.typography.titleSmall)
+            stats.compliance?.let { percent ->
+                Text(stringResource(R.string.habits_compliance, percent))
+                stats.previousCompliance?.let { previous ->
+                    Text(
+                        stringResource(R.string.habits_compliance_previous, previous),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                stats.deltaPoints?.let { delta ->
+                    Text(
+                        stringResource(
+                            R.string.habits_compliance_delta,
+                            if (delta > 0) "+$delta" else delta.toString()
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (delta >= 0) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        }
+                    )
+                }
+            }
+            Text(
+                stringResource(R.string.habits_heatmap),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Heatmap(stats.heat)
+        }
+    }
+}
+
+@Composable
+private fun Heatmap(cells: List<HeatCell>) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        cells.chunked(7).forEach { week ->
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                week.forEach { cell ->
+                    val color = when (cell.level) {
+                        0 -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                        1 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                        2 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                        else -> MaterialTheme.colorScheme.primary
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(color)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ReminderCard(
     enabled: Boolean,
     hour: Int,
@@ -441,6 +517,11 @@ private fun ReminderCard(
             }
             Text(
                 stringResource(R.string.habits_reminder_local),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                stringResource(R.string.habits_reminder_conditional),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -118,4 +118,20 @@ class HabitScheduleTest {
 
         assertEquals(2, HabitSchedule.streak(habit, progress, today))
     }
+
+    @Test
+    fun `a day is done when it reaches the daily target`() {
+        val daily = habit(target = 5)
+        assertFalse(HabitSchedule.isDoneToday(daily, 4))
+        assertTrue(HabitSchedule.isDoneToday(daily, 5))
+        assertEquals(5, HabitSchedule.dailyTarget(daily))
+
+        val noTarget = habit(target = null)
+        assertEquals(1, HabitSchedule.dailyTarget(noTarget))
+        assertTrue(HabitSchedule.isDoneToday(noTarget, 1))
+
+        val weekly = habit(frequency = HabitFrequency.WEEKLY, target = 3)
+        assertEquals(1, HabitSchedule.dailyTarget(weekly))
+        assertTrue(HabitSchedule.isDoneToday(weekly, 1))
+    }
 }
