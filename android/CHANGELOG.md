@@ -12,6 +12,11 @@
 - **Exportación** desde Ajustes → Acerca de: copia de espacios, miembros, tareas, listas, ítems y
   etiquetas en JSON o Markdown, compartida con la hoja del sistema (archivos, correo, nube).
 
+### Changed
+
+- La copia local de hábitos pasa a entidades propias (categorías y registros aditivos con autor) en
+  la base Room v9. La migración conserva los datos existentes.
+
 
 ## 0.22.0
 

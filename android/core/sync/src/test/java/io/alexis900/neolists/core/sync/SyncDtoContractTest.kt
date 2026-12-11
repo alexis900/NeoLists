@@ -141,4 +141,98 @@ class SyncDtoContractTest {
             .isEqualTo("0193d000-0000-7000-8000-000000000020")
         assertThat(parsed.changes.tasks[0].recurrence).isEqualTo("weekly")
     }
+
+    @Test
+    fun `parses first-class habits, categories and completions`() {
+        val raw = """
+            {
+              "cursor": 10,
+              "next_cursor": 42,
+              "has_more": false,
+              "full_resync_required": false,
+              "revoked_workspace_ids": [],
+              "changes": {
+                "workspaces": [],
+                "workspace_members": [],
+                "tasks": [],
+                "lists": [],
+                "list_items": [],
+                "labels": [],
+                "habits": [
+                  {
+                    "id": "0193e000-0000-7000-8000-000000000030",
+                    "workspace_id": "0193a000-0000-7000-8000-000000000003",
+                    "owner_user_id": "0193u100-0000-7000-8000-000000000004",
+                    "category_id": "0193e100-0000-7000-8000-000000000031",
+                    "name": "Caminar",
+                    "description": "Al salir de casa",
+                    "icon_key": "walk",
+                    "color_key": "teal",
+                    "kind": "build",
+                    "unit": "km",
+                    "target": 5,
+                    "goal_scope": "collective",
+                    "frequency": "weekly",
+                    "days_of_week": [1, 3, 5],
+                    "times_per_period": 3,
+                    "interval_days": null,
+                    "starts_on": "2026-12-01",
+                    "ends_on": null,
+                    "status": "active",
+                    "version": 2,
+                    "server_seq": 40,
+                    "created_at": "2026-12-01T00:00:00Z",
+                    "updated_at": "2026-12-06T00:10:00Z",
+                    "deleted_at": null
+                  }
+                ],
+                "habit_categories": [
+                  {
+                    "id": "0193e100-0000-7000-8000-000000000031",
+                    "workspace_id": "0193a000-0000-7000-8000-000000000003",
+                    "owner_user_id": "0193u100-0000-7000-8000-000000000004",
+                    "name": "Salud",
+                    "color_key": "teal",
+                    "created_at": "2026-12-01T00:00:00Z",
+                    "updated_at": "2026-12-06T00:10:00Z",
+                    "deleted_at": null,
+                    "server_seq": 41
+                  }
+                ],
+                "habit_completions": [
+                  {
+                    "id": "0193e200-0000-7000-8000-000000000032",
+                    "habit_id": "0193e000-0000-7000-8000-000000000030",
+                    "workspace_id": "0193a000-0000-7000-8000-000000000003",
+                    "user_id": "0193u200-0000-7000-8000-000000000005",
+                    "completed_on": "2026-12-06",
+                    "timezone": "Europe/Madrid",
+                    "amount": 3,
+                    "note": null,
+                    "created_at": "2026-12-06T07:00:00Z",
+                    "updated_at": "2026-12-06T07:00:00Z",
+                    "deleted_at": null,
+                    "server_seq": 42
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<SyncPullResponseDto>(raw)
+        assertThat(parsed.changes.habits).hasSize(1)
+        val habit = parsed.changes.habits[0]
+        assertThat(habit.name).isEqualTo("Caminar")
+        assertThat(habit.goalScope).isEqualTo("collective")
+        assertThat(habit.daysOfWeek).containsExactly(1, 3, 5).inOrder()
+        assertThat(habit.categoryId).isEqualTo("0193e100-0000-7000-8000-000000000031")
+        assertThat(parsed.changes.habitCategories).hasSize(1)
+        assertThat(parsed.changes.habitCategories[0].name).isEqualTo("Salud")
+        assertThat(parsed.changes.habitCompletions).hasSize(1)
+        val completion = parsed.changes.habitCompletions[0]
+        assertThat(completion.habitId).isEqualTo(habit.id)
+        assertThat(completion.userId).isEqualTo("0193u200-0000-7000-8000-000000000005")
+        assertThat(completion.completedOn).isEqualTo("2026-12-06")
+        assertThat(completion.amount).isEqualTo(3)
+    }
 }

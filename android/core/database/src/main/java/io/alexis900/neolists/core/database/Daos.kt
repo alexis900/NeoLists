@@ -388,6 +388,12 @@ interface SyncResetDao {
 
     @Query("DELETE FROM sync_conflicts") suspend fun clearConflicts()
 
+    @Query("DELETE FROM habits") suspend fun clearHabits()
+
+    @Query("DELETE FROM habit_categories") suspend fun clearHabitCategories()
+
+    @Query("DELETE FROM habit_completions") suspend fun clearHabitCompletions()
+
     @Transaction
     suspend fun purgeSyncedData() {
         clearTasks()
@@ -397,6 +403,9 @@ interface SyncResetDao {
         clearMembers()
         clearWorkspaces()
         clearConflicts()
+        clearHabits()
+        clearHabitCategories()
+        clearHabitCompletions()
     }
 }
 
@@ -447,4 +456,70 @@ interface HabitDao {
 
     @Query("DELETE FROM habit_entries WHERE id = :id")
     suspend fun hardDelete(id: String)
+}
+
+/** Habits as their own entities, with additive per-member progress. */
+@Dao
+interface HabitTrackerDao {
+    @Query("SELECT * FROM habits WHERE deletedAtMillis IS NULL ORDER BY name COLLATE NOCASE")
+    fun observeAll(): Flow<List<HabitEntity>>
+
+    @Query(
+        "SELECT * FROM habits " +
+            "WHERE workspaceId = :workspaceId AND deletedAtMillis IS NULL " +
+            "ORDER BY name COLLATE NOCASE"
+    )
+    fun observeForWorkspace(workspaceId: String): Flow<List<HabitEntity>>
+
+    @Query("SELECT * FROM habits WHERE id = :id LIMIT 1")
+    suspend fun getHabit(id: String): HabitEntity?
+
+    @Query("SELECT * FROM habit_categories WHERE id = :id LIMIT 1")
+    suspend fun getCategory(id: String): HabitCategoryEntity?
+
+    @Query("SELECT * FROM habit_completions WHERE id = :id LIMIT 1")
+    suspend fun getCompletion(id: String): HabitCompletionEntity?
+
+    @Query(
+        "SELECT * FROM habit_categories " +
+            "WHERE workspaceId = :workspaceId AND deletedAtMillis IS NULL " +
+            "ORDER BY name COLLATE NOCASE"
+    )
+    fun observeCategories(workspaceId: String): Flow<List<HabitCategoryEntity>>
+
+    @Query(
+        "SELECT * FROM habit_completions " +
+            "WHERE workspaceId = :workspaceId AND deletedAtMillis IS NULL " +
+            "AND completedOn BETWEEN :from AND :to " +
+            "ORDER BY completedOn DESC, createdAtMillis DESC"
+    )
+    fun observeCompletions(workspaceId: String, from: String, to: String): Flow<List<HabitCompletionEntity>>
+
+    @Query(
+        "SELECT * FROM habit_completions " +
+            "WHERE habitId = :habitId AND deletedAtMillis IS NULL " +
+            "ORDER BY completedOn DESC, createdAtMillis DESC"
+    )
+    fun observeCompletionsForHabit(habitId: String): Flow<List<HabitCompletionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHabit(habit: HabitEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHabits(habits: List<HabitEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCategory(category: HabitCategoryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCategories(categories: List<HabitCategoryEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCompletion(completion: HabitCompletionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCompletions(completions: List<HabitCompletionEntity>)
+
+    @Query("DELETE FROM habit_completions WHERE id = :id")
+    suspend fun hardDeleteCompletion(id: String)
 }
