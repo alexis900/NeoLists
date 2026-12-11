@@ -1,4 +1,4 @@
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -108,18 +108,6 @@ pub struct Task {
     pub due_at: Option<DateTime<Utc>>,
     pub completed_at: Option<DateTime<Utc>>,
     pub completed_by_user_id: Option<Uuid>,
-    /// Marks the task as a habit, so the app shows a daily progress tracker.
-    #[serde(default)]
-    pub is_habit: bool,
-    /// `build` accumulates progress; `quit` records relapses of something to avoid.
-    #[serde(default = "default_habit_kind")]
-    pub habit_kind: String,
-    /// Daily goal in `habit_unit`; null for plain habits without a target.
-    #[serde(default)]
-    pub habit_target: Option<i32>,
-    /// Unit of the goal ("páginas", "vasos", "minutos").
-    #[serde(default)]
-    pub habit_unit: Option<String>,
     pub position: f64,
     pub version: i64,
     pub server_seq: i64,
@@ -229,27 +217,4 @@ pub fn validate_list_item_label(raw: &str) -> Result<String, DomainError> {
         ));
     }
     Ok(trimmed.to_string())
-}
-
-fn default_habit_kind() -> String {
-    "build".to_string()
-}
-
-/// One recorded amount for a habit on a given day.
-///
-/// Entries are append-only: marking progress inserts, undoing soft-deletes, and
-/// the day's total is the sum of the live rows. Two devices adding progress at
-/// the same time therefore add up instead of overwriting each other.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct HabitEntry {
-    pub id: Uuid,
-    pub workspace_id: Uuid,
-    pub task_id: Uuid,
-    pub entry_date: NaiveDate,
-    pub amount: i32,
-    pub created_by_user_id: Uuid,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub deleted_at: Option<DateTime<Utc>>,
-    pub server_seq: i64,
 }

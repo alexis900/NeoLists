@@ -30,7 +30,6 @@ import io.alexis900.neolists.core.domain.PreferencesRepository
 import io.alexis900.neolists.core.domain.ServerInfoRepository
 import io.alexis900.neolists.core.domain.SettingsRepository
 import io.alexis900.neolists.core.domain.ExportRepository
-import io.alexis900.neolists.core.domain.HabitRepository
 import io.alexis900.neolists.core.domain.HabitTrackerRepository
 import io.alexis900.neolists.core.domain.SyncRepository
 import io.alexis900.neolists.core.domain.TaskRepository
@@ -126,9 +125,6 @@ abstract class DataModule {
 
     @Binds
     abstract fun bindExportRepository(impl: ExportRepositoryImpl): ExportRepository
-
-    @Binds
-    abstract fun bindHabitRepository(impl: HabitRepositoryImpl): HabitRepository
 
     @Binds
     abstract fun bindHabitTrackerRepository(

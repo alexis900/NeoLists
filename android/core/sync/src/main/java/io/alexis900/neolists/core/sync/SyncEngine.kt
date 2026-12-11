@@ -23,9 +23,7 @@ import io.alexis900.neolists.core.auth.SessionStore
 import io.alexis900.neolists.core.database.LabelDao
 import io.alexis900.neolists.core.database.HabitCategoryEntity
 import io.alexis900.neolists.core.database.HabitCompletionEntity
-import io.alexis900.neolists.core.database.HabitDao
 import io.alexis900.neolists.core.database.HabitEntity
-import io.alexis900.neolists.core.database.HabitEntryEntity
 import io.alexis900.neolists.core.database.HabitTrackerDao
 import io.alexis900.neolists.core.database.encodeDaysOfWeek
 import io.alexis900.neolists.core.database.LabelEntity
@@ -50,7 +48,6 @@ import io.alexis900.neolists.core.model.UuidV7
 import io.alexis900.neolists.core.network.HabitCategoryDto
 import io.alexis900.neolists.core.network.HabitCompletionDto
 import io.alexis900.neolists.core.network.HabitDto
-import io.alexis900.neolists.core.network.HabitEntryDto
 import io.alexis900.neolists.core.network.LabelDto
 import io.alexis900.neolists.core.network.ListItemDto
 import io.alexis900.neolists.core.network.NeoListApi
@@ -85,7 +82,6 @@ class SyncEngine @Inject constructor(
     private val outboxDao: SyncOutboxDao,
     private val syncStateDao: SyncStateDao,
     private val syncResetDao: SyncResetDao,
-    private val habitDao: HabitDao,
     private val habitTrackerDao: HabitTrackerDao,
     private val reminderScheduler: TaskReminderScheduler,
     private val habitReminderScheduler: HabitReminderScheduler
@@ -116,7 +112,6 @@ class SyncEngine @Inject constructor(
     }
 
     suspend fun syncNow(): Result<Unit> = syncMutex.withLock {
-        purgeRejectedHabitEntries()
         val session = sessionStore.getStoredSession() ?: return Result.success(Unit)
         if (session.isExpired) return Result.failure(IllegalStateException("Session expired"))
 
@@ -184,12 +179,7 @@ class SyncEngine @Inject constructor(
                         }
                         "rejected" -> {
                             val msg = res.errorMessage ?: res.errorCode ?: "Rejected"
-                            if (op.entityType == "habit_entry") {
-                                // The progress never reached the server, so drop the
-                                // local row too instead of showing it forever.
-                                habitDao.hardDelete(op.entityId)
-                                outboxDao.deleteById(op.operationId)
-                            } else if (op.entityType == "habit_completion") {
+                            if (op.entityType == "habit_completion") {
                                 habitTrackerDao.hardDeleteCompletion(op.entityId)
                                 outboxDao.deleteById(op.operationId)
                             } else {
@@ -198,18 +188,6 @@ class SyncEngine @Inject constructor(
                         }
                     }
                 }
-            }
-        }
-    }
-
-    /** Drops habit progress the server rejected, so the UI stops counting it. */
-    private suspend fun purgeRejectedHabitEntries() {
-        val rejected = outboxDao.failedHabitEntries()
-        if (rejected.isEmpty()) return
-        db.withTransaction {
-            for (op in rejected) {
-                habitDao.hardDelete(op.entityId)
-                outboxDao.deleteById(op.operationId)
             }
         }
     }
@@ -290,11 +268,6 @@ class SyncEngine @Inject constructor(
                             )
                         }
                     )
-                }
-
-                val habitEntries = pull.changes.habitEntries.map { it.toEntity() }
-                if (habitEntries.isNotEmpty()) {
-                    habitDao.upsertAll(habitEntries)
                 }
 
                 val habitsToUpsert = pull.changes.habits
@@ -520,25 +493,7 @@ private fun TaskDto.toEntity(): TaskEntity = TaskEntity(
     localSyncState = LocalSyncState.SYNCED.name,
     labelIds = encodeLabelIds(labelIds),
     parentTaskId = parentTaskId,
-    recurrence = recurrence,
-    isHabit = isHabit,
-    habitKind = habitKind,
-    habitTarget = habitTarget,
-    habitUnit = habitUnit
-)
-
-private fun HabitEntryDto.toEntity(): HabitEntryEntity = HabitEntryEntity(
-    id = id,
-    workspaceId = workspaceId,
-    taskId = taskId,
-    entryDate = entryDate,
-    amount = amount,
-    createdByUserId = createdByUserId,
-    createdAtMillis = parseIsoMillis(createdAt),
-    updatedAtMillis = parseIsoMillis(updatedAt),
-    deletedAtMillis = deletedAt?.let(::parseIsoMillis),
-    serverSeq = serverSeq,
-    localSyncState = LocalSyncState.SYNCED.name
+    recurrence = recurrence
 )
 
 private fun LabelDto.toEntity(): LabelEntity = LabelEntity(

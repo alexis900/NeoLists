@@ -15,7 +15,6 @@ import io.alexis900.neolists.core.model.Habit
 import io.alexis900.neolists.core.model.HabitCategory
 import io.alexis900.neolists.core.model.HabitCompletion
 import io.alexis900.neolists.core.model.HabitDraft
-import io.alexis900.neolists.core.model.HabitEntry
 import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.HabitReminder
 import io.alexis900.neolists.core.model.Task
@@ -181,11 +180,7 @@ interface TaskRepository {
         assignedToUserId: String? = null,
         labelIds: List<String> = emptyList(),
         parentTaskId: String? = null,
-        recurrence: TaskRecurrence? = null,
-        isHabit: Boolean = false,
-        habitKind: HabitKind = HabitKind.BUILD,
-        habitTarget: Int? = null,
-        habitUnit: String? = null
+        recurrence: TaskRecurrence? = null
     ): Result<String>
 
     suspend fun toggleTaskCompleted(taskId: String): Result<Unit>
@@ -201,11 +196,7 @@ interface TaskRepository {
         dueAtMillis: Long?,
         assignedToUserId: String?,
         labelIds: List<String> = emptyList(),
-        recurrence: TaskRecurrence? = null,
-        isHabit: Boolean = false,
-        habitKind: HabitKind = HabitKind.BUILD,
-        habitTarget: Int? = null,
-        habitUnit: String? = null
+        recurrence: TaskRecurrence? = null
     ): Result<Unit>
 
     suspend fun deleteTask(taskId: String): Result<Unit>
@@ -214,30 +205,6 @@ interface TaskRepository {
     suspend fun reorderTasks(orderedIds: List<String>): Result<Unit>
 }
 
-interface HabitRepository {
-    /** Tasks marked as habits, live only. */
-    fun observeHabits(workspaceId: String?): Flow<List<Task>>
-
-    /** Recorded progress for one habit, newest first. */
-    fun observeEntries(taskId: String): Flow<List<HabitEntry>>
-
-    /** Every live entry, newest first; the habits screen groups them by habit. */
-    fun observeAllEntries(): Flow<List<HabitEntry>>
-
-    /**
-     * Records [amount] for today. Entries are append-only, so several devices
-     * adding progress on the same day add up instead of overwriting.
-     */
-    suspend fun recordEntry(taskId: String, amount: Int): Result<Unit>
-
-    /** Undoes one entry. */
-    suspend fun removeEntry(entryId: String): Result<Unit>
-}
-
-/**
- * First-class habits: the habit itself, its categories and the additive
- * progress records. Everything is written locally first and queued for sync.
- */
 interface HabitTrackerRepository {
     fun observeHabits(workspaceId: String): Flow<List<Habit>>
 

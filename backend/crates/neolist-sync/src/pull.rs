@@ -1,7 +1,6 @@
 use chrono::{DateTime, Utc};
 use neolist_domain::{
-    HabitEntry, Label, SyncChanges, SyncPullResponse, Workspace, WorkspaceKind, WorkspaceMember,
-    WorkspaceRole,
+    Label, SyncChanges, SyncPullResponse, Workspace, WorkspaceKind, WorkspaceMember, WorkspaceRole,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -96,8 +95,6 @@ pub async fn pull_deltas(
             SELECT server_seq FROM list_items WHERE workspace_id = ANY($1) AND server_seq > $2
             UNION ALL
             SELECT server_seq FROM labels WHERE workspace_id = ANY($1) AND server_seq > $2
-            UNION ALL
-            SELECT server_seq FROM habit_entries WHERE workspace_id = ANY($1) AND server_seq > $2
             UNION ALL
             SELECT server_seq FROM habits WHERE workspace_id = ANY($1) AND server_seq > $2
             UNION ALL
@@ -260,7 +257,7 @@ pub async fn pull_deltas(
     let task_rows = sqlx::query_as::<_, TaskRow>(
         r#"
         SELECT id, workspace_id, created_by_user_id, assigned_to_user_id, parent_task_id,
-               recurrence, is_habit, habit_kind, habit_target, habit_unit, updated_by_user_id,
+               recurrence, updated_by_user_id,
                title, notes, status, priority, due_at, completed_at, completed_by_user_id,
                position, version, server_seq, created_at, updated_at, deleted_at
         FROM tasks
@@ -352,62 +349,6 @@ pub async fn pull_deltas(
     .map(Into::into)
     .collect();
 
-    let habit_entries = sqlx::query_as::<
-        _,
-        (
-            Uuid,
-            Uuid,
-            Uuid,
-            chrono::NaiveDate,
-            i32,
-            Uuid,
-            DateTime<Utc>,
-            DateTime<Utc>,
-            Option<DateTime<Utc>>,
-            i64,
-        ),
-    >(
-        r#"
-        SELECT id, workspace_id, task_id, entry_date, amount, created_by_user_id,
-               created_at, updated_at, deleted_at, server_seq
-        FROM habit_entries
-        WHERE workspace_id = ANY($1) AND server_seq > $2 AND server_seq <= $3
-        ORDER BY server_seq ASC
-        "#,
-    )
-    .bind(&active_workspace_ids)
-    .bind(cursor)
-    .bind(window_max_seq)
-    .fetch_all(pool)
-    .await?
-    .into_iter()
-    .map(
-        |(
-            id,
-            workspace_id,
-            task_id,
-            entry_date,
-            amount,
-            created_by_user_id,
-            created_at,
-            updated_at,
-            deleted_at,
-            server_seq,
-        )| HabitEntry {
-            id,
-            workspace_id,
-            task_id,
-            entry_date,
-            amount,
-            created_by_user_id,
-            created_at,
-            updated_at,
-            deleted_at,
-            server_seq,
-        },
-    )
-    .collect();
-
     let habits = sqlx::query_as::<_, crate::push::HabitRow>(
         r#"
         SELECT id, workspace_id, owner_user_id, category_id, name, description, icon_key,
@@ -477,7 +418,6 @@ pub async fn pull_deltas(
             lists,
             list_items,
             labels,
-            habit_entries,
             habits,
             habit_categories,
             habit_completions,

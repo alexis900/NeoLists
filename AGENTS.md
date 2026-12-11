@@ -141,11 +141,12 @@ formulario. El despliegue del homelab usa `neoid`.
 
 - Invariante offline-first: una mutación local escribe su fila Room y su fila en `sync_operations`
   dentro de la misma `@Transaction`; el pull no sobrescribe entidades con operaciones pendientes.
-- La base Room está en versión 10, con `exportSchema = false` y `fallbackToDestructiveMigration()`.
+- La base Room está en versión 11, con `exportSchema = false` y `fallbackToDestructiveMigration()`.
   Las migraciones viven en `NeoListDatabase.kt` (`MIGRATION_1_2` etiquetas, `2_3` subtareas, `3_4`
   recurrencia, `4_5` índices de completado, `5_6` índice de vencimiento para el calendario, `6_7`
   avatar de miembro, `7_8` hábitos como tareas, `8_9` hábitos, categorías y registros propios,
-  `9_10` recordatorios locales de hábito); cambiar entidades sin migración descarta datos locales.
+  `9_10` recordatorios locales de hábito, `10_11` retirada de `habit_entries`); cambiar entidades
+  sin migración descarta datos locales.
 - Los tokens y el `device_id` se guardan con Tink AEAD + Android Keystore + DataStore. No uses
   `EncryptedSharedPreferences`.
 - La URL del servidor es configurable en ejecución con un interceptor de OkHttp; el

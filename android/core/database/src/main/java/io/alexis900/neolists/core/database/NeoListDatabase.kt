@@ -24,13 +24,12 @@ import javax.inject.Singleton
         SyncOperationEntity::class,
         SyncStateEntity::class,
         SyncConflictEntity::class,
-        HabitEntryEntity::class,
         HabitEntity::class,
         HabitCategoryEntity::class,
         HabitCompletionEntity::class,
         HabitReminderEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class NeoListDatabase : RoomDatabase() {
@@ -44,8 +43,6 @@ abstract class NeoListDatabase : RoomDatabase() {
     abstract fun syncResetDao(): SyncResetDao
 
     abstract fun exportDao(): ExportDao
-
-    abstract fun habitDao(): HabitDao
 
     abstract fun habitTrackerDao(): HabitTrackerDao
 }
@@ -66,7 +63,8 @@ object DatabaseModule {
                 MIGRATION_6_7,
                 MIGRATION_7_8,
                 MIGRATION_8_9,
-                MIGRATION_9_10
+                MIGRATION_9_10,
+                MIGRATION_10_11
             )
             .fallbackToDestructiveMigration()
             .build()
@@ -94,9 +92,6 @@ object DatabaseModule {
 
     @Provides
     fun provideExportDao(db: NeoListDatabase): ExportDao = db.exportDao()
-
-    @Provides
-    fun provideHabitDao(db: NeoListDatabase): HabitDao = db.habitDao()
 
     @Provides
     fun provideHabitTrackerDao(db: NeoListDatabase): HabitTrackerDao = db.habitTrackerDao()
@@ -325,5 +320,12 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
             )
             """.trimIndent()
         )
+    }
+}
+
+/** Drops the task-based habit progress: `habits` and `habit_completions` replace it. */
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP TABLE IF EXISTS `habit_entries`")
     }
 }

@@ -15,7 +15,6 @@ import io.alexis900.neolists.core.model.GoalScope
 import io.alexis900.neolists.core.model.Habit
 import io.alexis900.neolists.core.model.HabitCategory
 import io.alexis900.neolists.core.model.HabitCompletion
-import io.alexis900.neolists.core.model.HabitEntry
 import io.alexis900.neolists.core.model.HabitFrequency
 import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.HabitReminder
@@ -115,11 +114,7 @@ data class TaskEntity(
     val localSyncState: String,
     @ColumnInfo(defaultValue = "''") val labelIds: String = "",
     val parentTaskId: String? = null,
-    val recurrence: String? = null,
-    @ColumnInfo(defaultValue = "0") val isHabit: Boolean = false,
-    @ColumnInfo(defaultValue = "'build'") val habitKind: String = "build",
-    val habitTarget: Int? = null,
-    val habitUnit: String? = null
+    val recurrence: String? = null
 ) {
     fun toDomain(): Task = Task(
         id = id,
@@ -140,11 +135,7 @@ data class TaskEntity(
         labelIds = decodeLabelIds(labelIds),
         parentTaskId = parentTaskId,
         recurrence = TaskRecurrence.fromWire(recurrence),
-        deletedAtMillis = deletedAtMillis,
-        isHabit = isHabit,
-        habitKind = HabitKind.fromWire(habitKind),
-        habitTarget = habitTarget,
-        habitUnit = habitUnit
+        deletedAtMillis = deletedAtMillis
     )
 }
 
@@ -301,39 +292,6 @@ data class SyncConflictEntity(
     val reason: String,
     val createdAtMillis: Long
 )
-
-@Entity(
-    tableName = "habit_entries",
-    indices = [
-        Index(value = ["taskId", "entryDate"]),
-        Index(value = ["workspaceId"])
-    ]
-)
-data class HabitEntryEntity(
-    @PrimaryKey val id: String,
-    val workspaceId: String,
-    val taskId: String,
-    /** ISO date, `yyyy-MM-dd`. */
-    val entryDate: String,
-    val amount: Int,
-    val createdByUserId: String,
-    val createdAtMillis: Long,
-    val updatedAtMillis: Long,
-    val deletedAtMillis: Long?,
-    val serverSeq: Long,
-    val localSyncState: String
-) {
-    fun toDomain(): HabitEntry = HabitEntry(
-        id = id,
-        workspaceId = workspaceId,
-        taskId = taskId,
-        entryDate = java.time.LocalDate.parse(entryDate),
-        amount = amount,
-        createdByUserId = createdByUserId,
-        createdAtMillis = createdAtMillis,
-        localSyncState = LocalSyncState.valueOf(localSyncState)
-    )
-}
 
 fun encodeDaysOfWeek(days: List<Int>): String =
     days.filter { it in 1..7 }.distinct().sorted().joinToString(",")
