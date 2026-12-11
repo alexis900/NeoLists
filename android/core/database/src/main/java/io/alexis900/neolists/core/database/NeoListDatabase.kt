@@ -323,9 +323,77 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
     }
 }
 
-/** Drops the task-based habit progress: `habits` and `habit_completions` replace it. */
+/**
+ * Drops the task-based habit progress and rebuilds `tasks` without the habit
+ * columns: SQLite cannot drop them in place, and Room validates the exact shape.
+ */
 val MIGRATION_10_11 = object : Migration(10, 11) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("DROP TABLE IF EXISTS `habit_entries`")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `tasks_new` (
+                `id` TEXT NOT NULL,
+                `workspaceId` TEXT NOT NULL,
+                `createdByUserId` TEXT NOT NULL,
+                `assignedToUserId` TEXT,
+                `updatedByUserId` TEXT NOT NULL,
+                `title` TEXT NOT NULL,
+                `notes` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `priority` TEXT NOT NULL,
+                `dueAtMillis` INTEGER,
+                `completedAtMillis` INTEGER,
+                `completedByUserId` TEXT,
+                `position` REAL NOT NULL,
+                `version` INTEGER NOT NULL,
+                `serverSeq` INTEGER NOT NULL,
+                `createdAtMillis` INTEGER NOT NULL,
+                `updatedAtMillis` INTEGER NOT NULL,
+                `deletedAtMillis` INTEGER,
+                `localSyncState` TEXT NOT NULL,
+                `labelIds` TEXT NOT NULL DEFAULT '',
+                `parentTaskId` TEXT,
+                `recurrence` TEXT,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            INSERT INTO `tasks_new` (
+                `id`, `workspaceId`, `createdByUserId`, `assignedToUserId`, `updatedByUserId`,
+                `title`, `notes`, `status`, `priority`, `dueAtMillis`, `completedAtMillis`,
+                `completedByUserId`, `position`, `version`, `serverSeq`, `createdAtMillis`,
+                `updatedAtMillis`, `deletedAtMillis`, `localSyncState`, `labelIds`,
+                `parentTaskId`, `recurrence`
+            )
+            SELECT
+                `id`, `workspaceId`, `createdByUserId`, `assignedToUserId`, `updatedByUserId`,
+                `title`, `notes`, `status`, `priority`, `dueAtMillis`, `completedAtMillis`,
+                `completedByUserId`, `position`, `version`, `serverSeq`, `createdAtMillis`,
+                `updatedAtMillis`, `deletedAtMillis`, `localSyncState`, `labelIds`,
+                `parentTaskId`, `recurrence`
+            FROM `tasks`
+            """.trimIndent()
+        )
+        db.execSQL("DROP TABLE `tasks`")
+        db.execSQL("ALTER TABLE `tasks_new` RENAME TO `tasks`")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_tasks_workspaceId_status_completedAtMillis` " +
+                "ON `tasks` (`workspaceId`, `status`, `completedAtMillis`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_tasks_workspaceId_parentTaskId` " +
+                "ON `tasks` (`workspaceId`, `parentTaskId`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_tasks_workspaceId_dueAtMillis` " +
+                "ON `tasks` (`workspaceId`, `dueAtMillis`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_tasks_deletedAtMillis` " +
+                "ON `tasks` (`deletedAtMillis`)"
+        )
     }
 }
