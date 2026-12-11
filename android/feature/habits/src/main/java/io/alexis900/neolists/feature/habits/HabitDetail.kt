@@ -144,7 +144,11 @@ fun HabitDetail(
                             ) {
                                 Text(stringResource(R.string.habits_resume))
                             }
-                            else -> Unit
+                            HabitStatus.ARCHIVED -> OutlinedButton(
+                                onClick = { onSetStatus(HabitStatus.ACTIVE) }
+                            ) {
+                                Text(stringResource(R.string.habits_reactivate))
+                            }
                         }
                         if (state.habit.status != HabitStatus.ARCHIVED) {
                             OutlinedButton(onClick = { confirmingArchive = true }) {
