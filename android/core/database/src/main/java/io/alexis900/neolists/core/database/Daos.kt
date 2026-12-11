@@ -433,6 +433,12 @@ interface HabitDao {
     @Query("SELECT * FROM habit_entries WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): HabitEntryEntity?
 
+    @Query(
+        "SELECT * FROM habit_entries " +
+            "WHERE taskId = :taskId AND entryDate = :date AND deletedAtMillis IS NULL LIMIT 1"
+    )
+    suspend fun entryForDay(taskId: String, date: String): HabitEntryEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: HabitEntryEntity)
 

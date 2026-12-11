@@ -89,6 +89,26 @@ pub(super) async fn apply_habit_entry_op(
                 ));
             }
 
+            // One live entry per day: correcting it is an update.
+            let already_recorded = sqlx::query_scalar::<_, i64>(
+                r#"
+                SELECT 1::bigint FROM habit_entries
+                WHERE task_id = $1 AND entry_date = $2 AND deleted_at IS NULL
+                "#,
+            )
+            .bind(task_id)
+            .bind(entry_date)
+            .fetch_optional(&mut **tx)
+            .await?
+            .is_some();
+            if already_recorded {
+                return Ok(rejected(
+                    op.operation_id,
+                    "ALREADY_RECORDED",
+                    "that habit already has an entry for the day; update it instead",
+                ));
+            }
+
             let inserted = sqlx::query_as::<_, (i64, i64)>(
                 r#"
                 INSERT INTO habit_entries (
@@ -148,10 +168,50 @@ pub(super) async fn apply_habit_entry_op(
                 )),
             }
         }
-        SyncOpType::Update | SyncOpType::Restore => Ok(rejected(
+        SyncOpType::Update => {
+            let Some(amount) = payload.amount else {
+                return Ok(rejected(
+                    op.operation_id,
+                    "VALIDATION_ERROR",
+                    "amount is required to update a habit entry",
+                ));
+            };
+            if !(1..=100_000).contains(&amount) {
+                return Ok(rejected(
+                    op.operation_id,
+                    "VALIDATION_ERROR",
+                    "amount must be between 1 and 100000",
+                ));
+            }
+            let updated = sqlx::query_as::<_, (i64, i64)>(
+                r#"
+                UPDATE habit_entries
+                SET amount = $2,
+                    updated_at = now(),
+                    server_seq = nextval('sync_global_seq')
+                WHERE id = $1 AND workspace_id = $3 AND deleted_at IS NULL
+                RETURNING 1::bigint AS version, server_seq
+                "#,
+            )
+            .bind(op.entity_id)
+            .bind(amount)
+            .bind(op.workspace_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+
+            match updated {
+                Some((version, seq)) => Ok(applied(op.operation_id, version, seq)),
+                None => Ok(rejected(
+                    op.operation_id,
+                    "NOT_FOUND",
+                    "habit entry not found",
+                )),
+            }
+        }
+        SyncOpType::Restore => Ok(rejected(
             op.operation_id,
             "UNSUPPORTED_OP",
-            "habit entries are append-only",
+            "habit entries are not restored",
         )),
     }
 }

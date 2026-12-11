@@ -32,7 +32,7 @@ notificaciones push mediante FCM, edición colaborativa carácter a carácter.
 | `minSdk` | 26 (Android 8.0) | — |
 | Identidad | Local primero; NeoID opcional por OIDC | [0004](docs/adr/0004-local-identity-neoid-optional.md) |
 | Tenancy vs organizaciones de NeoID | Sin mapeo: `workspace` es el único tenant y NeoID solo identidad | [0007](docs/adr/0007-tenancy-workspaces-vs-neoid-organizations.md) |
-| Hábitos | Tarea con `is_habit` + entradas de progreso solo de inserción | [0008](docs/adr/0008-habits-as-tasks.md) |
+| Hábitos | Entidades propias (`habits`, `habit_completions`…) con registros acumulativos | [0009](docs/adr/0009-habit-tracker-model.md) |
 | Almacenamiento de tokens | Tink AEAD + Android Keystore sobre DataStore | [0005](docs/adr/0005-android-token-storage.md) |
 | Ids | UUIDv7 generados en el cliente | [0006](docs/adr/0006-uuidv7-client-ids.md) |
 

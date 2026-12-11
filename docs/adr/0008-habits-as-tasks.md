@@ -21,15 +21,15 @@ Un hábito es una **tarea** (`tasks.is_habit`) con:
 - `habit_target` y `habit_unit`: objetivo diario y su unidad ("páginas", "vasos").
 - Recurrencia, recordatorios y espacio se reutilizan tal cual.
 
-El progreso va en `habit_entries`, una tabla **solo de inserción** con `(task_id, entry_date, amount)`:
+El progreso va en `habit_entries` con `(task_id, entry_date, amount)` y **una entrada viva por día**
+(índice único parcial):
 
-- Varias filas por día se **suman**, así que dos dispositivos que apunten progreso a la vez no se
-  pisan (no hay LWW que perder).
-- En los hábitos `quit`, cualquier fila del día es una recaída y la racha se reinicia.
+- Se registra **como mucho una vez al día**; corregir la cantidad es un `update` sobre la misma fila.
+- En los hábitos `quit`, la entrada del día es la recaída y la racha se reinicia.
 - Deshacer es un borrado lógico de la entrada.
 
-Se sincroniza como una entidad nueva (`habit_entry`, create/delete) con la misma idempotencia que el
-resto. La fecha la envía el cliente con su día local; el servidor acepta hasta un día por delante de
+Se sincroniza como una entidad nueva (`habit_entry`, create/update/delete) con la misma idempotencia
+que el resto. La fecha la envía el cliente con su día local; el servidor acepta hasta un día por delante de
 UTC para no romper husos horarios.
 
 La interfaz es una pestaña propia en el dock, no un diálogo escondido.

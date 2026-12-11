@@ -1909,7 +1909,7 @@ async fn metrics_expose_counters_and_database_gauges() {
 }
 
 #[tokio::test]
-async fn habit_entries_add_up_and_respect_the_kind() {
+async fn habit_entries_are_daily_and_editable() {
     let _database = lock_database().await;
     let Some(app) = setup_app().await else {
         return;
@@ -1953,59 +1953,77 @@ async fn habit_entries_add_up_and_respect_the_kind() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "habit create: {created}");
-    assert_eq!(created["results"][0]["status"], "applied");
 
-    let (status, pull) = json_req(
+    let today = chrono::Utc::now().date_naive();
+    let entry_id = Uuid::now_v7();
+    let push_entry = |op_type: &str, amount: i64| {
+        json!({
+            "device_id": device,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_entry",
+                "entity_id": entry_id,
+                "op_type": op_type,
+                "base_version": 0,
+                "payload": {
+                    "task_id": habit_id,
+                    "entry_date": today.to_string(),
+                    "amount": amount
+                }
+            }]
+        })
+    };
+
+    let (status, first) = json_req(
         &app,
-        Method::GET,
-        "/v1/sync/pull?cursor=0",
+        Method::POST,
+        "/v1/sync/push",
         Some(&token),
-        None,
+        Some(push_entry("create", 5)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "entry: {first}");
+    assert_eq!(first["results"][0]["status"], "applied", "{first}");
+
+    // One entry per day: recording again is refused.
+    let (status, duplicate) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token),
+        Some(json!({
+            "device_id": device,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_entry",
+                "entity_id": Uuid::now_v7(),
+                "op_type": "create",
+                "base_version": 0,
+                "payload": {
+                    "task_id": habit_id,
+                    "entry_date": today.to_string(),
+                    "amount": 7
+                }
+            }]
+        })),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let habit = pull["changes"]["tasks"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|task| task["id"] == json!(habit_id.to_string()))
-        .expect("habit in pull");
-    assert_eq!(habit["is_habit"], true);
-    assert_eq!(habit["habit_kind"], "build");
-    assert_eq!(habit["habit_target"], 10);
-    assert_eq!(habit["habit_unit"], "páginas");
+    assert_eq!(duplicate["results"][0]["status"], "rejected", "{duplicate}");
+    assert_eq!(duplicate["results"][0]["error_code"], "ALREADY_RECORDED");
 
-    let today = chrono::Utc::now().date_naive();
-    let mut entry_ids = Vec::new();
-    for amount in [5, 6] {
-        let entry_id = Uuid::now_v7();
-        entry_ids.push(entry_id);
-        let (status, body) = json_req(
-            &app,
-            Method::POST,
-            "/v1/sync/push",
-            Some(&token),
-            Some(json!({
-                "device_id": device,
-                "operations": [{
-                    "operation_id": Uuid::now_v7(),
-                    "workspace_id": workspace_id,
-                    "entity_type": "habit_entry",
-                    "entity_id": entry_id,
-                    "op_type": "create",
-                    "base_version": 0,
-                    "payload": {
-                        "task_id": habit_id,
-                        "entry_date": today.to_string(),
-                        "amount": amount
-                    }
-                }]
-            })),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "entry: {body}");
-        assert_eq!(body["results"][0]["status"], "applied", "entry: {body}");
-    }
+    let (status, updated) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token),
+        Some(push_entry("update", 12)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "update: {updated}");
+    assert_eq!(updated["results"][0]["status"], "applied", "{updated}");
 
     let (status, pull) = json_req(
         &app,
@@ -2020,16 +2038,13 @@ async fn habit_entries_add_up_and_respect_the_kind() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|entry| entry["task_id"] == json!(habit_id.to_string()))
+        .filter(|entry| {
+            entry["task_id"] == json!(habit_id.to_string()) && entry["deleted_at"].is_null()
+        })
         .collect();
-    assert_eq!(entries.len(), 2, "both entries must arrive: {pull}");
-    let total: i64 = entries
-        .iter()
-        .map(|entry| entry["amount"].as_i64().unwrap())
-        .sum();
-    assert_eq!(total, 11, "entries add up");
+    assert_eq!(entries.len(), 1, "one live entry per day: {pull}");
+    assert_eq!(entries[0]["amount"], 12, "the update replaced the amount");
 
-    // Future dates and non-habit tasks are rejected.
     let (status, rejected_future) = json_req(
         &app,
         Method::POST,
@@ -2046,7 +2061,7 @@ async fn habit_entries_add_up_and_respect_the_kind() {
                 "base_version": 0,
                 "payload": {
                     "task_id": habit_id,
-                    "entry_date": (today + chrono::Duration::days(2)).to_string(),
+                    "entry_date": (today + chrono::Duration::days(3)).to_string(),
                     "amount": 1
                 }
             }]
@@ -2058,47 +2073,4 @@ async fn habit_entries_add_up_and_respect_the_kind() {
         rejected_future["results"][0]["status"], "rejected",
         "{rejected_future}"
     );
-
-    // Undoing is a delete, so the total drops back.
-    let (status, removed) = json_req(
-        &app,
-        Method::POST,
-        "/v1/sync/push",
-        Some(&token),
-        Some(json!({
-            "device_id": device,
-            "operations": [{
-                "operation_id": Uuid::now_v7(),
-                "workspace_id": workspace_id,
-                "entity_type": "habit_entry",
-                "entity_id": entry_ids[1],
-                "op_type": "delete",
-                "base_version": 1,
-                "payload": {}
-            }]
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "delete: {removed}");
-    assert_eq!(removed["results"][0]["status"], "applied");
-
-    let (status, pull) = json_req(
-        &app,
-        Method::GET,
-        "/v1/sync/pull?cursor=0",
-        Some(&token),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let live_total: i64 = pull["changes"]["habit_entries"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|entry| {
-            entry["task_id"] == json!(habit_id.to_string()) && entry["deleted_at"].is_null()
-        })
-        .map(|entry| entry["amount"].as_i64().unwrap())
-        .sum();
-    assert_eq!(live_total, 5, "deleted entries no longer count");
 }

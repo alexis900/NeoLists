@@ -5,9 +5,9 @@
 ### Added
 
 - **Hábitos** con pestaña propia en el dock: de acumular (leer 10 páginas) o de evitar (no fumar),
-  con objetivo y unidad. Cada registro se suma al día y la racha se calcula en el dispositivo; en los
-  hábitos de evitar cada registro es una recaída. El progreso se sincroniza entre dispositivos y
-  miembros del espacio.
+  con objetivo y unidad, con vistas de día, semana y mes. Se registra una vez al día (volver a guardar
+  corrige la cantidad) y la racha se calcula en el dispositivo; en los hábitos de evitar la entrada
+  del día es una recaída. El progreso se sincroniza entre dispositivos y miembros del espacio.
 
 - **Exportación** desde Ajustes → Acerca de: copia de espacios, miembros, tareas, listas, ítems y
   etiquetas en JSON o Markdown, compartida con la hoja del sistema (archivos, correo, nube).
