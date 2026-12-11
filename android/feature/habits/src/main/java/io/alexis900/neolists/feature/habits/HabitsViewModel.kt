@@ -131,7 +131,6 @@ class HabitsViewModel @Inject constructor(
         val myId = session?.userId
         val (selectedId, selectedReminder) = selected
         val rows = habits
-            .filter { archivedVisible || it.status != HabitStatus.ARCHIVED }
             .map { habit ->
                 rowOf(habit, categories, completions, myId, selectedPeriod)
             }

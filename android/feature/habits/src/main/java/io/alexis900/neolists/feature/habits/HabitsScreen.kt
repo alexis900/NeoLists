@@ -163,7 +163,12 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(state.habits, key = { it.habit.id }) { row ->
+                    items(
+                        state.habits.filter {
+                            state.showArchived || it.habit.status != HabitStatus.ARCHIVED
+                        },
+                        key = { it.habit.id }
+                    ) { row ->
                         HabitCard(
                             row = row,
                             onClick = { viewModel.openHabit(row.habit.id) },
