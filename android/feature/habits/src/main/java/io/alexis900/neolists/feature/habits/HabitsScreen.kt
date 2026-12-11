@@ -4,20 +4,23 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -224,6 +227,7 @@ private fun HabitCard(row: HabitRow, onClick: () -> Unit, onRecord: () -> Unit) 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NewHabitDialog(
     workspaces: List<Workspace>,
@@ -242,8 +246,6 @@ private fun NewHabitDialog(
     var interval by remember { mutableStateOf("") }
     var categoryId by remember { mutableStateOf<String?>(null) }
     var workspace by remember { mutableStateOf(workspaces.firstOrNull()) }
-    var categoryMenu by remember { mutableStateOf(false) }
-    var workspaceMenu by remember { mutableStateOf(false) }
     var newCategory by remember { mutableStateOf(false) }
     var newCategoryName by remember { mutableStateOf("") }
 
@@ -252,8 +254,10 @@ private fun NewHabitDialog(
         title = { Text(stringResource(R.string.habits_new)) },
         text = {
             Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(vertical = 4.dp)
+                modifier = Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
                     value = name,
@@ -279,6 +283,7 @@ private fun NewHabitDialog(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                SectionLabel(stringResource(R.string.habits_type))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = !quit,
@@ -291,6 +296,7 @@ private fun NewHabitDialog(
                         label = { Text(stringResource(R.string.habits_kind_quit)) }
                     )
                 }
+                SectionLabel(stringResource(R.string.habits_scope))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = !collective,
@@ -303,6 +309,7 @@ private fun NewHabitDialog(
                         label = { Text(stringResource(R.string.habits_scope_collective)) }
                     )
                 }
+                SectionLabel(stringResource(R.string.habits_frequency))
                 FrequencyChips(value = frequency, onChange = { frequency = it })
                 if (frequency == HabitFrequency.WEEKLY) {
                     WeekdayChips(selected = days, onChange = { days = it })
@@ -317,52 +324,34 @@ private fun NewHabitDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { categoryMenu = true }) {
-                        Text(
-                            categories.firstOrNull { it.id == categoryId }?.name
-                                ?: stringResource(R.string.habits_category_none)
-                        )
-                    }
-                    TextButton(onClick = { newCategory = true }) {
-                        Text(stringResource(R.string.habits_new_category))
-                    }
-                }
-                DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.habits_category_none)) },
-                        onClick = {
-                            categoryId = null
-                            categoryMenu = false
-                        }
+                SectionLabel(stringResource(R.string.habits_category))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = categoryId == null,
+                        onClick = { categoryId = null },
+                        label = { Text(stringResource(R.string.habits_category_none)) }
                     )
                     categories.forEach { category ->
-                        DropdownMenuItem(
-                            text = { Text(category.name) },
-                            onClick = {
-                                categoryId = category.id
-                                categoryMenu = false
-                            }
+                        FilterChip(
+                            selected = categoryId == category.id,
+                            onClick = { categoryId = category.id },
+                            label = { Text(category.name) }
                         )
                     }
+                    FilterChip(
+                        selected = false,
+                        onClick = { newCategory = true },
+                        label = { Text(stringResource(R.string.habits_new_category)) }
+                    )
                 }
                 if (workspaces.size > 1) {
-                    TextButton(onClick = { workspaceMenu = true }) {
-                        Text(
-                            workspace?.name ?: stringResource(R.string.habits_workspace)
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = workspaceMenu,
-                        onDismissRequest = { workspaceMenu = false }
-                    ) {
+                    SectionLabel(stringResource(R.string.habits_workspace))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         workspaces.forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(option.name) },
-                                onClick = {
-                                    workspace = option
-                                    workspaceMenu = false
-                                }
+                            FilterChip(
+                                selected = workspace?.id == option.id,
+                                onClick = { workspace = option },
+                                label = { Text(option.name) }
                             )
                         }
                     }
@@ -439,6 +428,16 @@ private fun NewHabitDialog(
 }
 
 @Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun FrequencyChips(value: HabitFrequency, onChange: (HabitFrequency) -> Unit) {
     val options = listOf(
         HabitFrequency.DAILY to R.string.habits_freq_daily,
@@ -446,10 +445,7 @@ private fun FrequencyChips(value: HabitFrequency, onChange: (HabitFrequency) -> 
         HabitFrequency.MONTHLY to R.string.habits_freq_monthly,
         HabitFrequency.CUSTOM to R.string.habits_freq_custom
     )
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (freq, label) ->
             FilterChip(
                 selected = value == freq,
@@ -460,15 +456,13 @@ private fun FrequencyChips(value: HabitFrequency, onChange: (HabitFrequency) -> 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WeekdayChips(selected: Set<Int>, onChange: (Set<Int>) -> Unit) {
     val labels = (1..7).map { day ->
         java.time.DayOfWeek.of(day).getDisplayName(TextStyle.SHORT, Locale.getDefault())
     }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         labels.forEachIndexed { index, label ->
             val day = index + 1
             FilterChip(
