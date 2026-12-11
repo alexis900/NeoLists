@@ -5,6 +5,7 @@ import io.alexis900.neolists.core.auth.SessionStore
 import io.alexis900.neolists.core.database.HabitCategoryEntity
 import io.alexis900.neolists.core.database.HabitCompletionEntity
 import io.alexis900.neolists.core.database.HabitEntity
+import io.alexis900.neolists.core.database.HabitReminderEntity
 import io.alexis900.neolists.core.database.HabitTrackerDao
 import io.alexis900.neolists.core.database.NeoListDatabase
 import io.alexis900.neolists.core.database.SyncOperationEntity
@@ -15,9 +16,12 @@ import io.alexis900.neolists.core.model.Habit
 import io.alexis900.neolists.core.model.HabitCategory
 import io.alexis900.neolists.core.model.HabitCompletion
 import io.alexis900.neolists.core.model.HabitDraft
+import io.alexis900.neolists.core.model.HabitReminderSchedule
 import io.alexis900.neolists.core.model.HabitKind
+import io.alexis900.neolists.core.model.HabitReminder
 import io.alexis900.neolists.core.model.LocalSyncState
 import io.alexis900.neolists.core.model.UuidV7
+import io.alexis900.neolists.core.sync.HabitReminderScheduler
 import io.alexis900.neolists.core.sync.SyncScheduler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -36,7 +40,8 @@ class HabitTrackerRepositoryImpl @Inject constructor(
     private val habitDao: HabitTrackerDao,
     private val workspaceDao: WorkspaceDao,
     private val sessionStore: SessionStore,
-    private val syncScheduler: SyncScheduler
+    private val syncScheduler: SyncScheduler,
+    private val reminderScheduler: HabitReminderScheduler
 ) : HabitTrackerRepository {
     override fun observeHabits(workspaceId: String): Flow<List<Habit>> =
         habitDao.observeForWorkspace(workspaceId).map { rows -> rows.map { it.toDomain() } }
@@ -179,7 +184,9 @@ class HabitTrackerRepositoryImpl @Inject constructor(
                 buildJsonObject {},
                 now
             )
+            habitDao.deleteReminder(habitId)
         }
+        reminderScheduler.cancel(habitId)
         syncScheduler.enqueueImmediateSync()
     }
 
@@ -291,6 +298,41 @@ class HabitTrackerRepositoryImpl @Inject constructor(
         }
         syncScheduler.enqueueImmediateSync()
         id
+    }
+
+    override fun observeReminder(habitId: String): Flow<HabitReminder?> =
+        habitDao.observeReminder(habitId).map { it?.toDomain() }
+
+    override suspend fun setReminder(
+        habitId: String,
+        hour: Int,
+        minute: Int,
+        days: Set<Int>,
+        enabled: Boolean
+    ): Result<Unit> = runCatching {
+        require(HabitReminderSchedule.isValid(hour, minute, days)) {
+            "Invalid reminder time or weekdays"
+        }
+        val habit = habitDao.getHabit(habitId) ?: error("Habit not found")
+        require(habit.deletedAtMillis == null) { "Habit is deleted" }
+        db.withTransaction {
+            habitDao.upsertReminder(
+                HabitReminderEntity(
+                    habitId = habitId,
+                    hour = hour,
+                    minute = minute,
+                    days = encodeDaysOfWeek(days.toList()),
+                    enabled = enabled,
+                    updatedAtMillis = System.currentTimeMillis()
+                )
+            )
+        }
+        reminderScheduler.refresh(habitId)
+    }
+
+    override suspend fun clearReminder(habitId: String): Result<Unit> = runCatching {
+        habitDao.deleteReminder(habitId)
+        reminderScheduler.cancel(habitId)
     }
 
     override suspend fun deleteCategory(categoryId: String): Result<Unit> = runCatching {

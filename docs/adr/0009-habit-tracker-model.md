@@ -48,5 +48,6 @@ poder ser **parciales y acumulativos** (5 + 10 páginas = 15), no un valor únic
 4. **F3** — UI: Hoy, Mis hábitos, detalle y estadísticas. Hecho: la pestaña Hábitos usa el modelo
    nuevo, con alta (objetivo individual o compartido, frecuencia, días y categoría), detalle con
    progreso por miembro, estadísticas del periodo y borrado de registros propios.
-5. **F4** — recordatorios locales por hábito.
+5. **F4** — recordatorios locales por hábito. Hecho: hora, días concretos o todos, alarma exacta con
+   WorkManager y notificación; se guardan por dispositivo en `habit_reminders` y no viajan al servidor.
 6. **F5** — pruebas de la especificación y retirada del modelo antiguo.

@@ -87,7 +87,8 @@ class SyncEngine @Inject constructor(
     private val syncResetDao: SyncResetDao,
     private val habitDao: HabitDao,
     private val habitTrackerDao: HabitTrackerDao,
-    private val reminderScheduler: TaskReminderScheduler
+    private val reminderScheduler: TaskReminderScheduler,
+    private val habitReminderScheduler: HabitReminderScheduler
 ) {
     private val syncMutex = Mutex()
     private val isSyncing = MutableStateFlow(false)
@@ -299,7 +300,13 @@ class SyncEngine @Inject constructor(
                 val habitsToUpsert = pull.changes.habits
                     .filter { !outboxDao.hasPendingForEntity(it.id) }
                     .map { it.toEntity() }
-                if (habitsToUpsert.isNotEmpty()) habitTrackerDao.upsertHabits(habitsToUpsert)
+                if (habitsToUpsert.isNotEmpty()) {
+                    habitTrackerDao.upsertHabits(habitsToUpsert)
+                    for (habit in habitsToUpsert.filter { it.deletedAtMillis != null || it.status == "archived" }) {
+                        habitTrackerDao.deleteReminder(habit.id)
+                        habitReminderScheduler.cancel(habit.id)
+                    }
+                }
 
                 val categoriesToUpsert = pull.changes.habitCategories
                     .filter { !outboxDao.hasPendingForEntity(it.id) }

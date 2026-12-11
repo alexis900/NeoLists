@@ -109,4 +109,33 @@ class HabitMappingTest {
         assertThat(completion.amount).isEqualTo(3)
         assertThat(completion.note).isEqualTo("Paseo corto")
     }
+
+    @Test
+    fun `a reminder keeps its time, weekdays and switch`() {
+        val reminder = HabitReminderEntity(
+            habitId = "habit-1",
+            hour = 21,
+            minute = 30,
+            days = encodeDaysOfWeek(listOf(1, 3, 5)),
+            enabled = true,
+            updatedAtMillis = 1_800_000_000_000
+        ).toDomain()
+
+        assertThat(reminder.hour).isEqualTo(21)
+        assertThat(reminder.minute).isEqualTo(30)
+        assertThat(reminder.days).containsExactly(1, 3, 5)
+        assertThat(reminder.enabled).isTrue()
+        assertThat(reminder.everyDay).isFalse()
+
+        val everyDay = HabitReminderEntity(
+            habitId = "habit-1",
+            hour = 8,
+            minute = 0,
+            days = "",
+            enabled = false,
+            updatedAtMillis = 0
+        ).toDomain()
+        assertThat(everyDay.everyDay).isTrue()
+        assertThat(everyDay.enabled).isFalse()
+    }
 }

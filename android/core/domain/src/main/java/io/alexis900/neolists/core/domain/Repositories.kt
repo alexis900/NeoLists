@@ -17,6 +17,7 @@ import io.alexis900.neolists.core.model.HabitCompletion
 import io.alexis900.neolists.core.model.HabitDraft
 import io.alexis900.neolists.core.model.HabitEntry
 import io.alexis900.neolists.core.model.HabitKind
+import io.alexis900.neolists.core.model.HabitReminder
 import io.alexis900.neolists.core.model.Task
 import io.alexis900.neolists.core.model.TaskCompletionSummary
 import io.alexis900.neolists.core.model.TaskList
@@ -280,6 +281,20 @@ interface HabitTrackerRepository {
     ): Result<String>
 
     suspend fun deleteCategory(categoryId: String): Result<Unit>
+
+    /** Local reminder of one habit; each device keeps its own. */
+    fun observeReminder(habitId: String): Flow<HabitReminder?>
+
+    /** Saves the reminder and reschedules its alarm (or cancels it when disabled). */
+    suspend fun setReminder(
+        habitId: String,
+        hour: Int,
+        minute: Int,
+        days: Set<Int>,
+        enabled: Boolean
+    ): Result<Unit>
+
+    suspend fun clearReminder(habitId: String): Result<Unit>
 }
 
 interface LabelRepository {

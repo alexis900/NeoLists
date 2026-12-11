@@ -10,4 +10,11 @@
     <string name="notification_action_complete">Complete</string>
 
     <string name="notification_action_snooze">Snooze 1 h</string>
+    <string name="notification_channel_habits">Habit reminders</string>
+
+    <string name="notification_channel_habits_silent">Habit reminders (silent)</string>
+
+    <string name="notification_channel_habits_desc">Alerts to record your habits</string>
+
+    <string name="notification_habit_text">Time to record your progress</string>
 </resources>

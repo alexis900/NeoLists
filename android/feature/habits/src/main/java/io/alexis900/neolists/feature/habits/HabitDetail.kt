@@ -11,6 +11,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -21,18 +26,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.alexis900.neolists.core.model.HabitCompletion
 import io.alexis900.neolists.core.model.HabitFrequency
+import androidx.core.content.ContextCompat
 import io.alexis900.neolists.core.model.HabitKind
 import java.time.format.DateTimeFormatter
 
@@ -45,10 +55,40 @@ fun HabitDetail(
     onBack: () -> Unit,
     onRecord: (Int, String?) -> Unit,
     onDeleteCompletion: (String) -> Unit,
-    onDeleteHabit: () -> Unit
+    onDeleteHabit: () -> Unit,
+    onSaveReminder: (Int, Int, Set<Int>, Boolean) -> Unit
 ) {
     var confirmingDelete by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
+    var pickingTime by remember { mutableStateOf(false) }
+    var reminderDays by remember(state.reminder) {
+        mutableStateOf(state.reminder?.days ?: emptySet())
+    }
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onSaveReminder(state.reminder?.hour ?: 20, state.reminder?.minute ?: 0, reminderDays, true)
+        }
+    }
+    val enableReminder = { enabled: Boolean ->
+        val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        if (enabled && needsPermission) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onSaveReminder(
+                state.reminder?.hour ?: 20,
+                state.reminder?.minute ?: 0,
+                reminderDays,
+                enabled
+            )
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -101,6 +141,25 @@ fun HabitDetail(
                     )
                 }
             }
+            item {
+                ReminderCard(
+                    enabled = state.reminder?.enabled == true,
+                    hour = state.reminder?.hour ?: 20,
+                    minute = state.reminder?.minute ?: 0,
+                    days = reminderDays,
+                    onToggle = enableReminder,
+                    onPickTime = { pickingTime = true },
+                    onDaysChange = { selected ->
+                        reminderDays = selected
+                        onSaveReminder(
+                            state.reminder?.hour ?: 20,
+                            state.reminder?.minute ?: 0,
+                            selected,
+                            state.reminder?.enabled == true
+                        )
+                    }
+                )
+            }
             if (state.members.isNotEmpty()) {
                 item {
                     Text(
@@ -149,6 +208,34 @@ fun HabitDetail(
                 )
             }
         }
+    }
+
+    if (pickingTime) {
+        val picker = rememberTimePickerState(
+            initialHour = state.reminder?.hour ?: 20,
+            initialMinute = state.reminder?.minute ?: 0,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { pickingTime = false },
+            title = { Text(stringResource(R.string.habits_reminder_time)) },
+            text = { TimePicker(state = picker) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSaveReminder(picker.hour, picker.minute, reminderDays, true)
+                        pickingTime = false
+                    }
+                ) {
+                    Text(stringResource(R.string.habits_ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickingTime = false }) {
+                    Text(stringResource(R.string.habits_close))
+                }
+            }
+        )
     }
 
     if (recording) {
@@ -242,6 +329,58 @@ private fun HabitSummary(state: HabitDetailState, period: HabitPeriod) {
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+    }
+}
+
+@Composable
+private fun ReminderCard(
+    enabled: Boolean,
+    hour: Int,
+    minute: Int,
+    days: Set<Int>,
+    onToggle: (Boolean) -> Unit,
+    onPickTime: () -> Unit,
+    onDaysChange: (Set<Int>) -> Unit
+) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(stringResource(R.string.habits_reminder), style = MaterialTheme.typography.titleSmall)
+                Switch(checked = enabled, onCheckedChange = onToggle)
+            }
+            Text(
+                stringResource(R.string.habits_reminder_local),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (enabled) {
+                TextButton(onClick = onPickTime) {
+                    Text(
+                        stringResource(
+                            R.string.habits_reminder_time_value,
+                            String.format("%02d:%02d", hour, minute)
+                        )
+                    )
+                }
+                Text(
+                    if (days.isEmpty()) {
+                        stringResource(R.string.habits_reminder_every_day)
+                    } else {
+                        stringResource(R.string.habits_reminder_days)
+                    },
+                    style = MaterialTheme.typography.labelMedium
+                )
+                WeekdayChips(selected = days, onChange = onDaysChange)
+            }
         }
     }
 }

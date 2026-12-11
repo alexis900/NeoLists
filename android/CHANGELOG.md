@@ -15,6 +15,10 @@
   avance por miembro y los últimos registros. El progreso se sincroniza entre dispositivos y
   miembros del espacio, y nadie edita los registros de otro.
 
+- **Recordatorios de hábitos** en el detalle: hora, días concretos o todos los días, con permiso de
+  notificaciones en Android 13+. Son locales a cada dispositivo, respetan el modo silencioso y las
+  horas de silencio, y se reprograman al reiniciar el teléfono o actualizar la app.
+
 - **Exportación** desde Ajustes → Acerca de: copia de espacios, miembros, tareas, listas, ítems y
   etiquetas en JSON o Markdown, compartida con la hoja del sistema (archivos, correo, nube).
 
