@@ -474,9 +474,9 @@ private fun Heatmap(cells: List<HeatCell>) {
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 week.forEach { cell ->
                     val color = when (cell.level) {
-                        0 -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                        1 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                        2 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                        0 -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f)
+                        1 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                        2 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                         else -> MaterialTheme.colorScheme.primary
                     }
                     Box(
