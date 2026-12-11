@@ -27,6 +27,10 @@
     <string name="habits_interval">Every how many days</string>
     <string name="habits_scope_individual">My own goal</string>
     <string name="habits_scope_collective">Shared goal</string>
+    <string name="habits_type">Type</string>
+    <string name="habits_scope">Goal</string>
+    <string name="habits_frequency">Frequency</string>
+    <string name="habits_category">Category</string>
     <string name="habits_freq_daily">Daily</string>
     <string name="habits_freq_weekly">Weekly</string>
     <string name="habits_freq_monthly">Monthly</string>
