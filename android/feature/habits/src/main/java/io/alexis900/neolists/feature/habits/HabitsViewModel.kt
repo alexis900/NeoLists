@@ -12,14 +12,19 @@ import io.alexis900.neolists.core.model.HabitCategory
 import io.alexis900.neolists.core.model.HabitCompletion
 import io.alexis900.neolists.core.model.HabitDraft
 import io.alexis900.neolists.core.model.HabitKind
+import io.alexis900.neolists.core.model.HabitReminder
 import io.alexis900.neolists.core.model.HabitSchedule
 import io.alexis900.neolists.core.model.SyncSummary
 import io.alexis900.neolists.core.model.Workspace
 import io.alexis900.neolists.core.model.WorkspaceMember
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -62,7 +67,8 @@ data class HabitDetailState(
     val members: List<MemberProgress>,
     val records: List<HabitCompletion>,
     val memberNames: Map<String, String>,
-    val canManage: Boolean
+    val canManage: Boolean,
+    val reminder: HabitReminder?
 )
 
 data class HabitsUiState(
@@ -76,6 +82,7 @@ data class HabitsUiState(
     val loading: Boolean = true
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HabitsViewModel @Inject constructor(
     private val habitRepository: HabitTrackerRepository,
@@ -85,6 +92,14 @@ class HabitsViewModel @Inject constructor(
 ) : ViewModel() {
     private val period = MutableStateFlow(HabitPeriod.DAY)
     private val selectedHabitId = MutableStateFlow<String?>(null)
+    /** The selection plus the reminder of the open habit, if any. */
+    private val selection = selectedHabitId.flatMapLatest { id ->
+        if (id == null) {
+            flowOf(null to null)
+        } else {
+            habitRepository.observeReminder(id).map { reminder -> id to reminder }
+        }
+    }
     private val today = LocalDate.now()
     /** Enough history for the streak without loading everything ever recorded. */
     private val historyStart = today.minusDays(365)
@@ -101,12 +116,13 @@ class HabitsViewModel @Inject constructor(
             syncRepository.syncSummaryFlow
         ) { workspaces, members, sync -> Triple(workspaces, members, sync) },
         period,
-        selectedHabitId,
+        selection,
         authRepository.sessionFlow
-    ) { habitsData, spaceData, selectedPeriod, selectedId, session ->
+    ) { habitsData, spaceData, selectedPeriod, selected, session ->
         val (habits, categories, completions) = habitsData
         val (workspaces, members, syncSummary) = spaceData
         val myId = session?.userId
+        val (selectedId, selectedReminder) = selected
         val rows = habits.map { habit ->
             rowOf(habit, categories, completions, myId, selectedPeriod)
         }.sortedWith(compareBy({ it.categoryName ?: "" }, { it.habit.name.lowercase() }))
@@ -119,7 +135,7 @@ class HabitsViewModel @Inject constructor(
             myUserId = myId,
             selected = selectedId?.let { id ->
                 rows.firstOrNull { it.habit.id == id }?.let { row ->
-                    detailOf(row, completions, members, workspaces, myId)
+                    detailOf(row, completions, members, workspaces, myId, selectedReminder)
                 }
             },
             loading = false
@@ -154,6 +170,12 @@ class HabitsViewModel @Inject constructor(
     fun record(habit: Habit, amount: Int, note: String? = null) {
         viewModelScope.launch {
             habitRepository.recordCompletion(habit.id, amount, note = note)
+        }
+    }
+
+    fun saveReminder(habitId: String, hour: Int, minute: Int, days: Set<Int>, enabled: Boolean) {
+        viewModelScope.launch {
+            habitRepository.setReminder(habitId, hour, minute, days, enabled)
         }
     }
 
@@ -206,7 +228,8 @@ class HabitsViewModel @Inject constructor(
         completions: List<HabitCompletion>,
         members: List<WorkspaceMember>,
         workspaces: List<Workspace>,
-        myId: String?
+        myId: String?,
+        reminder: HabitReminder?
     ): HabitDetailState {
         val habit = row.habit
         val workspaceMembers = members.filter { it.workspaceId == habit.workspaceId }
@@ -239,7 +262,8 @@ class HabitsViewModel @Inject constructor(
                     .thenByDescending { it.createdAtMillis })
                 .take(50),
             memberNames = names,
-            canManage = habit.ownerUserId == myId || role == "owner" || role == "admin"
+            canManage = habit.ownerUserId == myId || role == "owner" || role == "admin",
+            reminder = reminder
         )
     }
 }

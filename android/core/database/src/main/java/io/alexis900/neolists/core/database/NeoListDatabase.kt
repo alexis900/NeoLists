@@ -27,9 +27,10 @@ import javax.inject.Singleton
         HabitEntryEntity::class,
         HabitEntity::class,
         HabitCategoryEntity::class,
-        HabitCompletionEntity::class
+        HabitCompletionEntity::class,
+        HabitReminderEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class NeoListDatabase : RoomDatabase() {
@@ -64,7 +65,8 @@ object DatabaseModule {
                 MIGRATION_5_6,
                 MIGRATION_6_7,
                 MIGRATION_7_8,
-                MIGRATION_8_9
+                MIGRATION_8_9,
+                MIGRATION_9_10
             )
             .fallbackToDestructiveMigration()
             .build()
@@ -303,6 +305,25 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
         db.execSQL(
             "CREATE INDEX IF NOT EXISTS `index_habit_completions_userId` " +
                 "ON `habit_completions` (`userId`)"
+        )
+    }
+}
+
+/** Adds the per-device habit reminders; they are not synced. */
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `habit_reminders` (
+                `habitId` TEXT NOT NULL,
+                `hour` INTEGER NOT NULL,
+                `minute` INTEGER NOT NULL,
+                `days` TEXT NOT NULL,
+                `enabled` INTEGER NOT NULL,
+                `updatedAtMillis` INTEGER NOT NULL,
+                PRIMARY KEY(`habitId`)
+            )
+            """.trimIndent()
         )
     }
 }

@@ -72,7 +72,10 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
             onBack = viewModel::closeHabit,
             onRecord = { amount, note -> viewModel.record(selected.habit, amount, note) },
             onDeleteCompletion = viewModel::deleteCompletion,
-            onDeleteHabit = { viewModel.deleteHabit(selected.habit.id) }
+            onDeleteHabit = { viewModel.deleteHabit(selected.habit.id) },
+            onSaveReminder = { hour, minute, days, enabled ->
+                viewModel.saveReminder(selected.habit.id, hour, minute, days, enabled)
+            }
         )
         return
     }
@@ -458,7 +461,7 @@ private fun FrequencyChips(value: HabitFrequency, onChange: (HabitFrequency) -> 
 }
 
 @Composable
-private fun WeekdayChips(selected: Set<Int>, onChange: (Set<Int>) -> Unit) {
+internal fun WeekdayChips(selected: Set<Int>, onChange: (Set<Int>) -> Unit) {
     val labels = (1..7).map { day ->
         java.time.DayOfWeek.of(day).getDisplayName(TextStyle.SHORT, Locale.getDefault())
     }

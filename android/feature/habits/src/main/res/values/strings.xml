@@ -42,6 +42,13 @@
     <string name="habits_delete_confirm">Delete</string>
     <string name="habits_detail_progress">This period: %1$d of %2$d %3$s</string>
     <string name="habits_detail_streak">Streak: %1$d (%2$s)</string>
+    <string name="habits_reminder">Reminder</string>
+    <string name="habits_reminder_local">Only on this device</string>
+    <string name="habits_reminder_time">Reminder time</string>
+    <string name="habits_reminder_time_value">Time: %1$s</string>
+    <string name="habits_reminder_days">Days</string>
+    <string name="habits_reminder_every_day">Every day</string>
+    <string name="habits_ok">OK</string>
     <string name="habits_quit_clean">%1$d days clean</string>
     <string name="habits_quit_relapsed">%1$d relapses · streak %2$d</string>
     <string name="habits_period_day">Today</string>

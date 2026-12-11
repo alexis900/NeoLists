@@ -8,6 +8,17 @@
             android:name="io.alexis900.neolists.core.sync.TaskReminderReceiver"
             android:exported="false" />
         <receiver
+            android:name="io.alexis900.neolists.core.sync.HabitReminderReceiver"
+            android:exported="false" />
+        <receiver
+            android:name="io.alexis900.neolists.core.sync.HabitReminderBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <receiver
             android:name="io.alexis900.neolists.core.sync.TaskReminderBootReceiver"
             android:exported="false">
             <intent-filter>

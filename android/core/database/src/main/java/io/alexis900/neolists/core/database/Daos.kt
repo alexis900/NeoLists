@@ -532,4 +532,19 @@ interface HabitTrackerDao {
 
     @Query("DELETE FROM habit_completions WHERE id = :id")
     suspend fun hardDeleteCompletion(id: String)
+
+    @Query("SELECT * FROM habit_reminders WHERE habitId = :habitId")
+    suspend fun getReminder(habitId: String): HabitReminderEntity?
+
+    @Query("SELECT * FROM habit_reminders WHERE habitId = :habitId")
+    fun observeReminder(habitId: String): Flow<HabitReminderEntity?>
+
+    @Query("SELECT * FROM habit_reminders WHERE enabled = 1")
+    suspend fun enabledReminders(): List<HabitReminderEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertReminder(reminder: HabitReminderEntity)
+
+    @Query("DELETE FROM habit_reminders WHERE habitId = :habitId")
+    suspend fun deleteReminder(habitId: String)
 }

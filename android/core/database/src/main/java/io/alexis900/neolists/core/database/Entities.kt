@@ -18,6 +18,7 @@ import io.alexis900.neolists.core.model.HabitCompletion
 import io.alexis900.neolists.core.model.HabitEntry
 import io.alexis900.neolists.core.model.HabitFrequency
 import io.alexis900.neolists.core.model.HabitKind
+import io.alexis900.neolists.core.model.HabitReminder
 import io.alexis900.neolists.core.model.HabitStatus
 import io.alexis900.neolists.core.model.TaskRecurrence
 import io.alexis900.neolists.core.model.TaskStatus
@@ -468,5 +469,25 @@ data class HabitCompletionEntity(
         createdAtMillis = createdAtMillis,
         updatedAtMillis = updatedAtMillis,
         localSyncState = LocalSyncState.valueOf(localSyncState)
+    )
+}
+
+@Entity(tableName = "habit_reminders")
+data class HabitReminderEntity(
+    @PrimaryKey val habitId: String,
+    val hour: Int,
+    val minute: Int,
+    /** ISO weekdays as a comma-separated list; empty means every day. */
+    val days: String,
+    val enabled: Boolean,
+    val updatedAtMillis: Long
+) {
+    fun toDomain(): HabitReminder = HabitReminder(
+        habitId = habitId,
+        hour = hour,
+        minute = minute,
+        days = decodeDaysOfWeek(days).toSet(),
+        enabled = enabled,
+        updatedAtMillis = updatedAtMillis
     )
 }
