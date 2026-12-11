@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.1
+
+### Fixed
+
+- El mapa de calor de estadísticas se dibuja ahora como 7 filas (lunes a domingo) por 8 columnas
+  (semanas), alineado con el calendario; antes eran 8 filas de 7 días sin correspondencia con los
+  días de la semana.
+
 ## 0.25.0
 
 ### Added

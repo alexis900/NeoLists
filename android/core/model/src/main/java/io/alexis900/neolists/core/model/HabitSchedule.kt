@@ -1,7 +1,10 @@
 package io.alexis900.neolists.core.model
 
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+
+data class HabitHeatCell(val date: LocalDate, val level: Int)
 
 /**
  * Pure schedule maths for a habit. The server stores the rule; the device only
@@ -82,6 +85,35 @@ object HabitSchedule {
             cursor = cursor.minusDays(1)
         }
         return days
+    }
+
+    /**
+     * Progress grid of the last [weeks] calendar weeks, aligned so every row is
+     * the same weekday (Monday first) and every column is a week. Levels: 0 no
+     * record, 1 below half the daily target, 2 below it and 3 met.
+     */
+    fun heatmap(
+        habit: Habit,
+        progressByDay: Map<LocalDate, Int>,
+        today: LocalDate,
+        weeks: Int = 8
+    ): List<HabitHeatCell> {
+        val firstMonday = today.with(DayOfWeek.MONDAY).minusWeeks((weeks - 1).toLong())
+        val target = dailyTarget(habit)
+        return (0 until 7).flatMap { day ->
+            (0 until weeks).map { week ->
+                val date = firstMonday.plusWeeks(week.toLong()).plusDays(day.toLong())
+                val amount = progressByDay[date] ?: 0
+                val level = when {
+                    date.isAfter(today) || amount <= 0 -> 0
+                    habit.kind == HabitKind.QUIT -> 3
+                    amount * 2 < target -> 1
+                    amount < target -> 2
+                    else -> 3
+                }
+                HabitHeatCell(date, level)
+            }
+        }
     }
 
     private fun monthsCovered(habit: Habit, from: LocalDate, to: LocalDate): Int {

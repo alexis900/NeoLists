@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -38,12 +39,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.alexis900.neolists.core.model.GoalScope
+import io.alexis900.neolists.core.model.HabitHeatCell
 import io.alexis900.neolists.core.model.HabitCompletion
 import io.alexis900.neolists.core.model.HabitFrequency
 import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.HabitStatus
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -468,10 +473,21 @@ private fun StatsCard(stats: HabitStats) {
 }
 
 @Composable
-private fun Heatmap(cells: List<HeatCell>) {
+private fun Heatmap(cells: List<HabitHeatCell>) {
+    // Weekday-major: seven rows (Monday..Sunday) and one column per week.
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        cells.chunked(7).forEach { week ->
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        cells.chunked(HabitScheduleWeeks).forEachIndexed { weekday, week ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Text(
+                    text = DayOfWeek.of(weekday + 1)
+                        .getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(14.dp)
+                )
                 week.forEach { cell ->
                     val color = when (cell.level) {
                         0 -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f)
@@ -490,6 +506,8 @@ private fun Heatmap(cells: List<HeatCell>) {
         }
     }
 }
+
+private const val HabitScheduleWeeks = 8
 
 @Composable
 private fun ReminderCard(

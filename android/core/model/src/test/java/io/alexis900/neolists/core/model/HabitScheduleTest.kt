@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 class HabitScheduleTest {
@@ -133,5 +134,36 @@ class HabitScheduleTest {
         val weekly = habit(frequency = HabitFrequency.WEEKLY, target = 3)
         assertEquals(1, HabitSchedule.dailyTarget(weekly))
         assertTrue(HabitSchedule.isDoneToday(weekly, 1))
+    }
+
+    @Test
+    fun `the heatmap aligns seven weekdays across eight weeks`() {
+        val habit = habit(target = 2)
+        val today = LocalDate.of(2026, 12, 11) // Friday
+        val heat = HabitSchedule.heatmap(
+            habit,
+            progressByDay = mapOf(
+                today to 2,
+                today.minusDays(1) to 1
+            ),
+            today = today
+        )
+
+        // 7 weekdays x 8 weeks, weekday-major.
+        assertEquals(56, heat.size)
+        assertEquals(DayOfWeek.MONDAY, heat.first().date.dayOfWeek)
+        assertEquals(LocalDate.of(2026, 10, 19), heat.first().date)
+        assertEquals(8, heat.filter { it.date.dayOfWeek == DayOfWeek.MONDAY }.size)
+
+        val todayCell = heat.single { it.date == today }
+        assertEquals(3, todayCell.level)
+        assertEquals(DayOfWeek.FRIDAY, todayCell.date.dayOfWeek)
+        // Friday row, last column.
+        assertEquals(heat[4 * 8 + 7], todayCell)
+
+        val met = heat.single { it.date == today.minusDays(1) }
+        assertEquals(2, met.level)
+        // Future days of the current week stay empty.
+        assertEquals(0, heat.single { it.date == today.plusDays(1) }.level)
     }
 }
