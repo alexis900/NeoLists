@@ -3,7 +3,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::{HabitEntry, Label, ListItem, Task, TaskList, Workspace, WorkspaceMember};
+use crate::{
+    Habit, HabitCategory, HabitCompletion, HabitEntry, Label, ListItem, Task, TaskList, Workspace,
+    WorkspaceMember,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -14,6 +17,9 @@ pub enum SyncEntityType {
     ListItem,
     Label,
     HabitEntry,
+    Habit,
+    HabitCategory,
+    HabitCompletion,
 }
 
 impl SyncEntityType {
@@ -25,6 +31,9 @@ impl SyncEntityType {
             Self::ListItem => "list_item",
             Self::Label => "label",
             Self::HabitEntry => "habit_entry",
+            Self::Habit => "habit",
+            Self::HabitCategory => "habit_category",
+            Self::HabitCompletion => "habit_completion",
         }
     }
 }
@@ -105,6 +114,9 @@ pub struct SyncChanges {
     pub labels: Vec<Label>,
     pub list_items: Vec<ListItem>,
     pub habit_entries: Vec<HabitEntry>,
+    pub habits: Vec<Habit>,
+    pub habit_categories: Vec<HabitCategory>,
+    pub habit_completions: Vec<HabitCompletion>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

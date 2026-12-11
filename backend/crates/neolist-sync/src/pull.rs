@@ -98,6 +98,8 @@ pub async fn pull_deltas(
             SELECT server_seq FROM labels WHERE workspace_id = ANY($1) AND server_seq > $2
             UNION ALL
             SELECT server_seq FROM habit_entries WHERE workspace_id = ANY($1) AND server_seq > $2
+            UNION ALL
+            SELECT server_seq FROM habits WHERE workspace_id = ANY($1) AND server_seq > $2
         ) s
         ORDER BY server_seq ASC
         LIMIT $3
@@ -402,6 +404,26 @@ pub async fn pull_deltas(
     )
     .collect();
 
+    let habits = sqlx::query_as::<_, crate::push::HabitRow>(
+        r#"
+        SELECT id, workspace_id, owner_user_id, category_id, name, description, icon_key,
+               color_key, kind, unit, target, goal_scope, frequency, days_of_week,
+               times_per_period, interval_days, starts_on, ends_on, status, version,
+               server_seq, created_at, updated_at, deleted_at
+        FROM habits
+        WHERE workspace_id = ANY($1) AND server_seq > $2 AND server_seq <= $3
+        ORDER BY server_seq ASC
+        "#,
+    )
+    .bind(&active_workspace_ids)
+    .bind(cursor)
+    .bind(window_max_seq)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(Into::into)
+    .collect();
+
     Ok(SyncPullResponse {
         cursor,
         next_cursor,
@@ -416,6 +438,9 @@ pub async fn pull_deltas(
             list_items,
             labels,
             habit_entries,
+            habits,
+            habit_categories: Vec::new(),
+            habit_completions: Vec::new(),
         },
     })
 }
