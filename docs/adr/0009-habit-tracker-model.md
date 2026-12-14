@@ -35,8 +35,10 @@ poder ser **parciales y acumulativos** (5 + 10 páginas = 15), no un valor únic
   `habit_completions`. Las tablas antiguas se mantienen hasta que la app deje de usarlas y se
   eliminan en una migración posterior.
 - El progreso y las estadísticas se calculan a partir de los eventos; no se guardan agregados.
-- El recordatorio es una propiedad del hábito (un horario), no de cada miembro: se sincroniza y cada
-  dispositivo programa su alarma local.
+- Cada miembro tiene su propio recordatorio por hábito (`habit_reminders` con `(habit_id, user_id)`),
+  sincronizado entre sus dispositivos; cada dispositivo programa su alarma local.
+- Un hábito puede ser `shared` (lo ve el espacio) o `private` (solo su dueño, aunque viva en un
+  espacio compartido). Los registros y recordatorios de un hábito privado solo los ve su dueño.
 - La racha deja de ser el indicador principal: mandan el porcentaje de cumplimiento y la evolución.
 - Los hábitos personales no aparecen a otros miembros porque no pertenecen a ningún espacio.
 
@@ -51,8 +53,9 @@ poder ser **parciales y acumulativos** (5 + 10 páginas = 15), no un valor únic
    nuevo, con alta (objetivo individual o compartido, frecuencia, días y categoría), detalle con
    progreso por miembro, estadísticas del periodo y borrado de registros propios.
 5. **F4** — recordatorios por hábito. Hecho: hora, días concretos o todos, alarma exacta con
-   WorkManager y notificación. El ajuste vive en `habit_reminders` y **se sincroniza por hábito**, así
-   que el mismo horario aparece en todos los dispositivos y miembros del espacio; la alarma se
-   programa en cada dispositivo. Una revisión posterior puede hacerlo por miembro.
-6. **F5** — pruebas de la especificación y retirada del modelo antiguo. Hecho: migración 0017
+   WorkManager y notificación. El ajuste vive en `habit_reminders` y se sincroniza **por miembro**:
+   cada uno tiene su horario en todos sus dispositivos, y cada dispositivo programa su alarma local.
+6. **Privacidad**: los hábitos llevan `visibility` (`shared` por defecto o `private`, visible solo
+   para su dueño) además de poder vivir en el espacio personal.
+7. **F5** — pruebas de la especificación y retirada del modelo antiguo. Hecho: migración 0017
    elimina `habit_entries` y las columnas de hábito de `tasks`, y la app deja de conocerlas.

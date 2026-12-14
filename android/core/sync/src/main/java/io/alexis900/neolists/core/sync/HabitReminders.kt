@@ -38,10 +38,12 @@ import javax.inject.Singleton
 @Singleton
 class HabitReminderScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val habitDao: HabitTrackerDao
+    private val habitDao: HabitTrackerDao,
+    private val sessionStore: SessionStore
 ) {
     suspend fun refresh(habitId: String) {
-        val reminder = habitDao.getReminder(habitId)
+        val userId = sessionStore.getStoredSession()?.userId
+        val reminder = userId?.let { habitDao.getReminder(habitId, it) }
         if (reminder == null || !reminder.enabled) {
             cancel(habitId)
             return
@@ -50,7 +52,8 @@ class HabitReminderScheduler @Inject constructor(
     }
 
     suspend fun rescheduleAll() {
-        habitDao.enabledReminders().forEach { schedule(it) }
+        val userId = sessionStore.getStoredSession()?.userId ?: return
+        habitDao.enabledReminders(userId).forEach { schedule(it) }
     }
 
     fun cancel(habitId: String) {
@@ -106,7 +109,8 @@ class HabitReminderReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val reminder = habitDao.getReminder(habitId)
+                val userId = sessionStore.getStoredSession()?.userId ?: return@launch
+                val reminder = habitDao.getReminder(habitId, userId)
                 val habit = habitDao.getHabit(habitId)
                 if (reminder == null || !reminder.enabled || habit == null ||
                     habit.deletedAtMillis != null || habit.status != "active"
@@ -116,12 +120,8 @@ class HabitReminderReceiver : BroadcastReceiver() {
                 val domain = habit.toDomain()
                 val today = LocalDate.now().toString()
                 // A personal goal only cares about its owner; a shared one about the whole space.
-                val userId = if (domain.goalScope == GoalScope.INDIVIDUAL) {
-                    sessionStore.getStoredSession()?.userId
-                } else {
-                    null
-                }
-                val amountToday = habitDao.amountForDay(habitId, today, userId)
+                val progressUser = if (domain.goalScope == GoalScope.INDIVIDUAL) userId else null
+                val amountToday = habitDao.amountForDay(habitId, today, progressUser)
                 if (HabitReminderPolicy.shouldNotify(domain, amountToday)) {
                     HabitNotifications.notifyHabit(
                         context = context,

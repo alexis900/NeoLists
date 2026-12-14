@@ -53,6 +53,10 @@
     <string name="habits_reminder_days">Días</string>
     <string name="habits_reminder_every_day">Todos los días</string>
     <string name="habits_ok">Aceptar</string>
+    <string name="habits_visibility">Quién lo ve</string>
+    <string name="habits_shared">Compartido con el espacio</string>
+    <string name="habits_private">Privado (solo yo)</string>
+    <string name="habits_private_tag">Privado</string>
     <string name="habits_mode_today">Hoy</string>
     <string name="habits_mode_all">Mis hábitos</string>
     <string name="habits_today_summary">%1$d de %2$d hechos hoy</string>

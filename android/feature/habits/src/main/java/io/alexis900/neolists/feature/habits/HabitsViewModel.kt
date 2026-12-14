@@ -420,5 +420,6 @@ private fun Habit.toDraft(): HabitDraft = HabitDraft(
     startsOn = startsOn,
     endsOn = endsOn,
     categoryId = categoryId,
-    status = status
+    status = status,
+    visibility = visibility
 )

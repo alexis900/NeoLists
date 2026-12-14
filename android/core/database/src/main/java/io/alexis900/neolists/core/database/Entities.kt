@@ -19,6 +19,7 @@ import io.alexis900.neolists.core.model.HabitFrequency
 import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.HabitReminder
 import io.alexis900.neolists.core.model.HabitStatus
+import io.alexis900.neolists.core.model.HabitVisibility
 import io.alexis900.neolists.core.model.TaskRecurrence
 import io.alexis900.neolists.core.model.TaskStatus
 import io.alexis900.neolists.core.model.Workspace
@@ -328,6 +329,7 @@ data class HabitEntity(
     val startsOn: String,
     val endsOn: String?,
     val status: String,
+    @ColumnInfo(defaultValue = "'shared'") val visibility: String = "shared",
     val version: Long,
     val serverSeq: Long,
     val updatedAtMillis: Long,
@@ -354,6 +356,7 @@ data class HabitEntity(
         startsOn = java.time.LocalDate.parse(startsOn),
         endsOn = endsOn?.let(java.time.LocalDate::parse),
         status = HabitStatus.fromWire(status),
+        visibility = HabitVisibility.fromWire(visibility),
         version = version,
         serverSeq = serverSeq,
         updatedAtMillis = updatedAtMillis,
@@ -430,9 +433,10 @@ data class HabitCompletionEntity(
     )
 }
 
-@Entity(tableName = "habit_reminders")
+@Entity(tableName = "habit_reminders", primaryKeys = ["habitId", "userId"])
 data class HabitReminderEntity(
-    @PrimaryKey val habitId: String,
+    val habitId: String,
+    val userId: String,
     val hour: Int,
     val minute: Int,
     /** ISO weekdays as a comma-separated list; empty means every day. */

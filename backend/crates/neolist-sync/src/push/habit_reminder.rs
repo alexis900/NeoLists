@@ -62,10 +62,12 @@ pub(super) async fn apply_habit_reminder_op(
         r#"
         SELECT 1::bigint FROM habits
         WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL
+          AND (visibility = 'shared' OR owner_user_id = $3)
         "#,
     )
     .bind(op.entity_id)
     .bind(op.workspace_id)
+    .bind(user_id)
     .fetch_optional(&mut **tx)
     .await?;
     if habit.is_none() {
@@ -75,20 +77,20 @@ pub(super) async fn apply_habit_reminder_op(
             "that habit does not exist in this workspace",
         ));
     }
-    let _ = user_id;
 
     match op.op_type {
         SyncOpType::Create | SyncOpType::Update => {
             let (version, seq) = sqlx::query_as::<_, (i64, i64)>(
                 r#"
                 INSERT INTO habit_reminders (
-                    habit_id, hour, minute, days, enabled, updated_at, server_seq, deleted_at
+                    habit_id, user_id, hour, minute, days, enabled, updated_at, server_seq,
+                    deleted_at
                 )
                 VALUES (
-                    $1, COALESCE($2, 20), COALESCE($3, 0), COALESCE($4, '{}'::smallint[]),
+                    $1, $6, COALESCE($2, 20), COALESCE($3, 0), COALESCE($4, '{}'::smallint[]),
                     COALESCE($5, true), now(), nextval('sync_global_seq'), NULL
                 )
-                ON CONFLICT (habit_id) DO UPDATE
+                ON CONFLICT (habit_id, user_id) DO UPDATE
                 SET hour = COALESCE($2, habit_reminders.hour),
                     minute = COALESCE($3, habit_reminders.minute),
                     days = COALESCE($4, habit_reminders.days),
@@ -104,6 +106,7 @@ pub(super) async fn apply_habit_reminder_op(
             .bind(payload.minute)
             .bind(payload.days.as_deref())
             .bind(payload.enabled)
+            .bind(user_id)
             .fetch_one(&mut **tx)
             .await?;
             Ok(applied(op.operation_id, version, seq))
@@ -115,11 +118,12 @@ pub(super) async fn apply_habit_reminder_op(
                 SET deleted_at = now(),
                     updated_at = now(),
                     server_seq = nextval('sync_global_seq')
-                WHERE habit_id = $1
+                WHERE habit_id = $1 AND user_id = $2
                 RETURNING 1::bigint AS version, server_seq
                 "#,
             )
             .bind(op.entity_id)
+            .bind(user_id)
             .fetch_optional(&mut **tx)
             .await?;
             match deleted {

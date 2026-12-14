@@ -26,6 +26,8 @@ pub struct Habit {
     pub starts_on: NaiveDate,
     pub ends_on: Option<NaiveDate>,
     pub status: String,
+    /// `shared` is visible to the whole workspace, `private` only to its owner.
+    pub visibility: String,
     pub version: i64,
     pub server_seq: i64,
     pub created_at: DateTime<Utc>,
@@ -68,6 +70,7 @@ pub struct HabitCategory {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HabitReminder {
     pub habit_id: Uuid,
+    pub user_id: Uuid,
     pub hour: i16,
     pub minute: i16,
     /// ISO weekdays (1 = Monday); empty means every day.

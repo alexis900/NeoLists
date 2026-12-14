@@ -53,6 +53,10 @@
     <string name="habits_reminder_days">Days</string>
     <string name="habits_reminder_every_day">Every day</string>
     <string name="habits_ok">OK</string>
+    <string name="habits_visibility">Who sees it</string>
+    <string name="habits_shared">Shared with the space</string>
+    <string name="habits_private">Private (only me)</string>
+    <string name="habits_private_tag">Private</string>
     <string name="habits_mode_today">Today</string>
     <string name="habits_mode_all">My habits</string>
     <string name="habits_today_summary">%1$d of %2$d done today</string>

@@ -40,6 +40,7 @@ import io.alexis900.neolists.core.model.GoalScope
 import io.alexis900.neolists.core.model.Habit
 import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.HabitStatus
+import io.alexis900.neolists.core.model.HabitVisibility
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -276,6 +277,13 @@ private fun HabitCard(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(row.habit.name, style = MaterialTheme.typography.titleMedium)
+                if (row.habit.visibility == HabitVisibility.PRIVATE) {
+                    Text(
+                        stringResource(R.string.habits_private_tag),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
                 if (row.habit.status != HabitStatus.ACTIVE) {
                     Text(
                         stringResource(
