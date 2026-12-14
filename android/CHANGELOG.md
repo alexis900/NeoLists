@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.29.2
+
+### Fixed
+
+- Las tarjetas de Espacios, Listas y Tareas vuelven a verse: usaban el color `surface`, que con
+  el tema personalizable coincide con el fondo; ahora usan `surfaceVariant` como el resto de
+  pantallas.
+
 ## 0.29.1
 
 ### Fixed
