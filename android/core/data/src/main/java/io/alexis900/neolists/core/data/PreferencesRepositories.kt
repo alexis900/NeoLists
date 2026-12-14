@@ -97,15 +97,28 @@ class PreferencesRepositoryImpl @Inject constructor(
 ) : PreferencesRepository {
     override val themeFlow: Flow<String> = sessionStore.themeFlow
 
+    override val accentColorFlow: Flow<String> = sessionStore.accentColorFlow
+
     override suspend fun setTheme(theme: String): Result<Unit> = runCatching {
         sessionStore.setTheme(theme)
-        api.updatePreferences(UpdatePreferencesRequestDto(theme))
+        api.updatePreferences(
+            UpdatePreferencesRequestDto(theme, accentColor = sessionStore.getAccentColor())
+        )
+        Unit
+    }
+
+    override suspend fun setAccentColor(accent: String): Result<Unit> = runCatching {
+        sessionStore.setAccentColor(accent)
+        api.updatePreferences(
+            UpdatePreferencesRequestDto(sessionStore.getTheme(), accentColor = accent)
+        )
         Unit
     }
 
     override suspend fun refresh(): Result<Unit> = runCatching {
         val remote = api.preferences()
         sessionStore.setTheme(remote.theme)
+        sessionStore.setAccentColor(remote.accentColor)
         Unit
     }
 }

@@ -97,6 +97,8 @@ fun SettingsScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     theme: String,
     onThemeChange: (String) -> Unit,
+    accentColor: String,
+    onAccentColorChange: (String) -> Unit,
     onEnableBiometric: () -> Unit,
     onDisableBiometric: () -> Unit,
     onLockNow: () -> Unit,
@@ -159,6 +161,8 @@ fun SettingsScreen(
             SettingsSection.PREFERENCES -> PreferencesSection(
                 theme = theme,
                 onThemeChange = onThemeChange,
+                accentColor = accentColor,
+                onAccentColorChange = onAccentColorChange,
                 defaultDueHour = defaultDueHour,
                 onDefaultDueHourChange = onDefaultDueHourChange,
                 weekStart = weekStart,

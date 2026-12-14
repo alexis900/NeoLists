@@ -5,6 +5,15 @@
     <string name="settings_security">Seguridad</string>
     <string name="settings_app">Aplicación</string>
     <string name="settings_preferences">Preferencias</string>
+    <string name="settings_accent">Color de acento</string>
+    <string name="settings_accent_coral">Coral</string>
+    <string name="settings_accent_emerald">Esmeralda</string>
+    <string name="settings_accent_blue">Azul</string>
+    <string name="settings_accent_indigo">Índigo</string>
+    <string name="settings_accent_violet">Violeta</string>
+    <string name="settings_accent_amber">Ámbar</string>
+    <string name="settings_accent_rose">Rosa</string>
+    <string name="settings_accent_teal">Turquesa</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_theme_system">Sistema</string>
     <string name="settings_theme_light">Claro</string>
