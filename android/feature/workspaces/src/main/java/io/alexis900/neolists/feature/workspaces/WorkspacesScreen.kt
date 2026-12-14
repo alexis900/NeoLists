@@ -461,7 +461,7 @@ fun WorkspacesScreen(
             }
 
             items(state.workspaces, key = { it.id }) { ws ->
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
