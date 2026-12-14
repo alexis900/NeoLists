@@ -6,6 +6,7 @@
     <string name="settings_app">Aplicación</string>
     <string name="settings_preferences">Preferencias</string>
     <string name="settings_accent">Color de acento</string>
+    <string name="settings_accent_system">Sistema (fondo de pantalla)</string>
     <string name="settings_accent_coral">Coral</string>
     <string name="settings_accent_emerald">Esmeralda</string>
     <string name="settings_accent_blue">Azul</string>

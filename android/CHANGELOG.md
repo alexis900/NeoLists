@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.29.0
+
+### Added
+
+- **Acento del sistema**: en Android 12 o superior el color de acento puede seguir los colores del
+  fondo de pantalla (Material You); en versiones anteriores usa coral. Se elige con el primer
+  círculo, de degradado, en Ajustes → Preferencias y se guarda como `accent_color = "system"`.
+
 ## 0.28.0
 
 ### Added

@@ -25,6 +25,12 @@ data class NeoAccentOption(
 )
 
 object NeoAccents {
+    /** Follows the wallpaper colours on Android 12+, coral otherwise. */
+    const val SYSTEM = "system"
+
+    val systemAvailable: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
     val options: List<NeoAccentOption> = listOf(
         NeoAccentOption("coral", Color(0xFFDC4C3E), Color(0xFFF0847A), Color(0xFFFBE6E4), Color(0xFF4A1F1B)),
         NeoAccentOption("emerald", Color(0xFF176B58), Color(0xFF4FB79B), Color(0xFFCFE7DF), Color(0xFF0F5143)),
@@ -134,12 +140,13 @@ private val NeoShapes = Shapes(
 fun NeoListTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     accent: String = "coral",
-    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val accentOption = NeoAccents.find(accent)
+    val wantsSystem = accent.equals(NeoAccents.SYSTEM, ignoreCase = true)
+    val useDynamic = wantsSystem && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val accentOption = if (wantsSystem) NeoAccents.options.first() else NeoAccents.find(accent)
     val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        useDynamic -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }

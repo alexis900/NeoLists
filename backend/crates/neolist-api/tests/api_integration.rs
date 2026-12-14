@@ -514,6 +514,17 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 
+    let (s, prefs) = json_req(
+        &app,
+        Method::PUT,
+        "/v1/preferences",
+        Some(&alex_tok),
+        Some(json!({ "theme": "dark", "accent_color": "system" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(prefs["accent_color"], "system");
+
     let (s, _) = json_req(
         &app,
         Method::PUT,
