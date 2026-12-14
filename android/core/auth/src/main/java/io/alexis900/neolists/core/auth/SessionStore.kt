@@ -72,6 +72,7 @@ class SessionStore @Inject constructor(
     private val keyBiometricTimeout = intPreferencesKey("biometric_timeout_seconds_v1")
     private val keyReminderRepeat = intPreferencesKey("reminder_repeat_minutes_v1")
     private val keyTheme = stringPreferencesKey("theme_v1")
+    private val keyAccentColor = stringPreferencesKey("accent_color_v1")
     private val keyDefaultDueHour = intPreferencesKey("default_due_hour_v1")
     private val keyWeekStart = stringPreferencesKey("week_start_v1")
     private val keyDefaultTaskView = stringPreferencesKey("default_task_view_v1")
@@ -159,6 +160,20 @@ class SessionStore @Inject constructor(
         }
         context.authDataStore.edit { prefs ->
             prefs[keyTheme] = normalized
+        }
+    }
+
+    /** Syncable accent colour: one of the known palette names. */
+    val accentColorFlow: Flow<String> = context.authDataStore.data.map { prefs ->
+        prefs[keyAccentColor] ?: DEFAULT_ACCENT
+    }
+
+    suspend fun getAccentColor(): String = context.authDataStore.data.first()[keyAccentColor] ?: DEFAULT_ACCENT
+
+    suspend fun setAccentColor(accent: String) {
+        val normalized = if (accent in ACCENTS) accent else DEFAULT_ACCENT
+        context.authDataStore.edit { prefs ->
+            prefs[keyAccentColor] = normalized
         }
     }
 
@@ -477,3 +492,6 @@ object AuthModule {
             .getPrimitive(Aead::class.java)
     }
 }
+
+private const val DEFAULT_ACCENT = "coral"
+private val ACCENTS = setOf("coral", "emerald", "blue", "indigo", "violet", "amber", "rose", "teal")

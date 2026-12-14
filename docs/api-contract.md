@@ -335,10 +335,10 @@ periodo no puede pasar de un año.
 
 ## Preferencias
 
-- `GET /v1/preferences`: `{"theme":"system","default_due_hour":9,"week_start":"monday","default_task_view":"all"}`.
+- `GET /v1/preferences`: `{"theme":"system","default_due_hour":9,"week_start":"monday","default_task_view":"all","accent_color":"coral"}`.
 - `PUT /v1/preferences`: `theme` obligatorio (`system | light | dark`), resto opcional;
   `default_due_hour` 0..23, `week_start` (`monday | sunday`), `default_task_view`
-  (`today | all | calendar`).
+  (`today | all | calendar`), `accent_color` (`coral | emerald | blue | indigo | violet | amber | rose | teal`).
 
 ## Salud y metadatos
 

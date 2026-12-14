@@ -5,7 +5,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,17 +38,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import io.alexis900.neolists.core.designsystem.theme.NeoAccents
 import io.alexis900.neolists.core.model.AppLanguage
 import io.alexis900.neolists.core.model.DateFormat
 import io.alexis900.neolists.core.model.DefaultTaskView
 import io.alexis900.neolists.core.model.TimeFormat
 import io.alexis900.neolists.core.model.WeekStart
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PreferencesSection(
     theme: String,
     onThemeChange: (String) -> Unit,
+    accentColor: String,
+    onAccentColorChange: (String) -> Unit,
     defaultDueHour: Int,
     onDefaultDueHourChange: (Int) -> Unit,
     weekStart: WeekStart,
@@ -90,6 +106,41 @@ internal fun PreferencesSection(
                         }
                     }
                 }
+                Text(
+                    text = stringResource(R.string.settings_accent),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    NeoAccents.options.forEach { option ->
+                        val selected = option.wire == accentColor
+                        val label = accentLabel(option.wire)
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(option.light)
+                                .border(
+                                    width = if (selected) 3.dp else 1.dp,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                    shape = CircleShape
+                                )
+                                .semantics { contentDescription = label }
+                                .clickable { onAccentColorChange(option.wire) }
+                        )
+                    }
+                }
+                Text(
+                    text = accentLabel(accentColor),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Text(
                     text = stringResource(R.string.settings_default_due_hour),
                     style = MaterialTheme.typography.titleSmall
@@ -390,3 +441,17 @@ internal fun RemindersSection(
         }
     }
 }
+
+@Composable
+private fun accentLabel(wire: String): String = stringResource(
+    when (wire) {
+        "emerald" -> R.string.settings_accent_emerald
+        "blue" -> R.string.settings_accent_blue
+        "indigo" -> R.string.settings_accent_indigo
+        "violet" -> R.string.settings_accent_violet
+        "amber" -> R.string.settings_accent_amber
+        "rose" -> R.string.settings_accent_rose
+        "teal" -> R.string.settings_accent_teal
+        else -> R.string.settings_accent_coral
+    }
+)

@@ -304,6 +304,13 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { preferencesRepository.setTheme(theme) }
     }
 
+    val accentColor: StateFlow<String> = preferencesRepository.accentColorFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "coral")
+
+    fun setAccentColor(accent: String) {
+        viewModelScope.launch { preferencesRepository.setAccentColor(accent) }
+    }
+
     fun refreshPreferences() {
         viewModelScope.launch {
             preferencesRepository.refresh()
@@ -336,6 +343,7 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val viewModel: MainViewModel = hiltViewModel()
             val theme by viewModel.theme.collectAsStateWithLifecycle()
+            val accent by viewModel.accentColor.collectAsStateWithLifecycle()
             val timeFormat by viewModel.timeFormat.collectAsStateWithLifecycle()
             val dateFormat by viewModel.dateFormat.collectAsStateWithLifecycle()
             val language by viewModel.language.collectAsStateWithLifecycle()
@@ -357,7 +365,7 @@ class MainActivity : AppCompatActivity() {
             CompositionLocalProvider(
                 LocalUserFormats provides UserFormats(timeFormat, dateFormat)
             ) {
-                NeoListTheme(darkTheme = darkTheme) {
+                NeoListTheme(darkTheme = darkTheme, accent = accent) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background
@@ -439,6 +447,7 @@ private fun NeoListRoot(
         }
     }
     val theme by viewModel.theme.collectAsStateWithLifecycle()
+    val accent by viewModel.accentColor.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context as? FragmentActivity
     val biometricReady = remember(context) { biometricAvailable(context) }
@@ -559,6 +568,8 @@ private fun NeoListRoot(
                 onLanguageChange = viewModel::setLanguage,
                 theme = theme,
                 onThemeChange = viewModel::setTheme,
+                accentColor = accent,
+                onAccentColorChange = viewModel::setAccentColor,
                 onEnableBiometric = {
                     if (activity == null) {
                         Toast.makeText(
@@ -623,6 +634,8 @@ private fun HomeScaffold(
     onLanguageChange: (AppLanguage) -> Unit,
     theme: String,
     onThemeChange: (String) -> Unit,
+    accentColor: String,
+    onAccentColorChange: (String) -> Unit,
     onEnableBiometric: () -> Unit,
     onDisableBiometric: () -> Unit,
     onLockNow: () -> Unit,
@@ -736,6 +749,8 @@ private fun HomeScaffold(
                     onLanguageChange = onLanguageChange,
                     theme = theme,
                     onThemeChange = onThemeChange,
+                    accentColor = accentColor,
+                    onAccentColorChange = onAccentColorChange,
                     onEnableBiometric = onEnableBiometric,
                     onDisableBiometric = onDisableBiometric,
                     onLockNow = onLockNow

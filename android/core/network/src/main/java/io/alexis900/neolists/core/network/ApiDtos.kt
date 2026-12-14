@@ -31,7 +31,8 @@ data class PreferencesDto(
     @SerialName("notification_vibration") val notificationVibration: Boolean = true,
     @SerialName("time_format") val timeFormat: String = "24h",
     @SerialName("date_format") val dateFormat: String = "dmy",
-    val language: String = "system"
+    val language: String = "system",
+    @SerialName("accent_color") val accentColor: String = "coral"
 )
 
 @Serializable
@@ -47,7 +48,8 @@ data class UpdatePreferencesRequestDto(
     @SerialName("notification_vibration") val notificationVibration: Boolean? = null,
     @SerialName("time_format") val timeFormat: String? = null,
     @SerialName("date_format") val dateFormat: String? = null,
-    val language: String? = null
+    val language: String? = null,
+    @SerialName("accent_color") val accentColor: String? = null
 )
 
 @Serializable

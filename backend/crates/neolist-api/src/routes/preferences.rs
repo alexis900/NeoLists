@@ -13,6 +13,7 @@ const DEFAULT_QUIET_END: i32 = 8;
 const DEFAULT_TIME_FORMAT: &str = "24h";
 const DEFAULT_DATE_FORMAT: &str = "dmy";
 const DEFAULT_LANGUAGE: &str = "system";
+const DEFAULT_ACCENT: &str = "coral";
 
 #[derive(Debug, Serialize)]
 pub struct PreferencesResponse {
@@ -28,6 +29,7 @@ pub struct PreferencesResponse {
     pub time_format: String,
     pub date_format: String,
     pub language: String,
+    pub accent_color: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -55,6 +57,8 @@ pub struct UpdatePreferencesRequest {
     pub date_format: Option<String>,
     #[serde(default)]
     pub language: Option<String>,
+    #[serde(default)]
+    pub accent_color: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -71,6 +75,7 @@ struct PreferencesRow {
     time_format: String,
     date_format: String,
     language: String,
+    accent_color: String,
 }
 
 fn defaults() -> PreferencesRow {
@@ -87,6 +92,7 @@ fn defaults() -> PreferencesRow {
         time_format: DEFAULT_TIME_FORMAT.to_owned(),
         date_format: DEFAULT_DATE_FORMAT.to_owned(),
         language: DEFAULT_LANGUAGE.to_owned(),
+        accent_color: DEFAULT_ACCENT.to_owned(),
     }
 }
 
@@ -144,6 +150,15 @@ fn validate_language(value: &str) -> Result<&str, ApiError> {
     }
 }
 
+fn validate_accent(value: &str) -> Result<&str, ApiError> {
+    match value {
+        "coral" | "emerald" | "blue" | "indigo" | "violet" | "amber" | "rose" | "teal" => Ok(value),
+        _ => Err(ApiError::validation(
+            "accent_color must be coral, emerald, blue, indigo, violet, amber, rose or teal",
+        )),
+    }
+}
+
 pub async fn get_preferences(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -152,7 +167,7 @@ pub async fn get_preferences(
         "SELECT theme, default_due_hour, week_start, default_task_view,
                 quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
                 notification_sound, notification_vibration,
-                time_format, date_format, language
+                time_format, date_format, language, accent_color
          FROM user_preferences WHERE user_id = $1",
     )
     .bind(auth.user_id)
@@ -172,6 +187,7 @@ pub async fn get_preferences(
         time_format: row.time_format,
         date_format: row.date_format,
         language: row.language,
+        accent_color: row.accent_color,
     }))
 }
 
@@ -213,20 +229,24 @@ pub async fn update_preferences(
         Some(value) => Some(validate_language(value)?),
         None => None,
     };
+    let accent_color = match request.accent_color.as_deref().map(str::trim) {
+        Some(value) => Some(validate_accent(value)?),
+        None => None,
+    };
 
     let row: PreferencesRow = sqlx::query_as(
         "INSERT INTO user_preferences (
             user_id, theme, default_due_hour, week_start, default_task_view,
             quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
             notification_sound, notification_vibration,
-            time_format, date_format, language
+            time_format, date_format, language, accent_color
          )
          VALUES ($1, $2, COALESCE($3::integer, 9), COALESCE($4::text, 'monday'),
                  COALESCE($5::text, 'all'), COALESCE($6::boolean, false),
                  COALESCE($7::integer, 23), COALESCE($8::integer, 8),
                  COALESCE($9::boolean, true), COALESCE($10::boolean, true),
                  COALESCE($11::text, '24h'), COALESCE($12::text, 'dmy'),
-                 COALESCE($13::text, 'system'))
+                 COALESCE($13::text, 'system'), COALESCE($14::text, 'coral'))
          ON CONFLICT (user_id) DO UPDATE
             SET theme = EXCLUDED.theme,
                 default_due_hour = COALESCE($3::integer, user_preferences.default_due_hour),
@@ -240,11 +260,12 @@ pub async fn update_preferences(
                 time_format = COALESCE($11::text, user_preferences.time_format),
                 date_format = COALESCE($12::text, user_preferences.date_format),
                 language = COALESCE($13::text, user_preferences.language),
+                accent_color = COALESCE($14::text, user_preferences.accent_color),
                 updated_at = now()
          RETURNING theme, default_due_hour, week_start, default_task_view,
                    quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
                    notification_sound, notification_vibration,
-                   time_format, date_format, language",
+                   time_format, date_format, language, accent_color",
     )
     .bind(auth.user_id)
     .bind(theme)
@@ -259,6 +280,7 @@ pub async fn update_preferences(
     .bind(time_format)
     .bind(date_format)
     .bind(language)
+    .bind(accent_color)
     .fetch_one(&state.pool)
     .await?;
 
@@ -275,5 +297,6 @@ pub async fn update_preferences(
         time_format: row.time_format,
         date_format: row.date_format,
         language: row.language,
+        accent_color: row.accent_color,
     }))
 }

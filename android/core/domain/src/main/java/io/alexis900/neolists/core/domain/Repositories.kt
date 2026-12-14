@@ -77,8 +77,11 @@ interface AuthRepository {
 
 interface PreferencesRepository {
     val themeFlow: Flow<String>
+    val accentColorFlow: Flow<String>
 
     suspend fun setTheme(theme: String): Result<Unit>
+
+    suspend fun setAccentColor(accent: String): Result<Unit>
 
     /** Pulls the account preferences from the server. */
     suspend fun refresh(): Result<Unit>

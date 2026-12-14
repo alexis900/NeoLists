@@ -3,6 +3,7 @@ package io.alexis900.neolists.core.designsystem.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -14,59 +15,111 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
-// Neo ecosystem palette mapped to Material 3 ColorScheme roles
-private val NeoLightColorScheme = lightColorScheme(
-    primary = Color(0xFF176B58),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFCFE7DF),
-    onPrimaryContainer = Color(0xFF0B3B31),
-    secondary = Color(0xFF3F514A),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFEDF3F0),
-    onSecondaryContainer = Color(0xFF111A17),
-    tertiary = Color(0xFF1F5FA8),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFE6EFFA),
-    onTertiaryContainer = Color(0xFF0E2B4F),
-    background = Color(0xFFF6F8F7),
-    onBackground = Color(0xFF111A17),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF111A17),
-    surfaceVariant = Color(0xFFEDF3F0),
-    onSurfaceVariant = Color(0xFF3F514A),
-    outline = Color(0xFF5A6C64),
-    outlineVariant = Color(0xFFD8E2DD),
-    error = Color(0xFFB3261E),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFBE7E5),
-    onErrorContainer = Color(0xFF410E0B)
+/** One selectable accent: the wire name stored in preferences and its previews. */
+data class NeoAccentOption(
+    val wire: String,
+    val light: Color,
+    val dark: Color,
+    val lightContainer: Color,
+    val darkContainer: Color
 )
 
-private val NeoDarkColorScheme = darkColorScheme(
-    primary = Color(0xFF4FB79B),
-    onPrimary = Color(0xFF06110D),
-    primaryContainer = Color(0xFF0F5143),
-    onPrimaryContainer = Color(0xFFE4F1ED),
-    secondary = Color(0xFF8FA79D),
-    onSecondary = Color(0xFF0E1512),
-    secondaryContainer = Color(0xFF1B2823),
-    onSecondaryContainer = Color(0xFFE6F0EB),
-    tertiary = Color(0xFF9CC7FF),
-    onTertiary = Color(0xFF0A1D36),
-    tertiaryContainer = Color(0xFF142234),
-    onTertiaryContainer = Color(0xFFE6EFFA),
-    background = Color(0xFF0E1512),
-    onBackground = Color(0xFFE6F0EB),
-    surface = Color(0xFF16201C),
-    onSurface = Color(0xFFE6F0EB),
-    surfaceVariant = Color(0xFF1B2823),
-    onSurfaceVariant = Color(0xFFB6CBC2),
-    outline = Color(0xFF7D9A8E),
-    outlineVariant = Color(0xFF2A3A34),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF2B1715),
-    onErrorContainer = Color(0xFFFFDAD6)
+object NeoAccents {
+    val options: List<NeoAccentOption> = listOf(
+        NeoAccentOption("coral", Color(0xFFDC4C3E), Color(0xFFF0847A), Color(0xFFFBE6E4), Color(0xFF4A1F1B)),
+        NeoAccentOption("emerald", Color(0xFF176B58), Color(0xFF4FB79B), Color(0xFFCFE7DF), Color(0xFF0F5143)),
+        NeoAccentOption("blue", Color(0xFF246FE0), Color(0xFF6FA8FF), Color(0xFFE3EDFC), Color(0xFF152A4A)),
+        NeoAccentOption("indigo", Color(0xFF4F5BD5), Color(0xFF9AA3FF), Color(0xFFE7E8FB), Color(0xFF232754)),
+        NeoAccentOption("violet", Color(0xFF7E57C2), Color(0xFFC3A6FF), Color(0xFFEFE8FA), Color(0xFF33234F)),
+        NeoAccentOption("amber", Color(0xFFB4690E), Color(0xFFF0B45C), Color(0xFFFBEFDD), Color(0xFF4A3113)),
+        NeoAccentOption("rose", Color(0xFFC2185B), Color(0xFFF07AA5), Color(0xFFFBE4EE), Color(0xFF4A1528)),
+        NeoAccentOption("teal", Color(0xFF0E7C86), Color(0xFF58C4CC), Color(0xFFDFF2F3), Color(0xFF0C3338))
+    )
+
+    fun find(wire: String?): NeoAccentOption =
+        options.firstOrNull { it.wire.equals(wire, ignoreCase = true) } ?: options.first()
+
+    fun contains(wire: String?): Boolean =
+        options.any { it.wire.equals(wire, ignoreCase = true) }
+}
+
+// Neutral surfaces close to a clean task app; the accent only drives the primary roles.
+private val NeoLightBase = lightColorScheme(
+    primary = Color(0xFFDC4C3E),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFBE6E4),
+    onPrimaryContainer = Color(0xFF202020),
+    secondary = Color(0xFF5F6368),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFF0F0F0),
+    onSecondaryContainer = Color(0xFF202020),
+    tertiary = Color(0xFF058527),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFE6F4EA),
+    onTertiaryContainer = Color(0xFF0B3D1E),
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF202020),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF202020),
+    surfaceVariant = Color(0xFFF5F5F5),
+    onSurfaceVariant = Color(0xFF666666),
+    outline = Color(0xFF8A8A8A),
+    outlineVariant = Color(0xFFEBEBEB),
+    error = Color(0xFFDC4C3E),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFBE6E4),
+    onErrorContainer = Color(0xFF5C1712),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFFAFAFA),
+    surfaceContainer = Color(0xFFF5F5F5),
+    surfaceContainerHigh = Color(0xFFEFEFEF),
+    surfaceContainerHighest = Color(0xFFE8E8E8)
+)
+
+private val NeoDarkBase = darkColorScheme(
+    primary = Color(0xFFF0847A),
+    onPrimary = Color(0xFF1E1E1E),
+    primaryContainer = Color(0xFF4A1F1B),
+    onPrimaryContainer = Color(0xFFEEEEEE),
+    secondary = Color(0xFFA6A6A6),
+    onSecondary = Color(0xFF1F1F1F),
+    secondaryContainer = Color(0xFF333333),
+    onSecondaryContainer = Color(0xFFEEEEEE),
+    tertiary = Color(0xFF3CC47C),
+    onTertiary = Color(0xFF06210F),
+    tertiaryContainer = Color(0xFF103A24),
+    onTertiaryContainer = Color(0xFFD7F2E2),
+    background = Color(0xFF1F1F1F),
+    onBackground = Color(0xFFEEEEEE),
+    surface = Color(0xFF282828),
+    onSurface = Color(0xFFEEEEEE),
+    surfaceVariant = Color(0xFF323232),
+    onSurfaceVariant = Color(0xFFA6A6A6),
+    outline = Color(0xFF7A7A7A),
+    outlineVariant = Color(0xFF3D3D3D),
+    error = Color(0xFFF0847A),
+    onError = Color(0xFF1E1E1E),
+    errorContainer = Color(0xFF4A1F1B),
+    onErrorContainer = Color(0xFFFBE6E4),
+    surfaceContainerLowest = Color(0xFF1A1A1A),
+    surfaceContainerLow = Color(0xFF232323),
+    surfaceContainer = Color(0xFF282828),
+    surfaceContainerHigh = Color(0xFF2F2F2F),
+    surfaceContainerHighest = Color(0xFF363636)
+)
+
+private fun lightScheme(accent: NeoAccentOption): ColorScheme = NeoLightBase.copy(
+    primary = accent.light,
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = accent.lightContainer,
+    onPrimaryContainer = Color(0xFF202020)
+)
+
+private fun darkScheme(accent: NeoAccentOption): ColorScheme = NeoDarkBase.copy(
+    primary = accent.dark,
+    onPrimary = Color(0xFF1E1E1E),
+    primaryContainer = accent.darkContainer,
+    onPrimaryContainer = Color(0xFFEEEEEE)
 )
 
 private val NeoShapes = Shapes(
@@ -80,16 +133,18 @@ private val NeoShapes = Shapes(
 @Composable
 fun NeoListTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    accent: String = "coral",
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val accentOption = NeoAccents.find(accent)
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> NeoDarkColorScheme
-        else -> NeoLightColorScheme
+        darkTheme -> darkScheme(accentOption)
+        else -> lightScheme(accentOption)
     }
 
     MaterialTheme(

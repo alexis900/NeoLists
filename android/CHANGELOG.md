@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.28.0
+
+### Added
+
+- **Tema personalizable**: además de claro/oscuro/sistema, la app deja elegir el color de acento
+  (coral, esmeralda, azul, índigo, violeta, ámbar, rosa o turquesa) en Ajustes → Preferencias. El
+  color se sincroniza con la cuenta y viaja a todos los dispositivos.
+- Superficies neutras renovadas (blanco y gris claro en claro, grises carbón en oscuro) para que el
+  acento mande en botones, pestañas y estados seleccionados.
+
 ## 0.27.0
 
 ### Added
