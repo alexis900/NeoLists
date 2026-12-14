@@ -98,28 +98,51 @@ class SyncEngine @Inject constructor(
         isSyncing,
         outboxDao.observePendingCount(),
         outboxDao.observePermanentFailureCount(),
-        sessionStore.sessionFlow,
+        combine(sessionStore.sessionFlow, sessionStore.wifiOnlySyncFlow) { session, wifiOnly ->
+            session to wifiOnly
+        },
         lastError
-    ) { syncing, pending, permanentFailures, session, error ->
+    ) { syncing, pending, permanentFailures, account, error ->
+        val (session, wifiOnly) = account
+        val (online, unmetered) = networkStatus()
+        val allowed = SyncNetworkPolicy.allowed(wifiOnly, online, unmetered)
         when {
             session?.isExpired == true -> SyncSummary.AuthExpired
             syncing -> SyncSummary.Syncing
             permanentFailures > 0 -> SyncSummary.AttentionNeeded("$permanentFailures change(s) rejected by server")
-            error != null && pending > 0 && !isOnline() -> SyncSummary.Offline(pending)
+            error != null && pending > 0 && !allowed -> SyncSummary.Offline(pending)
             error != null -> SyncSummary.AttentionNeeded(error)
-            pending > 0 && !isOnline() -> SyncSummary.Offline(pending)
+            pending > 0 && !allowed -> SyncSummary.Offline(pending)
             pending > 0 -> SyncSummary.Pending(pending)
             else -> SyncSummary.Synced
         }
     }
 
-    suspend fun syncNow(): Result<Unit> = syncMutex.withLock {
+    suspend fun syncNow(): Result<Unit> = syncMutex.withLock { syncLocked() }
+
+    /**
+     * Rebuilds the local copy from the server. Pending operations stay in the
+     * outbox and are pushed before the full pull.
+     */
+    suspend fun resyncFromScratch(): Result<Unit> = syncMutex.withLock {
+        db.withTransaction {
+            syncResetDao.purgeSyncedData()
+            syncStateDao.upsert(SyncStateEntity(lastServerSeq = 0L, lastSyncedAtMillis = null))
+        }
+        syncLocked()
+    }
+
+    private suspend fun syncLocked(): Result<Unit> {
         val session = sessionStore.getStoredSession() ?: return Result.success(Unit)
         if (session.isExpired) return Result.failure(IllegalStateException("Session expired"))
+        val (online, unmetered) = networkStatus()
+        if (!SyncNetworkPolicy.allowed(sessionStore.getWifiOnlySync(), online, unmetered)) {
+            return Result.success(Unit)
+        }
 
         isSyncing.value = true
         lastError.value = null
-        try {
+        return try {
             pushPendingBatches(session.deviceId)
             pullAllDeltas(session.userId)
             Result.success(Unit)
@@ -441,10 +464,16 @@ class SyncEngine @Inject constructor(
         }
     }
 
-    private fun isOnline(): Boolean {
-        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    private fun isOnline(): Boolean = networkStatus().first
+
+    /** Returns (online, unmetered). Unmetered covers Wi-Fi and ethernet, not mobile data. */
+    private fun networkStatus(): Pair<Boolean, Boolean> {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false to false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false to false
+        val online = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        val unmetered = online && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        return online to unmetered
     }
 }
 

@@ -5,6 +5,9 @@
     <string name="settings_security">Seguridad</string>
     <string name="settings_app">Aplicación</string>
     <string name="settings_preferences">Preferencias</string>
+    <string name="settings_sync_section">Sincronización</string>
+    <string name="settings_wifi_only">Sincronizar solo con Wi-Fi</string>
+    <string name="settings_wifi_only_summary">Evita datos móviles al subir cambios y fotos</string>
     <string name="settings_accent">Color de acento</string>
     <string name="settings_accent_system">Sistema (fondo de pantalla)</string>
     <string name="settings_accent_coral">Coral</string>
@@ -178,4 +181,14 @@
     <string name="settings_export_markdown">Exportar Markdown</string>
     <string name="settings_export_share">Compartir copia de NeoList</string>
     <string name="settings_export_failed">No se pudo generar la copia</string>
+    <string name="settings_restore_button">Restaurar copia</string>
+    <string name="settings_restore_title">Restaurar copia</string>
+    <string name="settings_restore_body">Importa tareas, listas, etiquetas, hábitos y registros de una copia JSON en los espacios a los que perteneces. Lo que ya existe se conserva.</string>
+    <string name="settings_restore_confirm">Elegir archivo</string>
+    <string name="settings_restore_done">Importados %1$d · omitidos %2$d</string>
+    <string name="settings_restore_missing_workspaces">%1$d elementos de espacios a los que no perteneces</string>
+    <string name="settings_restore_failed">No se pudo restaurar la copia</string>
+    <string name="settings_resync_button">Resincronizar desde cero</string>
+    <string name="settings_resync_body">Vacía la copia local y lo descarga todo de nuevo. Los cambios pendientes se suben primero.</string>
+    <string name="settings_resync_confirm">Resincronizar</string>
 </resources>

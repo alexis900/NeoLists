@@ -69,6 +69,8 @@ internal fun PreferencesSection(
     onDateFormatChange: (DateFormat) -> Unit,
     language: AppLanguage,
     onLanguageChange: (AppLanguage) -> Unit,
+    wifiOnlySync: Boolean,
+    onWifiOnlySyncChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showHourMenu by remember { mutableStateOf(false) }
@@ -106,6 +108,28 @@ internal fun PreferencesSection(
                             }
                         }
                     }
+                }
+                Text(
+                    text = stringResource(R.string.settings_sync_section),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_wifi_only),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_wifi_only_summary),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = wifiOnlySync, onCheckedChange = onWifiOnlySyncChange)
                 }
                 Text(
                     text = stringResource(R.string.settings_accent),

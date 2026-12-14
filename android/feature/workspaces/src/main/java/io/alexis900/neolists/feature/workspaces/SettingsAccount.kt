@@ -6,7 +6,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
@@ -186,12 +191,29 @@ internal fun AboutSection(
     state: WorkspacesUiState,
     completion: TaskCompletionSummary,
     onExport: (ExportFormat) -> Unit,
+    onRestore: (String) -> Unit,
     onSyncNow: () -> Unit,
+    onResync: () -> Unit,
     onDismissConflict: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    var showRestoreConfirm by remember { mutableStateOf(false) }
+    var showResyncConfirm by remember { mutableStateOf(false) }
+    val restorePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+            if (text != null) onRestore(text)
+        }
+    }
     Column(
-        modifier = modifier.padding(16.dp),
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
@@ -251,6 +273,12 @@ internal fun AboutSection(
                     ) {
                         Text(stringResource(R.string.settings_export_markdown))
                     }
+                }
+                OutlinedButton(
+                    onClick = { showRestoreConfirm = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.settings_restore_button))
                 }
             }
         }
@@ -353,6 +381,55 @@ internal fun AboutSection(
         OutlinedButton(onClick = onSyncNow, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.spaces_sync_now))
         }
+        OutlinedButton(onClick = { showResyncConfirm = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.settings_resync_button))
+        }
+    }
+
+    if (showRestoreConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRestoreConfirm = false },
+            title = { Text(stringResource(R.string.settings_restore_title)) },
+            text = { Text(stringResource(R.string.settings_restore_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRestoreConfirm = false
+                        restorePicker.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
+                ) {
+                    Text(stringResource(R.string.settings_restore_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestoreConfirm = false }) {
+                    Text(stringResource(R.string.spaces_cancel))
+                }
+            }
+        )
+    }
+
+    if (showResyncConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResyncConfirm = false },
+            title = { Text(stringResource(R.string.settings_resync_button)) },
+            text = { Text(stringResource(R.string.settings_resync_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResyncConfirm = false
+                        onResync()
+                    }
+                ) {
+                    Text(stringResource(R.string.settings_resync_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResyncConfirm = false }) {
+                    Text(stringResource(R.string.spaces_cancel))
+                }
+            }
+        )
     }
 }
 

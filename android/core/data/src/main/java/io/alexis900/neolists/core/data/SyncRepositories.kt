@@ -122,6 +122,8 @@ class SyncRepositoryImpl @Inject constructor(
 
     override suspend fun triggerSyncNow(): Result<Unit> = syncEngine.syncNow()
 
+    override suspend fun resyncFromScratch(): Result<Unit> = syncEngine.resyncFromScratch()
+
     override fun scheduleBackgroundSync() {
         syncScheduler.schedulePeriodicSync()
         syncScheduler.enqueueImmediateSync()

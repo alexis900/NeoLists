@@ -5,6 +5,9 @@
     <string name="settings_security">Security</string>
     <string name="settings_app">Application</string>
     <string name="settings_preferences">Preferences</string>
+    <string name="settings_sync_section">Sync</string>
+    <string name="settings_wifi_only">Sync only on Wi-Fi</string>
+    <string name="settings_wifi_only_summary">Avoid mobile data when uploading changes and photos</string>
     <string name="settings_accent">Accent colour</string>
     <string name="settings_accent_system">System (wallpaper)</string>
     <string name="settings_accent_coral">Coral</string>
@@ -178,4 +181,14 @@
     <string name="settings_export_markdown">Export Markdown</string>
     <string name="settings_export_share">Share NeoList backup</string>
     <string name="settings_export_failed">The backup could not be generated</string>
+    <string name="settings_restore_button">Restore backup</string>
+    <string name="settings_restore_title">Restore backup</string>
+    <string name="settings_restore_body">Imports tasks, lists, labels, habits and records from a JSON backup into the spaces you belong to. Existing items are kept.</string>
+    <string name="settings_restore_confirm">Choose file</string>
+    <string name="settings_restore_done">Imported %1$d · skipped %2$d</string>
+    <string name="settings_restore_missing_workspaces">%1$d items from spaces you do not belong to</string>
+    <string name="settings_restore_failed">The backup could not be restored</string>
+    <string name="settings_resync_button">Resync from scratch</string>
+    <string name="settings_resync_body">Clears the local copy and downloads everything again. Pending changes are uploaded first.</string>
+    <string name="settings_resync_confirm">Resync</string>
 </resources>
