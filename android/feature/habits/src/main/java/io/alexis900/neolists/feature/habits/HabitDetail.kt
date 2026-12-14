@@ -44,6 +44,7 @@ import io.alexis900.neolists.core.model.HabitCompletion
 import io.alexis900.neolists.core.model.HabitFrequency
 import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.HabitStatus
+import io.alexis900.neolists.core.model.HabitVisibility
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -373,6 +374,13 @@ private fun HabitSummary(state: HabitDetailState, period: HabitPeriod) {
                 )
             }
             Text(scheduleLabel(state), style = MaterialTheme.typography.bodyMedium)
+            if (state.habit.visibility == HabitVisibility.PRIVATE) {
+                Text(
+                    stringResource(R.string.habits_private_tag),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
             if (state.habit.status != HabitStatus.ACTIVE) {
                 Text(
                     stringResource(

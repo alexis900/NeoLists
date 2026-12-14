@@ -38,6 +38,8 @@ import io.alexis900.neolists.core.model.HabitCategory
 import io.alexis900.neolists.core.model.HabitDraft
 import io.alexis900.neolists.core.model.HabitFrequency
 import io.alexis900.neolists.core.model.HabitKind
+import io.alexis900.neolists.core.model.HabitStatus
+import io.alexis900.neolists.core.model.HabitVisibility
 import io.alexis900.neolists.core.model.Workspace
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -64,6 +66,7 @@ internal fun HabitFormDialog(
     var description by remember { mutableStateOf(initial?.description.orEmpty()) }
     var quit by remember { mutableStateOf(initial?.kind == HabitKind.QUIT) }
     var collective by remember { mutableStateOf(initial?.goalScope == GoalScope.COLLECTIVE) }
+    var privateHabit by remember { mutableStateOf(initial?.visibility == HabitVisibility.PRIVATE) }
     var frequency by remember { mutableStateOf(initial?.frequency ?: HabitFrequency.DAILY) }
     var days by remember { mutableStateOf(initial?.daysOfWeek?.toSet() ?: emptySet()) }
     var interval by remember { mutableStateOf(initial?.intervalDays?.toString().orEmpty()) }
@@ -149,6 +152,19 @@ internal fun HabitFormDialog(
                         label = { Text(stringResource(R.string.habits_scope_collective)) }
                     )
                 }
+                SectionLabel(stringResource(R.string.habits_visibility))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = !privateHabit,
+                        onClick = { privateHabit = false },
+                        label = { Text(stringResource(R.string.habits_shared)) }
+                    )
+                    FilterChip(
+                        selected = privateHabit,
+                        onClick = { privateHabit = true },
+                        label = { Text(stringResource(R.string.habits_private)) }
+                    )
+                }
                 SectionLabel(stringResource(R.string.habits_frequency))
                 FrequencyChips(value = frequency, onChange = { frequency = it })
                 if (frequency == HabitFrequency.WEEKLY) {
@@ -226,8 +242,12 @@ internal fun HabitFormDialog(
                             categoryId = categoryId,
                             startsOn = initial?.startsOn ?: LocalDate.now(),
                             endsOn = initial?.endsOn,
-                            status = initial?.status
-                                ?: io.alexis900.neolists.core.model.HabitStatus.ACTIVE
+                            status = initial?.status ?: HabitStatus.ACTIVE,
+                            visibility = if (privateHabit) {
+                                HabitVisibility.PRIVATE
+                            } else {
+                                HabitVisibility.SHARED
+                            }
                         )
                     )
                 },

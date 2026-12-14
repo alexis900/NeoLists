@@ -394,6 +394,7 @@ data class HabitDto(
     @SerialName("starts_on") val startsOn: String,
     @SerialName("ends_on") val endsOn: String? = null,
     val status: String = "active",
+    val visibility: String = "shared",
     val version: Long,
     @SerialName("server_seq") val serverSeq: Long,
     @SerialName("created_at") val createdAt: String,
@@ -433,6 +434,7 @@ data class HabitCompletionDto(
 @Serializable
 data class HabitReminderDto(
     @SerialName("habit_id") val habitId: String,
+    @SerialName("user_id") val userId: String,
     val hour: Int,
     val minute: Int,
     val days: List<Int> = emptyList(),

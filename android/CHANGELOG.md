@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.27.0
+
+### Added
+
+- **Hábitos privados**: cada hábito puede ser compartido con el espacio o privado para su dueño,
+  también dentro de un espacio compartido. Los privados no aparecen en el pull, el progreso ni la
+  exportación de los demás, y nadie más puede editarlos, registrar avances ni ponerles recordatorio.
+- **Recordatorio por miembro**: cada miembro del espacio tiene su propio horario para un hábito
+  compartido, sincronizado entre sus dispositivos; el de un miembro no pisa ni borra el de otro.
+
 ## 0.26.0
 
 ### Added

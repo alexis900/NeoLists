@@ -19,11 +19,14 @@ import io.alexis900.neolists.core.model.HabitDraft
 import io.alexis900.neolists.core.model.HabitReminderSchedule
 import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.HabitReminder
+import io.alexis900.neolists.core.model.HabitVisibility
 import io.alexis900.neolists.core.model.LocalSyncState
 import io.alexis900.neolists.core.model.UuidV7
 import io.alexis900.neolists.core.sync.HabitReminderScheduler
 import io.alexis900.neolists.core.sync.SyncScheduler
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -101,6 +104,7 @@ class HabitTrackerRepositoryImpl @Inject constructor(
                     startsOn = clean.startsOn.toString(),
                     endsOn = clean.endsOn?.toString(),
                     status = "active",
+                    visibility = clean.visibility.wire,
                     version = 0L,
                     serverSeq = 0L,
                     updatedAtMillis = now,
@@ -144,6 +148,7 @@ class HabitTrackerRepositoryImpl @Inject constructor(
                         startsOn = clean.startsOn.toString(),
                         endsOn = clean.endsOn?.toString(),
                         status = clean.status.wire,
+                        visibility = clean.visibility.wire,
                         updatedAtMillis = now,
                         localSyncState = LocalSyncState.PENDING_UPDATE.name
                     )
@@ -335,8 +340,14 @@ class HabitTrackerRepositoryImpl @Inject constructor(
         id
     }
 
-    override fun observeReminder(habitId: String): Flow<HabitReminder?> =
-        habitDao.observeReminder(habitId).map { it?.toDomain() }
+    override fun observeReminder(habitId: String): Flow<HabitReminder?> = flow {
+        val userId = sessionStore.getStoredSession()?.userId
+        if (userId == null) {
+            emit(null)
+        } else {
+            emitAll(habitDao.observeReminder(habitId, userId).map { it?.toDomain() })
+        }
+    }
 
     override suspend fun setReminder(
         habitId: String,
@@ -352,7 +363,8 @@ class HabitTrackerRepositoryImpl @Inject constructor(
         require(habit.deletedAtMillis == null) { "Habit is deleted" }
         val workspaceId = habit.workspaceId ?: error("Habit has no workspace")
         val now = System.currentTimeMillis()
-        val existing = habitDao.getReminder(habitId)
+        val userId = currentUserId()
+        val existing = habitDao.getReminder(habitId, userId)
         val payload = buildJsonObject {
             put("hour", hour)
             put("minute", minute)
@@ -363,6 +375,7 @@ class HabitTrackerRepositoryImpl @Inject constructor(
             habitDao.upsertReminder(
                 HabitReminderEntity(
                     habitId = habitId,
+                    userId = userId,
                     hour = hour,
                     minute = minute,
                     days = encodeDaysOfWeek(days.toList()),
@@ -391,8 +404,9 @@ class HabitTrackerRepositoryImpl @Inject constructor(
         val habit = habitDao.getHabit(habitId) ?: error("Habit not found")
         val workspaceId = habit.workspaceId ?: error("Habit has no workspace")
         val now = System.currentTimeMillis()
+        val userId = currentUserId()
         db.withTransaction {
-            habitDao.tombstoneReminder(habitId, now)
+            habitDao.tombstoneReminder(habitId, userId, now)
             enqueue(
                 workspaceId,
                 "habit_reminder",
@@ -544,6 +558,7 @@ class HabitTrackerRepositoryImpl @Inject constructor(
         put("ends_on", draft.endsOn?.toString()?.let(::JsonPrimitive) ?: JsonNull)
         put("category_id", draft.categoryId?.let(::JsonPrimitive) ?: JsonNull)
         put("status", draft.status.wire)
+        put("visibility", draft.visibility.wire)
     }
 }
 
@@ -558,3 +573,6 @@ private val io.alexis900.neolists.core.model.HabitFrequency.wire: String
 
 private val io.alexis900.neolists.core.model.HabitStatus.wire: String
     get() = name.lowercase()
+
+private val HabitVisibility.wire: String
+    get() = if (this == HabitVisibility.PRIVATE) "private" else "shared"

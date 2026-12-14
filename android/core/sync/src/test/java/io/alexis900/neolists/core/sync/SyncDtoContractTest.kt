@@ -179,6 +179,7 @@ class SyncDtoContractTest {
                     "starts_on": "2026-12-01",
                     "ends_on": null,
                     "status": "active",
+                    "visibility": "private",
                     "version": 2,
                     "server_seq": 40,
                     "created_at": "2026-12-01T00:00:00Z",
@@ -224,6 +225,7 @@ class SyncDtoContractTest {
         val habit = parsed.changes.habits[0]
         assertThat(habit.name).isEqualTo("Caminar")
         assertThat(habit.goalScope).isEqualTo("collective")
+        assertThat(habit.visibility).isEqualTo("private")
         assertThat(habit.daysOfWeek).containsExactly(1, 3, 5).inOrder()
         assertThat(habit.categoryId).isEqualTo("0193e100-0000-7000-8000-000000000031")
         assertThat(parsed.changes.habitCategories).hasSize(1)
@@ -258,6 +260,7 @@ class SyncDtoContractTest {
                 "habit_reminders": [
                   {
                     "habit_id": "0193e000-0000-7000-8000-000000000030",
+                    "user_id": "0193u100-0000-7000-8000-000000000004",
                     "hour": 21,
                     "minute": 30,
                     "days": [1, 3, 5],
@@ -275,6 +278,7 @@ class SyncDtoContractTest {
         assertThat(parsed.changes.habitReminders).hasSize(1)
         val reminder = parsed.changes.habitReminders[0]
         assertThat(reminder.habitId).isEqualTo("0193e000-0000-7000-8000-000000000030")
+        assertThat(reminder.userId).isEqualTo("0193u100-0000-7000-8000-000000000004")
         assertThat(reminder.hour).isEqualTo(21)
         assertThat(reminder.minute).isEqualTo(30)
         assertThat(reminder.days).containsExactly(1, 3, 5).inOrder()

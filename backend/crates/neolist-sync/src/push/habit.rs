@@ -23,6 +23,7 @@ struct HabitPayload {
     starts_on: Option<NaiveDate>,
     ends_on: Option<NaiveDate>,
     status: Option<String>,
+    visibility: Option<String>,
     category_id: Option<Uuid>,
 }
 
@@ -51,6 +52,11 @@ fn validate(payload: &HabitPayload) -> Result<(), String> {
     if let Some(status) = payload.status.as_deref() {
         if !matches!(status, "active" | "paused" | "archived") {
             return Err("status must be active, paused or archived".into());
+        }
+    }
+    if let Some(visibility) = payload.visibility.as_deref() {
+        if !matches!(visibility, "shared" | "private") {
+            return Err("visibility must be shared or private".into());
         }
     }
     if let Some(target) = payload.target {
@@ -119,10 +125,10 @@ pub(super) async fn apply_habit_op(
                 INSERT INTO habits (
                     id, workspace_id, owner_user_id, category_id, name, description, icon_key,
                     color_key, kind, unit, target, goal_scope, frequency, days_of_week,
-                    times_per_period, interval_days, starts_on, ends_on, status
+                    times_per_period, interval_days, starts_on, ends_on, status, visibility
                 )
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-                        $17, $18, $19)
+                        $17, $18, $19, $20)
                 ON CONFLICT (id) DO NOTHING
                 RETURNING version, server_seq
                 "#,
@@ -146,6 +152,7 @@ pub(super) async fn apply_habit_op(
             .bind(starts_on)
             .bind(payload.ends_on)
             .bind(payload.status.as_deref().unwrap_or("active"))
+            .bind(payload.visibility.as_deref().unwrap_or("shared"))
             .fetch_optional(&mut **tx)
             .await?;
 
@@ -193,6 +200,7 @@ pub(super) async fn apply_habit_op(
                     ends_on = COALESCE($15, ends_on),
                     status = COALESCE($16, status),
                     category_id = COALESCE($17, category_id),
+                    visibility = COALESCE($19, visibility),
                     version = version + 1,
                     server_seq = nextval('sync_global_seq'),
                     updated_at = now()
@@ -218,6 +226,7 @@ pub(super) async fn apply_habit_op(
             .bind(payload.status.as_deref())
             .bind(payload.category_id)
             .bind(op.workspace_id)
+            .bind(payload.visibility.as_deref())
             .fetch_one(&mut **tx)
             .await?;
 
@@ -300,7 +309,7 @@ async fn fetch_habit(
         r#"
         SELECT id, workspace_id, owner_user_id, category_id, name, description, icon_key,
                color_key, kind, unit, target, goal_scope, frequency, days_of_week,
-               times_per_period, interval_days, starts_on, ends_on, status, version,
+               times_per_period, interval_days, starts_on, ends_on, status, visibility, version,
                server_seq, created_at, updated_at, deleted_at
         FROM habits WHERE id = $1 AND workspace_id = $2
         "#,
@@ -333,6 +342,7 @@ pub(crate) struct HabitRow {
     pub starts_on: NaiveDate,
     pub ends_on: Option<NaiveDate>,
     pub status: String,
+    pub visibility: String,
     pub version: i64,
     pub server_seq: i64,
     pub created_at: DateTime<Utc>,
@@ -362,6 +372,7 @@ impl From<HabitRow> for Habit {
             starts_on: row.starts_on,
             ends_on: row.ends_on,
             status: row.status,
+            visibility: row.visibility,
             version: row.version,
             server_seq: row.server_seq,
             created_at: row.created_at,

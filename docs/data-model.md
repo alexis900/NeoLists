@@ -176,7 +176,8 @@ propiedad. Se consulta con `neolist-admin audit`.
 
 ### `habits`
 
-Hábito como entidad propia. `workspace_id` lo ata al espacio (el personal si es privado) y
+Hábito como entidad propia. `visibility` decide si lo ve todo el espacio (`shared`) o solo su dueño
+(`private`), también dentro de un espacio compartido. `workspace_id` lo ata al espacio (el personal si es privado) y
 `owner_user_id` identifica a su dueño; solo el dueño o un `admin` lo editan. `goal_scope` decide si
 el objetivo es de cada miembro (`individual`) o compartido (`collective`); `frequency`,
 `days_of_week`, `times_per_period`, `interval_days`, `starts_on` y `ends_on` describen la cadencia.

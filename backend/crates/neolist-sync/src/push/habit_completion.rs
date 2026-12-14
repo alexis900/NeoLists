@@ -95,10 +95,12 @@ pub(super) async fn apply_habit_completion_op(
                 r#"
                 SELECT 1::bigint FROM habits
                 WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL
+                  AND (visibility = 'shared' OR owner_user_id = $3)
                 "#,
             )
             .bind(habit_id)
             .bind(op.workspace_id)
+            .bind(user_id)
             .fetch_optional(&mut **tx)
             .await?;
             if habit.is_none() {

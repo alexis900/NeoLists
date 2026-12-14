@@ -291,9 +291,9 @@ Los hábitos son entidades propias, no tareas. Se sincronizan por el mismo push/
 
 ### `habit_reminder`
 
-- `create`, `update`, `delete`. Un recordatorio por hábito (`habit_id`), compartido por el espacio:
-  el mismo horario llega a todos los miembros y dispositivos, y cada dispositivo programa su alarma
-  local. `delete` deja tombstone.
+- `create`, `update`, `delete`. Un recordatorio por hábito y **miembro** (`habit_id` + el usuario del
+  token): cada miembro tiene su horario, sincronizado entre sus dispositivos, y cada dispositivo
+  programa su alarma local. `delete` deja tombstone; el de un miembro no afecta a otro.
 - Payload: `hour` (0–23), `minute` (0–59), `days` (1–7, vacío = todos los días), `enabled`.
 - El hábito debe existir en el workspace y no estar borrado (`HABIT_NOT_FOUND`).
 

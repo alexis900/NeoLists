@@ -29,7 +29,7 @@ import javax.inject.Singleton
         HabitCompletionEntity::class,
         HabitReminderEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class NeoListDatabase : RoomDatabase() {
@@ -65,7 +65,8 @@ object DatabaseModule {
                 MIGRATION_8_9,
                 MIGRATION_9_10,
                 MIGRATION_10_11,
-                MIGRATION_11_12
+                MIGRATION_11_12,
+                MIGRATION_12_13
             )
             .fallbackToDestructiveMigration()
             .build()
@@ -427,6 +428,46 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
             SELECT `habitId`, `hour`, `minute`, `days`, `enabled`, `updatedAtMillis`,
                    0, NULL, 'SYNCED'
             FROM `habit_reminders`
+            """.trimIndent()
+        )
+        db.execSQL("DROP TABLE `habit_reminders`")
+        db.execSQL("ALTER TABLE `habit_reminders_new` RENAME TO `habit_reminders`")
+    }
+}
+
+/** Adds habit visibility and moves reminders to one row per habit and member. */
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE `habits` ADD COLUMN `visibility` TEXT NOT NULL DEFAULT 'shared'"
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `habit_reminders_new` (
+                `habitId` TEXT NOT NULL,
+                `userId` TEXT NOT NULL,
+                `hour` INTEGER NOT NULL,
+                `minute` INTEGER NOT NULL,
+                `days` TEXT NOT NULL,
+                `enabled` INTEGER NOT NULL,
+                `updatedAtMillis` INTEGER NOT NULL,
+                `serverSeq` INTEGER NOT NULL,
+                `deletedAtMillis` INTEGER,
+                `localSyncState` TEXT NOT NULL,
+                PRIMARY KEY(`habitId`, `userId`)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            INSERT INTO `habit_reminders_new` (
+                `habitId`, `userId`, `hour`, `minute`, `days`, `enabled`, `updatedAtMillis`,
+                `serverSeq`, `deletedAtMillis`, `localSyncState`
+            )
+            SELECT r.`habitId`, h.`ownerUserId`, r.`hour`, r.`minute`, r.`days`, r.`enabled`,
+                   r.`updatedAtMillis`, r.`serverSeq`, r.`deletedAtMillis`, r.`localSyncState`
+            FROM `habit_reminders` r
+            JOIN `habits` h ON h.`id` = r.`habitId`
             """.trimIndent()
         )
         db.execSQL("DROP TABLE `habit_reminders`")

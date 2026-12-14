@@ -397,10 +397,15 @@ class SyncEngine @Inject constructor(
                     row.copy(localSyncState = LocalSyncState.SYNCED.name)
                 )
             }
-            "habit_reminder" -> habitTrackerDao.getReminder(entityId)?.let { row ->
-                habitTrackerDao.upsertReminder(
-                    row.copy(localSyncState = LocalSyncState.SYNCED.name)
-                )
+            "habit_reminder" -> {
+                val userId = sessionStore.getStoredSession()?.userId
+                if (userId != null) {
+                    habitTrackerDao.getReminder(entityId, userId)?.let { row ->
+                        habitTrackerDao.upsertReminder(
+                            row.copy(localSyncState = LocalSyncState.SYNCED.name)
+                        )
+                    }
+                }
             }
         }
     }
@@ -585,6 +590,7 @@ private fun HabitDto.toEntity(): HabitEntity = HabitEntity(
     startsOn = startsOn,
     endsOn = endsOn,
     status = status,
+    visibility = visibility,
     version = version,
     serverSeq = serverSeq,
     updatedAtMillis = parseIsoMillis(updatedAt),
@@ -623,6 +629,7 @@ private fun HabitCompletionDto.toEntity(): HabitCompletionEntity = HabitCompleti
 
 private fun HabitReminderDto.toEntity(): HabitReminderEntity = HabitReminderEntity(
     habitId = habitId,
+    userId = userId,
     hour = hour,
     minute = minute,
     days = encodeDaysOfWeek(days),

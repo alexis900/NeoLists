@@ -520,20 +520,29 @@ interface HabitTrackerDao {
     )
     suspend fun tombstoneCompletions(habitId: String, now: Long)
 
-    @Query("SELECT * FROM habit_reminders WHERE habitId = :habitId AND deletedAtMillis IS NULL")
-    suspend fun getReminder(habitId: String): HabitReminderEntity?
+    @Query(
+        "SELECT * FROM habit_reminders " +
+            "WHERE habitId = :habitId AND userId = :userId AND deletedAtMillis IS NULL"
+    )
+    suspend fun getReminder(habitId: String, userId: String): HabitReminderEntity?
 
-    @Query("SELECT * FROM habit_reminders WHERE habitId = :habitId AND deletedAtMillis IS NULL")
-    fun observeReminder(habitId: String): Flow<HabitReminderEntity?>
+    @Query(
+        "SELECT * FROM habit_reminders " +
+            "WHERE habitId = :habitId AND userId = :userId AND deletedAtMillis IS NULL"
+    )
+    fun observeReminder(habitId: String, userId: String): Flow<HabitReminderEntity?>
 
-    @Query("SELECT * FROM habit_reminders WHERE enabled = 1 AND deletedAtMillis IS NULL")
-    suspend fun enabledReminders(): List<HabitReminderEntity>
+    @Query(
+        "SELECT * FROM habit_reminders " +
+            "WHERE userId = :userId AND enabled = 1 AND deletedAtMillis IS NULL"
+    )
+    suspend fun enabledReminders(userId: String): List<HabitReminderEntity>
 
     @Query(
         "UPDATE habit_reminders SET deletedAtMillis = :now, localSyncState = 'SYNCED' " +
-            "WHERE habitId = :habitId AND deletedAtMillis IS NULL"
+            "WHERE habitId = :habitId AND userId = :userId AND deletedAtMillis IS NULL"
     )
-    suspend fun tombstoneReminder(habitId: String, now: Long)
+    suspend fun tombstoneReminder(habitId: String, userId: String, now: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertReminder(reminder: HabitReminderEntity)

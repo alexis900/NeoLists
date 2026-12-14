@@ -5,6 +5,7 @@ import io.alexis900.neolists.core.model.GoalScope
 import io.alexis900.neolists.core.model.HabitFrequency
 import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.HabitStatus
+import io.alexis900.neolists.core.model.HabitVisibility
 import io.alexis900.neolists.core.model.LocalSyncState
 import org.junit.Test
 
@@ -31,6 +32,7 @@ class HabitMappingTest {
             startsOn = "2026-12-01",
             endsOn = "2026-12-31",
             status = "paused",
+            visibility = "private",
             version = 4,
             serverSeq = 40,
             updatedAtMillis = 1_800_000_000_000,
@@ -44,6 +46,7 @@ class HabitMappingTest {
         assertThat(habit.goalScope).isEqualTo(GoalScope.COLLECTIVE)
         assertThat(habit.frequency).isEqualTo(HabitFrequency.WEEKLY)
         assertThat(habit.status).isEqualTo(HabitStatus.PAUSED)
+        assertThat(habit.visibility).isEqualTo(HabitVisibility.PRIVATE)
         assertThat(habit.daysOfWeek).containsExactly(1, 3, 5).inOrder()
         assertThat(habit.startsOn.toString()).isEqualTo("2026-12-01")
         assertThat(habit.endsOn.toString()).isEqualTo("2026-12-31")
@@ -114,6 +117,7 @@ class HabitMappingTest {
     fun `a reminder keeps its time, weekdays and switch`() {
         val reminder = HabitReminderEntity(
             habitId = "habit-1",
+            userId = "user-1",
             hour = 21,
             minute = 30,
             days = encodeDaysOfWeek(listOf(1, 3, 5)),
@@ -132,6 +136,7 @@ class HabitMappingTest {
 
         val everyDay = HabitReminderEntity(
             habitId = "habit-1",
+            userId = "user-1",
             hour = 8,
             minute = 0,
             days = "",

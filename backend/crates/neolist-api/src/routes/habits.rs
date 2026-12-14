@@ -113,10 +113,12 @@ pub async fn get_habits_progress(
         SELECT id, name, kind, unit, target, goal_scope
         FROM habits
         WHERE workspace_id = $1 AND deleted_at IS NULL AND status <> 'archived'
+          AND (visibility = 'shared' OR owner_user_id = $2)
         ORDER BY name ASC
         "#,
     )
     .bind(query.workspace_id)
+    .bind(auth.user_id)
     .fetch_all(&state.pool)
     .await?;
 

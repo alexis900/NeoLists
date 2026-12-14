@@ -2914,7 +2914,7 @@ async fn habit_reminders_sync_across_devices() {
     assert_eq!(status, StatusCode::OK, "reminder: {reminder}");
     assert_eq!(reminder["results"][0]["status"], "applied", "{reminder}");
 
-    // The other member of the shared space sees the same reminder.
+    // Reminders are per member: Sam does not get Alex's row, and sets his own.
     let (status, sam_pull) = json_req(
         &app,
         Method::GET,
@@ -2924,16 +2924,58 @@ async fn habit_reminders_sync_across_devices() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let stored = sam_pull["changes"]["habit_reminders"]
+    assert!(
+        sam_pull["changes"]["habit_reminders"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "another member's reminder leaked: {sam_pull}"
+    );
+    let (status, sam_reminder) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&sam_tok),
+        Some(json!({
+            "device_id": _sam_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit_reminder",
+                "entity_id": habit_id,
+                "op_type": "create",
+                "base_version": 0,
+                "payload": { "hour": 8, "minute": 15, "days": [], "enabled": true }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "sam reminder: {sam_reminder}");
+    assert_eq!(
+        sam_reminder["results"][0]["status"], "applied",
+        "{sam_reminder}"
+    );
+
+    let (status, alex_pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let alex_rows: Vec<&Value> = alex_pull["changes"]["habit_reminders"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|r| r["habit_id"] == json!(habit_id.to_string()))
-        .unwrap_or_else(|| panic!("reminder in pull: {sam_pull}"));
-    assert_eq!(stored["hour"], 21);
-    assert_eq!(stored["minute"], 30);
-    assert_eq!(stored["days"], json!([1, 3, 5]));
-    assert_eq!(stored["enabled"], true);
+        .filter(|r| r["habit_id"] == json!(habit_id.to_string()))
+        .collect();
+    assert_eq!(alex_rows.len(), 1, "{alex_pull}");
+    assert_eq!(alex_rows[0]["hour"], 21);
+    assert_eq!(alex_rows[0]["minute"], 30);
+    assert_eq!(alex_rows[0]["days"], json!([1, 3, 5]));
+    assert_eq!(alex_rows[0]["enabled"], true);
 
     // Update the time and disable it.
     let (status, updated) = json_req(
@@ -3070,6 +3112,252 @@ async fn habit_reminders_sync_across_devices() {
         .find(|r| r["habit_id"] == json!(habit_id.to_string()))
         .unwrap();
     assert!(!stored["deleted_at"].is_null(), "{pull}");
+
+    // Sam's own reminder is untouched by Alex's delete.
+    let (status, sam_pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&sam_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let sam_row = sam_pull["changes"]["habit_reminders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["habit_id"] == json!(habit_id.to_string()))
+        .unwrap_or_else(|| panic!("sam reminder in pull: {sam_pull}"));
+    assert!(sam_row["deleted_at"].is_null(), "{sam_pull}");
+    assert_eq!(sam_row["hour"], 8);
+    assert_eq!(sam_row["minute"], 15);
+}
+
+#[tokio::test]
+async fn private_habits_stay_with_their_owner() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+
+    let (_alex, alex_dev, alex_tok, _r1) =
+        register_user(&app, "private-a@example.test", "Private A").await;
+    let (sam_id, sam_dev, sam_tok, _r2) =
+        register_user(&app, "private-b@example.test", "Private B").await;
+
+    let (status, shared) = json_req(
+        &app,
+        Method::POST,
+        "/v1/workspaces",
+        Some(&alex_tok),
+        Some(json!({ "name": "Hogar", "icon_key": "home" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "workspace: {shared}");
+    let workspace_id = Uuid::parse_str(shared["id"].as_str().unwrap()).unwrap();
+    add_workspace_member(workspace_id, sam_id).await;
+
+    let habit_id = Uuid::now_v7();
+    let (status, created) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit",
+                "entity_id": habit_id,
+                "op_type": "create",
+                "base_version": 0,
+                "payload": { "name": "Diario", "visibility": "private" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "create: {created}");
+    assert_eq!(created["results"][0]["status"], "applied", "{created}");
+
+    // Alex sees it; Sam does not.
+    let (status, alex_pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let mine = alex_pull["changes"]["habits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h["id"] == json!(habit_id.to_string()))
+        .unwrap_or_else(|| panic!("owner sees private habit: {alex_pull}"));
+    assert_eq!(mine["visibility"], "private");
+
+    let (status, sam_pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&sam_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        sam_pull["changes"]["habits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|h| h["id"] != json!(habit_id.to_string())),
+        "private habit leaked: {sam_pull}"
+    );
+    let (status, sam_progress) = json_req(
+        &app,
+        Method::GET,
+        &format!("/v1/habits/progress?workspace_id={workspace_id}&from=2026-12-01&to=2026-12-31"),
+        Some(&sam_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        sam_progress["habits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|h| h["habit_id"] != json!(habit_id.to_string())),
+        "private habit in progress: {sam_progress}"
+    );
+
+    // Sam cannot edit it, record on it or set a reminder on it.
+    let (status, foreign_update) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&sam_tok),
+        Some(json!({
+            "device_id": sam_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit",
+                "entity_id": habit_id,
+                "op_type": "update",
+                "base_version": 1,
+                "payload": { "name": "Secuestrado" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        foreign_update["results"][0]["status"], "rejected",
+        "{foreign_update}"
+    );
+    assert_eq!(foreign_update["results"][0]["error_code"], "FORBIDDEN");
+
+    for (entity_type, payload, code) in [
+        (
+            "habit_completion",
+            json!({ "habit_id": habit_id, "completed_on": "2026-12-14", "amount": 1 }),
+            "HABIT_NOT_FOUND",
+        ),
+        ("habit_reminder", json!({ "hour": 9 }), "HABIT_NOT_FOUND"),
+    ] {
+        let (status, rejected) = json_req(
+            &app,
+            Method::POST,
+            "/v1/sync/push",
+            Some(&sam_tok),
+            Some(json!({
+                "device_id": sam_dev,
+                "operations": [{
+                    "operation_id": Uuid::now_v7(),
+                    "workspace_id": workspace_id,
+                    "entity_type": entity_type,
+                    "entity_id": Uuid::now_v7(),
+                    "op_type": "create",
+                    "base_version": 0,
+                    "payload": payload
+                }]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{entity_type}: {rejected}");
+        assert_eq!(rejected["results"][0]["status"], "rejected", "{rejected}");
+        assert_eq!(rejected["results"][0]["error_code"], code, "{rejected}");
+    }
+
+    // Sharing it makes it visible to the other member.
+    let (status, published) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit",
+                "entity_id": habit_id,
+                "op_type": "update",
+                "base_version": 1,
+                "payload": { "visibility": "shared" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "share: {published}");
+    assert_eq!(published["results"][0]["status"], "applied", "{published}");
+
+    let (status, sam_pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&sam_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let shared_habit = sam_pull["changes"]["habits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h["id"] == json!(habit_id.to_string()))
+        .unwrap_or_else(|| panic!("shared habit in pull: {sam_pull}"));
+    assert_eq!(shared_habit["visibility"], "shared");
+
+    // An unknown visibility is rejected.
+    let (status, invalid) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&alex_tok),
+        Some(json!({
+            "device_id": alex_dev,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": workspace_id,
+                "entity_type": "habit",
+                "entity_id": Uuid::now_v7(),
+                "op_type": "create",
+                "base_version": 0,
+                "payload": { "name": "Rara", "visibility": "secret" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        invalid["results"][0]["error_code"], "VALIDATION_ERROR",
+        "{invalid}"
+    );
 }
 
 async fn add_workspace_member(workspace_id: Uuid, user_id: Uuid) {

@@ -25,6 +25,17 @@ enum class HabitFrequency {
     }
 }
 
+/** Shared habits belong to the workspace; private ones are only visible to their owner. */
+enum class HabitVisibility {
+    SHARED,
+    PRIVATE;
+
+    companion object {
+        fun fromWire(value: String?): HabitVisibility =
+            if (value.equals("private", ignoreCase = true)) PRIVATE else SHARED
+    }
+}
+
 enum class HabitStatus {
     ACTIVE,
     PAUSED,
@@ -58,6 +69,7 @@ data class Habit(
     val startsOn: LocalDate,
     val endsOn: LocalDate?,
     val status: HabitStatus,
+    val visibility: HabitVisibility = HabitVisibility.SHARED,
     val version: Long,
     val serverSeq: Long,
     val updatedAtMillis: Long,
@@ -82,7 +94,8 @@ data class HabitDraft(
     val startsOn: LocalDate = LocalDate.now(),
     val endsOn: LocalDate? = null,
     val categoryId: String? = null,
-    val status: HabitStatus = HabitStatus.ACTIVE
+    val status: HabitStatus = HabitStatus.ACTIVE,
+    val visibility: HabitVisibility = HabitVisibility.SHARED
 )
 
 /** A member's own tracking labels; only its owner can rename or delete it. */

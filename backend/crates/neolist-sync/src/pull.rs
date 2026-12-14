@@ -97,15 +97,21 @@ pub async fn pull_deltas(
             UNION ALL
             SELECT server_seq FROM labels WHERE workspace_id = ANY($1) AND server_seq > $2
             UNION ALL
-            SELECT server_seq FROM habits WHERE workspace_id = ANY($1) AND server_seq > $2
+            SELECT server_seq FROM habits
+            WHERE workspace_id = ANY($1) AND server_seq > $2
+              AND (visibility = 'shared' OR owner_user_id = $4)
             UNION ALL
             SELECT server_seq FROM habit_categories WHERE workspace_id = ANY($1) AND server_seq > $2
             UNION ALL
-            SELECT server_seq FROM habit_completions WHERE workspace_id = ANY($1) AND server_seq > $2
+            SELECT server_seq FROM habit_completions
+            WHERE workspace_id = ANY($1) AND server_seq > $2
+              AND habit_id IN (
+                  SELECT id FROM habits WHERE visibility = 'shared' OR owner_user_id = $4
+              )
             UNION ALL
             SELECT r.server_seq FROM habit_reminders r
             JOIN habits h ON h.id = r.habit_id
-            WHERE h.workspace_id = ANY($1) AND r.server_seq > $2
+            WHERE h.workspace_id = ANY($1) AND r.server_seq > $2 AND r.user_id = $4
         ) s
         ORDER BY server_seq ASC
         LIMIT $3
@@ -114,6 +120,7 @@ pub async fn pull_deltas(
     .bind(&active_workspace_ids)
     .bind(cursor)
     .bind(clamped_limit)
+    .bind(user_id)
     .fetch_all(pool)
     .await?;
 
@@ -358,16 +365,18 @@ pub async fn pull_deltas(
         r#"
         SELECT id, workspace_id, owner_user_id, category_id, name, description, icon_key,
                color_key, kind, unit, target, goal_scope, frequency, days_of_week,
-               times_per_period, interval_days, starts_on, ends_on, status, version,
+               times_per_period, interval_days, starts_on, ends_on, status, visibility, version,
                server_seq, created_at, updated_at, deleted_at
         FROM habits
         WHERE workspace_id = ANY($1) AND server_seq > $2 AND server_seq <= $3
+          AND (visibility = 'shared' OR owner_user_id = $4)
         ORDER BY server_seq ASC
         "#,
     )
     .bind(&active_workspace_ids)
     .bind(cursor)
     .bind(window_max_seq)
+    .bind(user_id)
     .fetch_all(pool)
     .await?
     .into_iter()
@@ -377,6 +386,7 @@ pub async fn pull_deltas(
     let habit_reminders = sqlx::query_as::<
         _,
         (
+            Uuid,
             Uuid,
             i16,
             i16,
@@ -388,24 +398,27 @@ pub async fn pull_deltas(
         ),
     >(
         r#"
-        SELECT r.habit_id, r.hour, r.minute, r.days, r.enabled, r.updated_at, r.deleted_at,
-               r.server_seq
+        SELECT r.habit_id, r.user_id, r.hour, r.minute, r.days, r.enabled, r.updated_at,
+               r.deleted_at, r.server_seq
         FROM habit_reminders r
         JOIN habits h ON h.id = r.habit_id
         WHERE h.workspace_id = ANY($1) AND r.server_seq > $2 AND r.server_seq <= $3
+          AND r.user_id = $4
         ORDER BY r.server_seq ASC
         "#,
     )
     .bind(&active_workspace_ids)
     .bind(cursor)
     .bind(window_max_seq)
+    .bind(user_id)
     .fetch_all(pool)
     .await?
     .into_iter()
     .map(
-        |(habit_id, hour, minute, days, enabled, updated_at, deleted_at, server_seq)| {
+        |(habit_id, user_id, hour, minute, days, enabled, updated_at, deleted_at, server_seq)| {
             HabitReminder {
                 habit_id,
+                user_id,
                 hour,
                 minute,
                 days: days.unwrap_or_default(),
@@ -442,12 +455,16 @@ pub async fn pull_deltas(
                created_at, updated_at, deleted_at, server_seq
         FROM habit_completions
         WHERE workspace_id = ANY($1) AND server_seq > $2 AND server_seq <= $3
+          AND habit_id IN (
+              SELECT id FROM habits WHERE visibility = 'shared' OR owner_user_id = $4
+          )
         ORDER BY server_seq ASC
         "#,
     )
     .bind(&active_workspace_ids)
     .bind(cursor)
     .bind(window_max_seq)
+    .bind(user_id)
     .fetch_all(pool)
     .await?
     .into_iter()
