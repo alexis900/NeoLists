@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.29.1
+
+### Fixed
+
+- En Acerca de, el texto de la copia de seguridad menciona ya los hábitos, categorías y registros que
+  se exportan.
+- El botón "Sincronizar ahora" ya no se corta por el borde inferior: el Scaffold de Ajustes restaba
+  dos veces el inset de la barra de navegación.
+
 ## 0.29.0
 
 ### Added
