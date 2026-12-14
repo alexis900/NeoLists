@@ -39,6 +39,8 @@ class SettingsRepositoryImpl @Inject constructor(
     override val languageFlow: Flow<AppLanguage> =
         sessionStore.languageFlow.map(AppLanguage::fromWire)
 
+    override val wifiOnlySyncFlow: Flow<Boolean> = sessionStore.wifiOnlySyncFlow
+
     override suspend fun setDefaultDueHour(hour: Int) {
         sessionStore.setDefaultDueHour(hour)
         pushBestEffort()
@@ -82,6 +84,10 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setDateFormat(value: DateFormat) {
         sessionStore.setDateFormat(value.wire)
         pushBestEffort()
+    }
+
+    override suspend fun setWifiOnlySync(enabled: Boolean) {
+        sessionStore.setWifiOnlySync(enabled)
     }
 
     override suspend fun setLanguage(value: AppLanguage) {

@@ -1,11 +1,15 @@
 package io.alexis900.neolists.core.data
 
+import io.alexis900.neolists.core.auth.SessionStore
 import io.alexis900.neolists.core.database.ExportDao
+import io.alexis900.neolists.core.database.NeoListDatabase
+import io.alexis900.neolists.core.domain.BackupRestore
 import io.alexis900.neolists.core.domain.ExportDocument
 import io.alexis900.neolists.core.domain.ExportFormat
 import io.alexis900.neolists.core.domain.ExportFormatter
 import io.alexis900.neolists.core.domain.ExportRepository
 import io.alexis900.neolists.core.domain.ExportSnapshot
+import io.alexis900.neolists.core.sync.SyncScheduler
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -14,8 +18,18 @@ import javax.inject.Singleton
 
 @Singleton
 class ExportRepositoryImpl @Inject constructor(
-    private val exportDao: ExportDao
+    private val exportDao: ExportDao,
+    private val db: NeoListDatabase,
+    private val sessionStore: SessionStore,
+    private val syncScheduler: SyncScheduler
 ) : ExportRepository {
+    override suspend fun restore(json: String): Result<BackupRestore> = runCatching {
+        val userId = sessionStore.getStoredSession()?.userId ?: error("No session")
+        val result = restoreBackup(db, userId, json)
+        if (result.imported > 0) syncScheduler.enqueueImmediateSync()
+        result
+    }
+
     override suspend fun export(format: ExportFormat): ExportDocument {
         val snapshot = ExportSnapshot(
             generatedAtMillis = System.currentTimeMillis(),

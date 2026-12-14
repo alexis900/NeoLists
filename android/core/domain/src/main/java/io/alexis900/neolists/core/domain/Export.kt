@@ -36,8 +36,17 @@ data class ExportDocument(
     val content: String
 )
 
+data class BackupRestore(
+    val imported: Int,
+    val skipped: Int,
+    val missingWorkspaces: Int
+)
+
 interface ExportRepository {
     suspend fun export(format: ExportFormat): ExportDocument
+
+    /** Merges a JSON backup into the local copy; existing rows are kept. */
+    suspend fun restore(json: String): Result<BackupRestore>
 }
 
 /**
@@ -130,6 +139,8 @@ object ExportFormatter {
                     "category_id" to habit.categoryId,
                     "name" to habit.name,
                     "description" to habit.description,
+                    "icon_key" to habit.iconKey,
+                    "color_key" to habit.colorKey,
                     "kind" to habit.kind.name.lowercase(),
                     "unit" to habit.unit,
                     "target" to habit.target,
@@ -141,6 +152,7 @@ object ExportFormatter {
                     "starts_on" to habit.startsOn.toString(),
                     "ends_on" to habit.endsOn?.toString(),
                     "status" to habit.status.name.lowercase(),
+                    "visibility" to habit.visibility.name.lowercase(),
                     "updated_at" to timestamp.format(Instant.ofEpochMilli(habit.updatedAtMillis))
                 )
             },

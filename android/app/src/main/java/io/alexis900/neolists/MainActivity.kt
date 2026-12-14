@@ -208,8 +208,15 @@ class MainViewModel @Inject constructor(
     val language: StateFlow<AppLanguage> = settingsRepository.languageFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppLanguage.SYSTEM)
 
+    val wifiOnlySync: StateFlow<Boolean> = settingsRepository.wifiOnlySyncFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     fun setDefaultDueHour(hour: Int) {
         viewModelScope.launch { settingsRepository.setDefaultDueHour(hour) }
+    }
+
+    fun setWifiOnlySync(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setWifiOnlySync(enabled) }
     }
 
     fun setWeekStart(value: WeekStart) {
@@ -448,6 +455,7 @@ private fun NeoListRoot(
     }
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val accent by viewModel.accentColor.collectAsStateWithLifecycle()
+    val wifiOnlySync by viewModel.wifiOnlySync.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context as? FragmentActivity
     val biometricReady = remember(context) { biometricAvailable(context) }
@@ -560,6 +568,8 @@ private fun NeoListRoot(
                 onNotificationSoundChange = viewModel::setNotificationSound,
                 notificationVibration = notificationVibration,
                 onNotificationVibrationChange = viewModel::setNotificationVibration,
+                wifiOnlySync = wifiOnlySync,
+                onWifiOnlySyncChange = viewModel::setWifiOnlySync,
                 timeFormat = timeFormat,
                 onTimeFormatChange = viewModel::setTimeFormat,
                 dateFormat = dateFormat,
@@ -626,6 +636,8 @@ private fun HomeScaffold(
     onNotificationSoundChange: (Boolean) -> Unit,
     notificationVibration: Boolean,
     onNotificationVibrationChange: (Boolean) -> Unit,
+    wifiOnlySync: Boolean,
+    onWifiOnlySyncChange: (Boolean) -> Unit,
     timeFormat: TimeFormat,
     onTimeFormatChange: (TimeFormat) -> Unit,
     dateFormat: DateFormat,
@@ -741,6 +753,8 @@ private fun HomeScaffold(
                     onNotificationSoundChange = onNotificationSoundChange,
                     notificationVibration = notificationVibration,
                     onNotificationVibrationChange = onNotificationVibrationChange,
+                    wifiOnlySync = wifiOnlySync,
+                    onWifiOnlySyncChange = onWifiOnlySyncChange,
                     timeFormat = timeFormat,
                     onTimeFormatChange = onTimeFormatChange,
                     dateFormat = dateFormat,

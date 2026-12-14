@@ -100,6 +100,7 @@ interface SettingsRepository {
     val timeFormatFlow: Flow<TimeFormat>
     val dateFormatFlow: Flow<DateFormat>
     val languageFlow: Flow<AppLanguage>
+    val wifiOnlySyncFlow: Flow<Boolean>
 
     suspend fun setDefaultDueHour(hour: Int)
     suspend fun setWeekStart(value: WeekStart)
@@ -111,6 +112,7 @@ interface SettingsRepository {
     suspend fun setTimeFormat(value: TimeFormat)
     suspend fun setDateFormat(value: DateFormat)
     suspend fun setLanguage(value: AppLanguage)
+    suspend fun setWifiOnlySync(enabled: Boolean)
 
     /** Pulls the server preferences into the local cache. */
     suspend fun refresh(): Result<Unit>
@@ -336,5 +338,8 @@ interface SyncRepository {
     /** Epoch millis of the last completed pull, or null before the first one. */
     fun observeLastSyncedAtMillis(): Flow<Long?>
     suspend fun triggerSyncNow(): Result<Unit>
+
+    /** Wipes the synced local copy and pulls everything again from the server. */
+    suspend fun resyncFromScratch(): Result<Unit>
     fun scheduleBackgroundSync()
 }

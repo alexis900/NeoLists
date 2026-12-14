@@ -90,6 +90,8 @@ fun SettingsScreen(
     onNotificationSoundChange: (Boolean) -> Unit,
     notificationVibration: Boolean,
     onNotificationVibrationChange: (Boolean) -> Unit,
+    wifiOnlySync: Boolean,
+    onWifiOnlySyncChange: (Boolean) -> Unit,
     timeFormat: TimeFormat,
     onTimeFormatChange: (TimeFormat) -> Unit,
     dateFormat: DateFormat,
@@ -113,6 +115,13 @@ fun SettingsScreen(
         state.exportDocument?.let { document ->
             shareExport(context, document)
             viewModel.clearExport()
+        }
+    }
+
+    LaunchedEffect(state.restoreMessage) {
+        state.restoreMessage?.let { message ->
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+            viewModel.clearRestoreMessage()
         }
     }
 
@@ -178,6 +187,8 @@ fun SettingsScreen(
                 onDateFormatChange = onDateFormatChange,
                 language = language,
                 onLanguageChange = onLanguageChange,
+                wifiOnlySync = wifiOnlySync,
+                onWifiOnlySyncChange = onWifiOnlySyncChange,
                 modifier = modifier
             )
             SettingsSection.REMINDERS -> RemindersSection(
@@ -210,7 +221,9 @@ fun SettingsScreen(
                 state = state,
                 completion = state.completion,
                 onExport = viewModel::export,
+                onRestore = viewModel::restoreBackup,
                 onSyncNow = viewModel::syncNow,
+                onResync = viewModel::resyncFromScratch,
                 onDismissConflict = viewModel::dismissConflict,
                 modifier = modifier
             )

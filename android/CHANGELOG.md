@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.30.0
+
+### Added
+
+- **Sincronizar solo con Wi-Fi**: interruptor en Ajustes → Preferencias. Con la red móvil no se
+  sube ni baja nada y el estado de sync pasa a "sin conexión" mientras haya cambios pendientes.
+- **Restaurar copia**: en Ajustes → Acerca de se puede elegir un JSON exportado; importa tareas,
+  listas, etiquetas, hábitos, categorías y registros en los espacios a los que perteneces, conserva
+  lo que ya existe y encola lo nuevo para sincronizarlo.
+- **Resincronizar desde cero**: vacía la copia local, sube antes lo pendiente y lo descarga todo de
+  nuevo del servidor.
+
+### Fixed
+
+- Acerca de hace scroll: los últimos botones ya no quedan cortados en pantallas bajas.
+
 ## 0.29.2
 
 ### Fixed

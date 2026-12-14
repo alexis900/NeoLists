@@ -84,6 +84,7 @@ class SessionStore @Inject constructor(
     private val keyTimeFormat = stringPreferencesKey("time_format_v1")
     private val keyDateFormat = stringPreferencesKey("date_format_v1")
     private val keyLanguage = stringPreferencesKey("language_v1")
+    private val keyWifiOnlySync = booleanPreferencesKey("wifi_only_sync_v1")
 
     /** Session decrypted after BiometricPrompt.CryptoObject in this process. */
     private val unlockedSession = MutableStateFlow<StoredSession?>(null)
@@ -270,6 +271,18 @@ class SessionStore @Inject constructor(
 
     suspend fun setNotificationVibration(enabled: Boolean) {
         context.authDataStore.edit { prefs -> prefs[keyNotificationVibration] = enabled }
+    }
+
+    /** Device-local: only sync when the active network is unmetered. */
+    val wifiOnlySyncFlow: Flow<Boolean> = context.authDataStore.data.map { prefs ->
+        prefs[keyWifiOnlySync] ?: false
+    }
+
+    suspend fun getWifiOnlySync(): Boolean =
+        context.authDataStore.data.first()[keyWifiOnlySync] ?: false
+
+    suspend fun setWifiOnlySync(enabled: Boolean) {
+        context.authDataStore.edit { prefs -> prefs[keyWifiOnlySync] = enabled }
     }
 
     suspend fun getNotificationSound(): Boolean =

@@ -102,7 +102,8 @@ data class WorkspacesUiState(
     val pendingSyncCount: Int = 0,
     val lastSyncedAtMillis: Long? = null,
     val completion: TaskCompletionSummary = TaskCompletionSummary(),
-    val exportDocument: ExportDocument? = null
+    val exportDocument: ExportDocument? = null,
+    val restoreMessage: String? = null
 )
 
 @HiltViewModel
@@ -124,6 +125,7 @@ class WorkspacesViewModel @Inject constructor(
     private val invitationsByWorkspace =
         MutableStateFlow<Map<String, List<PendingInvitation>>>(emptyMap())
     private val exportDocument = MutableStateFlow<ExportDocument?>(null)
+    private val restoreMessage = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<WorkspacesUiState> = combine(
         authRepository.sessionFlow,
@@ -141,7 +143,8 @@ class WorkspacesViewModel @Inject constructor(
         syncRepository.pendingCountFlow,
         syncRepository.observeLastSyncedAtMillis(),
         taskRepository.observeCompletionSummary(),
-        exportDocument
+        exportDocument,
+        restoreMessage
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         WorkspacesUiState(
@@ -160,7 +163,8 @@ class WorkspacesViewModel @Inject constructor(
             pendingSyncCount = values[12] as Int,
             lastSyncedAtMillis = values[13] as Long?,
             completion = values[14] as TaskCompletionSummary,
-            exportDocument = values[15] as ExportDocument?
+            exportDocument = values[15] as ExportDocument?,
+            restoreMessage = values[16] as String?
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkspacesUiState())
 
@@ -347,6 +351,39 @@ class WorkspacesViewModel @Inject constructor(
 
     fun clearExport() {
         exportDocument.value = null
+    }
+
+    fun restoreBackup(json: String) {
+        viewModelScope.launch {
+            exportRepository.restore(json)
+                .onSuccess { result ->
+                    val base = context.getString(
+                        R.string.settings_restore_done,
+                        result.imported,
+                        result.skipped
+                    )
+                    restoreMessage.value = if (result.missingWorkspaces > 0) {
+                        base + " · " + context.getString(
+                            R.string.settings_restore_missing_workspaces,
+                            result.missingWorkspaces
+                        )
+                    } else {
+                        base
+                    }
+                }
+                .onFailure {
+                    restoreMessage.value = it.message
+                        ?: context.getString(R.string.settings_restore_failed)
+                }
+        }
+    }
+
+    fun clearRestoreMessage() {
+        restoreMessage.value = null
+    }
+
+    fun resyncFromScratch() {
+        viewModelScope.launch { syncRepository.resyncFromScratch() }
     }
 
     fun dismissConflict(conflictId: String) {

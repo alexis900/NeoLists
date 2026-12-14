@@ -385,6 +385,8 @@ interface SyncResetDao {
 
     @Query("DELETE FROM habit_completions") suspend fun clearHabitCompletions()
 
+    @Query("DELETE FROM habit_reminders") suspend fun clearHabitReminders()
+
     @Transaction
     suspend fun purgeSyncedData() {
         clearTasks()
@@ -397,6 +399,7 @@ interface SyncResetDao {
         clearHabits()
         clearHabitCategories()
         clearHabitCompletions()
+        clearHabitReminders()
     }
 }
 
