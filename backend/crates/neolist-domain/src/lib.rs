@@ -5,7 +5,7 @@ pub mod sync;
 pub mod workspace;
 
 pub use error::DomainError;
-pub use habits::{Habit, HabitCategory, HabitCompletion};
+pub use habits::{Habit, HabitCategory, HabitCompletion, HabitReminder};
 pub use items::{
     validate_label_name, validate_list_item_label, validate_list_title, validate_task_notes,
     validate_task_title, Label, ListItem, ListKind, Task, TaskList, TaskPriority, TaskStatus,

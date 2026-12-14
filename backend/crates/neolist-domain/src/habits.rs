@@ -63,3 +63,17 @@ pub struct HabitCategory {
     pub deleted_at: Option<DateTime<Utc>>,
     pub server_seq: i64,
 }
+
+/// Local time and weekdays at which the habit should nudge, one per habit.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HabitReminder {
+    pub habit_id: Uuid,
+    pub hour: i16,
+    pub minute: i16,
+    /// ISO weekdays (1 = Monday); empty means every day.
+    pub days: Vec<i16>,
+    pub enabled: bool,
+    pub updated_at: DateTime<Utc>,
+    pub deleted_at: Option<DateTime<Utc>>,
+    pub server_seq: i64,
+}

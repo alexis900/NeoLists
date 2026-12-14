@@ -242,7 +242,8 @@ Devuelve deltas de todos los workspaces con membresía activa (`server_seq > cur
     "labels": [],
     "habits": [],
     "habit_categories": [],
-    "habit_completions": []
+    "habit_completions": [],
+    "habit_reminders": []
   }
 }
 ```
@@ -287,6 +288,14 @@ Los hábitos son entidades propias, no tareas. Se sincronizan por el mismo push/
 - Payload: `habit_id`, `completed_on` (fecha local del cliente, entre ayer y hace 31 días),
   `timezone` (IANA, máx. 64), `amount` (1–100000), `note` (máx. 280).
 - El hábito debe existir y no estar borrado en ese workspace (`HABIT_NOT_FOUND`).
+
+### `habit_reminder`
+
+- `create`, `update`, `delete`. Un recordatorio por hábito (`habit_id`), compartido por el espacio:
+  el mismo horario llega a todos los miembros y dispositivos, y cada dispositivo programa su alarma
+  local. `delete` deja tombstone.
+- Payload: `hour` (0–23), `minute` (0–59), `days` (1–7, vacío = todos los días), `enabled`.
+- El hábito debe existir en el workspace y no estar borrado (`HABIT_NOT_FOUND`).
 
 ### `GET /v1/habits/progress?workspace_id=&from=&to=`
 

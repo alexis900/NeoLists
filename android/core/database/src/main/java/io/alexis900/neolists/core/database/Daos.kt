@@ -303,6 +303,12 @@ interface SyncOutboxDao {
     @Query("SELECT EXISTS(SELECT 1 FROM sync_operations WHERE entityId = :entityId AND status = 'pending')")
     suspend fun hasPendingForEntity(entityId: String): Boolean
 
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM sync_operations " +
+            "WHERE entityType = :entityType AND entityId = :entityId AND status = 'pending')"
+    )
+    suspend fun hasPendingForEntityType(entityType: String, entityId: String): Boolean
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(op: SyncOperationEntity)
 
@@ -514,17 +520,26 @@ interface HabitTrackerDao {
     )
     suspend fun tombstoneCompletions(habitId: String, now: Long)
 
-    @Query("SELECT * FROM habit_reminders WHERE habitId = :habitId")
+    @Query("SELECT * FROM habit_reminders WHERE habitId = :habitId AND deletedAtMillis IS NULL")
     suspend fun getReminder(habitId: String): HabitReminderEntity?
 
-    @Query("SELECT * FROM habit_reminders WHERE habitId = :habitId")
+    @Query("SELECT * FROM habit_reminders WHERE habitId = :habitId AND deletedAtMillis IS NULL")
     fun observeReminder(habitId: String): Flow<HabitReminderEntity?>
 
-    @Query("SELECT * FROM habit_reminders WHERE enabled = 1")
+    @Query("SELECT * FROM habit_reminders WHERE enabled = 1 AND deletedAtMillis IS NULL")
     suspend fun enabledReminders(): List<HabitReminderEntity>
+
+    @Query(
+        "UPDATE habit_reminders SET deletedAtMillis = :now, localSyncState = 'SYNCED' " +
+            "WHERE habitId = :habitId AND deletedAtMillis IS NULL"
+    )
+    suspend fun tombstoneReminder(habitId: String, now: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertReminder(reminder: HabitReminderEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertReminders(reminders: List<HabitReminderEntity>)
 
     @Query("DELETE FROM habit_reminders WHERE habitId = :habitId")
     suspend fun deleteReminder(habitId: String)

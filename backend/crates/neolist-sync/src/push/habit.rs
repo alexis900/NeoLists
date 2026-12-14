@@ -250,10 +250,22 @@ pub(super) async fn apply_habit_op(
             .bind(op.workspace_id)
             .fetch_one(&mut **tx)
             .await?;
-            // Removing a habit also removes its progress for everyone.
+            // Removing a habit also removes its progress and its reminder.
             sqlx::query(
                 r#"
                 UPDATE habit_completions
+                SET deleted_at = now(),
+                    updated_at = now(),
+                    server_seq = nextval('sync_global_seq')
+                WHERE habit_id = $1 AND deleted_at IS NULL
+                "#,
+            )
+            .bind(op.entity_id)
+            .execute(&mut **tx)
+            .await?;
+            sqlx::query(
+                r#"
+                UPDATE habit_reminders
                 SET deleted_at = now(),
                     updated_at = now(),
                     server_seq = nextval('sync_global_seq')

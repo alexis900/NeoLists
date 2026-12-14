@@ -357,7 +357,8 @@ data class SyncChangesDto(
     val labels: List<LabelDto> = emptyList(),
     val habits: List<HabitDto> = emptyList(),
     @SerialName("habit_categories") val habitCategories: List<HabitCategoryDto> = emptyList(),
-    @SerialName("habit_completions") val habitCompletions: List<HabitCompletionDto> = emptyList()
+    @SerialName("habit_completions") val habitCompletions: List<HabitCompletionDto> = emptyList(),
+    @SerialName("habit_reminders") val habitReminders: List<HabitReminderDto> = emptyList()
 )
 
 @Serializable
@@ -424,6 +425,18 @@ data class HabitCompletionDto(
     val amount: Int,
     val note: String? = null,
     @SerialName("created_at") val createdAt: String,
+    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("deleted_at") val deletedAt: String? = null,
+    @SerialName("server_seq") val serverSeq: Long
+)
+
+@Serializable
+data class HabitReminderDto(
+    @SerialName("habit_id") val habitId: String,
+    val hour: Int,
+    val minute: Int,
+    val days: List<Int> = emptyList(),
+    val enabled: Boolean = true,
     @SerialName("updated_at") val updatedAt: String,
     @SerialName("deleted_at") val deletedAt: String? = null,
     @SerialName("server_seq") val serverSeq: Long

@@ -8,6 +8,7 @@ use uuid::Uuid;
 mod habit;
 mod habit_category;
 mod habit_completion;
+mod habit_reminder;
 mod label;
 mod list;
 mod list_item;
@@ -26,6 +27,7 @@ use habit_category::apply_habit_category_op;
 pub(crate) use habit_category::CategoryRow;
 use habit_completion::apply_habit_completion_op;
 pub(crate) use habit_completion::CompletionRow;
+use habit_reminder::apply_habit_reminder_op;
 use label::apply_label_op;
 use list::apply_list_op;
 use list_item::apply_list_item_op;
@@ -158,6 +160,7 @@ async fn process_single_op(
         SyncEntityType::Habit => apply_habit_op(&mut tx, user_id, &op).await?,
         SyncEntityType::HabitCategory => apply_habit_category_op(&mut tx, user_id, &op).await?,
         SyncEntityType::HabitCompletion => apply_habit_completion_op(&mut tx, user_id, &op).await?,
+        SyncEntityType::HabitReminder => apply_habit_reminder_op(&mut tx, user_id, &op).await?,
     };
 
     let response_json = serde_json::to_value(&result).unwrap_or(Value::Null);

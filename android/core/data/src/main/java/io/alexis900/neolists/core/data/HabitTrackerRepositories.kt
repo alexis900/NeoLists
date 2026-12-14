@@ -350,6 +350,15 @@ class HabitTrackerRepositoryImpl @Inject constructor(
         }
         val habit = habitDao.getHabit(habitId) ?: error("Habit not found")
         require(habit.deletedAtMillis == null) { "Habit is deleted" }
+        val workspaceId = habit.workspaceId ?: error("Habit has no workspace")
+        val now = System.currentTimeMillis()
+        val existing = habitDao.getReminder(habitId)
+        val payload = buildJsonObject {
+            put("hour", hour)
+            put("minute", minute)
+            put("days", kotlinx.serialization.json.JsonArray(days.sorted().map(::JsonPrimitive)))
+            put("enabled", enabled)
+        }
         db.withTransaction {
             habitDao.upsertReminder(
                 HabitReminderEntity(
@@ -358,15 +367,43 @@ class HabitTrackerRepositoryImpl @Inject constructor(
                     minute = minute,
                     days = encodeDaysOfWeek(days.toList()),
                     enabled = enabled,
-                    updatedAtMillis = System.currentTimeMillis()
+                    updatedAtMillis = now,
+                    serverSeq = existing?.serverSeq ?: 0L,
+                    deletedAtMillis = null,
+                    localSyncState = LocalSyncState.PENDING_UPDATE.name
                 )
             )
+            enqueue(
+                workspaceId,
+                "habit_reminder",
+                habitId,
+                if (existing == null) "create" else "update",
+                null,
+                payload,
+                now
+            )
         }
+        syncScheduler.enqueueImmediateSync()
         reminderScheduler.refresh(habitId)
     }
 
     override suspend fun clearReminder(habitId: String): Result<Unit> = runCatching {
-        habitDao.deleteReminder(habitId)
+        val habit = habitDao.getHabit(habitId) ?: error("Habit not found")
+        val workspaceId = habit.workspaceId ?: error("Habit has no workspace")
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            habitDao.tombstoneReminder(habitId, now)
+            enqueue(
+                workspaceId,
+                "habit_reminder",
+                habitId,
+                "delete",
+                null,
+                buildJsonObject {},
+                now
+            )
+        }
+        syncScheduler.enqueueImmediateSync()
         reminderScheduler.cancel(habitId)
     }
 

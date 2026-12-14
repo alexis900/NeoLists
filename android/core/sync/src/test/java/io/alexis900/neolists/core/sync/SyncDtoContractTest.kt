@@ -235,4 +235,49 @@ class SyncDtoContractTest {
         assertThat(completion.completedOn).isEqualTo("2026-12-06")
         assertThat(completion.amount).isEqualTo(3)
     }
+
+    @Test
+    fun `parses habit reminders`() {
+        val raw = """
+            {
+              "cursor": 10,
+              "next_cursor": 42,
+              "has_more": false,
+              "full_resync_required": false,
+              "revoked_workspace_ids": [],
+              "changes": {
+                "workspaces": [],
+                "workspace_members": [],
+                "tasks": [],
+                "lists": [],
+                "list_items": [],
+                "labels": [],
+                "habits": [],
+                "habit_categories": [],
+                "habit_completions": [],
+                "habit_reminders": [
+                  {
+                    "habit_id": "0193e000-0000-7000-8000-000000000030",
+                    "hour": 21,
+                    "minute": 30,
+                    "days": [1, 3, 5],
+                    "enabled": true,
+                    "updated_at": "2026-12-06T00:10:00Z",
+                    "deleted_at": null,
+                    "server_seq": 43
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<SyncPullResponseDto>(raw)
+        assertThat(parsed.changes.habitReminders).hasSize(1)
+        val reminder = parsed.changes.habitReminders[0]
+        assertThat(reminder.habitId).isEqualTo("0193e000-0000-7000-8000-000000000030")
+        assertThat(reminder.hour).isEqualTo(21)
+        assertThat(reminder.minute).isEqualTo(30)
+        assertThat(reminder.days).containsExactly(1, 3, 5).inOrder()
+        assertThat(reminder.enabled).isTrue()
+    }
 }

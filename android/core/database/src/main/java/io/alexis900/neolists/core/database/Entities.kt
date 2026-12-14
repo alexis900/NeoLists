@@ -438,7 +438,10 @@ data class HabitReminderEntity(
     /** ISO weekdays as a comma-separated list; empty means every day. */
     val days: String,
     val enabled: Boolean,
-    val updatedAtMillis: Long
+    val updatedAtMillis: Long,
+    val serverSeq: Long,
+    val deletedAtMillis: Long?,
+    val localSyncState: String
 ) {
     fun toDomain(): HabitReminder = HabitReminder(
         habitId = habitId,
