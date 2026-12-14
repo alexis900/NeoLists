@@ -152,9 +152,10 @@ fn validate_language(value: &str) -> Result<&str, ApiError> {
 
 fn validate_accent(value: &str) -> Result<&str, ApiError> {
     match value {
-        "coral" | "emerald" | "blue" | "indigo" | "violet" | "amber" | "rose" | "teal" => Ok(value),
+        "system" | "coral" | "emerald" | "blue" | "indigo" | "violet" | "amber" | "rose"
+        | "teal" => Ok(value),
         _ => Err(ApiError::validation(
-            "accent_color must be coral, emerald, blue, indigo, violet, amber, rose or teal",
+            "accent_color must be system, coral, emerald, blue, indigo, violet, amber, rose or teal",
         )),
     }
 }

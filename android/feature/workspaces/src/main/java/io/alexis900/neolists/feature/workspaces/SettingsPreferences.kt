@@ -41,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import io.alexis900.neolists.core.designsystem.theme.NeoAccents
 import io.alexis900.neolists.core.model.AppLanguage
@@ -114,6 +115,38 @@ internal fun PreferencesSection(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (NeoAccents.systemAvailable) {
+                        val selected = accentColor == NeoAccents.SYSTEM
+                        val label = stringResource(R.string.settings_accent_system)
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.sweepGradient(
+                                        listOf(
+                                            Color(0xFFDC4C3E),
+                                            Color(0xFFF0B45C),
+                                            Color(0xFF058527),
+                                            Color(0xFF246FE0),
+                                            Color(0xFF7E57C2),
+                                            Color(0xFFDC4C3E)
+                                        )
+                                    )
+                                )
+                                .border(
+                                    width = if (selected) 3.dp else 1.dp,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                    shape = CircleShape
+                                )
+                                .semantics { contentDescription = label }
+                                .clickable { onAccentColorChange(NeoAccents.SYSTEM) }
+                        )
+                    }
                     NeoAccents.options.forEach { option ->
                         val selected = option.wire == accentColor
                         val label = accentLabel(option.wire)
@@ -445,6 +478,7 @@ internal fun RemindersSection(
 @Composable
 private fun accentLabel(wire: String): String = stringResource(
     when (wire) {
+        "system" -> R.string.settings_accent_system
         "emerald" -> R.string.settings_accent_emerald
         "blue" -> R.string.settings_accent_blue
         "indigo" -> R.string.settings_accent_indigo

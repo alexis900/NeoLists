@@ -494,4 +494,4 @@ object AuthModule {
 }
 
 private const val DEFAULT_ACCENT = "coral"
-private val ACCENTS = setOf("coral", "emerald", "blue", "indigo", "violet", "amber", "rose", "teal")
+private val ACCENTS = setOf("system", "coral", "emerald", "blue", "indigo", "violet", "amber", "rose", "teal")

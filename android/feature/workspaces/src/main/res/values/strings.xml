@@ -6,6 +6,7 @@
     <string name="settings_app">Application</string>
     <string name="settings_preferences">Preferences</string>
     <string name="settings_accent">Accent colour</string>
+    <string name="settings_accent_system">System (wallpaper)</string>
     <string name="settings_accent_coral">Coral</string>
     <string name="settings_accent_emerald">Emerald</string>
     <string name="settings_accent_blue">Blue</string>
