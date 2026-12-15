@@ -40,7 +40,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.alexis900.neolists.core.model.GoalScope
 import io.alexis900.neolists.core.model.HabitHeatCell
+import io.alexis900.neolists.core.designsystem.LocalUserFormats
 import io.alexis900.neolists.core.model.HabitCompletion
+import io.alexis900.neolists.core.model.RelativeDates
+import io.alexis900.neolists.core.model.RelativeDay
 import io.alexis900.neolists.core.model.HabitFrequency
 import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.HabitStatus
@@ -587,7 +590,18 @@ private fun RecordRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            val date = record.completedOn.format(DateTimeFormatter.ofPattern("d MMM yyyy"))
+            val formats = LocalUserFormats.current
+            val relative = if (formats.relativeDates) {
+                RelativeDates.day(record.completedOn, LocalDate.now())
+            } else {
+                null
+            }
+            val date = when (relative) {
+                RelativeDay.TODAY -> stringResource(R.string.habits_relative_today)
+                RelativeDay.TOMORROW -> stringResource(R.string.habits_relative_tomorrow)
+                RelativeDay.YESTERDAY -> stringResource(R.string.habits_relative_yesterday)
+                else -> record.completedOn.format(DateTimeFormatter.ofPattern("d MMM yyyy"))
+            }
             Text(
                 text = if (mine) {
                     date

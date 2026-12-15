@@ -94,4 +94,7 @@
     <string name="habits_period_day">Hoy</string>
     <string name="habits_period_week">Semana</string>
     <string name="habits_period_month">Mes</string>
+    <string name="habits_relative_today">Hoy</string>
+    <string name="habits_relative_tomorrow">Mañana</string>
+    <string name="habits_relative_yesterday">Ayer</string>
 </resources>

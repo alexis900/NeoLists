@@ -30,6 +30,7 @@ pub struct PreferencesResponse {
     pub date_format: String,
     pub language: String,
     pub accent_color: String,
+    pub relative_dates: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -59,6 +60,8 @@ pub struct UpdatePreferencesRequest {
     pub language: Option<String>,
     #[serde(default)]
     pub accent_color: Option<String>,
+    #[serde(default)]
+    pub relative_dates: Option<bool>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -76,6 +79,7 @@ struct PreferencesRow {
     date_format: String,
     language: String,
     accent_color: String,
+    relative_dates: bool,
 }
 
 fn defaults() -> PreferencesRow {
@@ -93,6 +97,7 @@ fn defaults() -> PreferencesRow {
         date_format: DEFAULT_DATE_FORMAT.to_owned(),
         language: DEFAULT_LANGUAGE.to_owned(),
         accent_color: DEFAULT_ACCENT.to_owned(),
+        relative_dates: true,
     }
 }
 
@@ -168,7 +173,7 @@ pub async fn get_preferences(
         "SELECT theme, default_due_hour, week_start, default_task_view,
                 quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
                 notification_sound, notification_vibration,
-                time_format, date_format, language, accent_color
+                time_format, date_format, language, accent_color, relative_dates
          FROM user_preferences WHERE user_id = $1",
     )
     .bind(auth.user_id)
@@ -189,6 +194,7 @@ pub async fn get_preferences(
         date_format: row.date_format,
         language: row.language,
         accent_color: row.accent_color,
+        relative_dates: row.relative_dates,
     }))
 }
 
@@ -240,14 +246,15 @@ pub async fn update_preferences(
             user_id, theme, default_due_hour, week_start, default_task_view,
             quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
             notification_sound, notification_vibration,
-            time_format, date_format, language, accent_color
+            time_format, date_format, language, accent_color, relative_dates
          )
          VALUES ($1, $2, COALESCE($3::integer, 9), COALESCE($4::text, 'monday'),
                  COALESCE($5::text, 'all'), COALESCE($6::boolean, false),
                  COALESCE($7::integer, 23), COALESCE($8::integer, 8),
                  COALESCE($9::boolean, true), COALESCE($10::boolean, true),
                  COALESCE($11::text, '24h'), COALESCE($12::text, 'dmy'),
-                 COALESCE($13::text, 'system'), COALESCE($14::text, 'coral'))
+                 COALESCE($13::text, 'system'), COALESCE($14::text, 'coral'),
+                 COALESCE($15::boolean, true))
          ON CONFLICT (user_id) DO UPDATE
             SET theme = EXCLUDED.theme,
                 default_due_hour = COALESCE($3::integer, user_preferences.default_due_hour),
@@ -262,11 +269,12 @@ pub async fn update_preferences(
                 date_format = COALESCE($12::text, user_preferences.date_format),
                 language = COALESCE($13::text, user_preferences.language),
                 accent_color = COALESCE($14::text, user_preferences.accent_color),
+                relative_dates = COALESCE($15::boolean, user_preferences.relative_dates),
                 updated_at = now()
          RETURNING theme, default_due_hour, week_start, default_task_view,
                    quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
                    notification_sound, notification_vibration,
-                   time_format, date_format, language, accent_color",
+                   time_format, date_format, language, accent_color, relative_dates",
     )
     .bind(auth.user_id)
     .bind(theme)
@@ -282,6 +290,7 @@ pub async fn update_preferences(
     .bind(date_format)
     .bind(language)
     .bind(accent_color)
+    .bind(request.relative_dates)
     .fetch_one(&state.pool)
     .await?;
 
@@ -299,5 +308,6 @@ pub async fn update_preferences(
         date_format: row.date_format,
         language: row.language,
         accent_color: row.accent_color,
+        relative_dates: row.relative_dates,
     }))
 }

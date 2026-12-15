@@ -7,7 +7,8 @@ import io.alexis900.neolists.core.model.TimeFormat
 /** User display preferences shared by the composables. */
 data class UserFormats(
     val timeFormat: TimeFormat = TimeFormat.H24,
-    val dateFormat: DateFormat = DateFormat.DMY
+    val dateFormat: DateFormat = DateFormat.DMY,
+    val relativeDates: Boolean = true
 )
 
 val LocalUserFormats = staticCompositionLocalOf { UserFormats() }

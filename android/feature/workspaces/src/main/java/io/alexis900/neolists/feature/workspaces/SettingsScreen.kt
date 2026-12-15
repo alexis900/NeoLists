@@ -92,6 +92,10 @@ fun SettingsScreen(
     onNotificationVibrationChange: (Boolean) -> Unit,
     wifiOnlySync: Boolean,
     onWifiOnlySyncChange: (Boolean) -> Unit,
+    textScale: String,
+    onTextScaleChange: (String) -> Unit,
+    relativeDates: Boolean,
+    onRelativeDatesChange: (Boolean) -> Unit,
     timeFormat: TimeFormat,
     onTimeFormatChange: (TimeFormat) -> Unit,
     dateFormat: DateFormat,
@@ -189,6 +193,10 @@ fun SettingsScreen(
                 onLanguageChange = onLanguageChange,
                 wifiOnlySync = wifiOnlySync,
                 onWifiOnlySyncChange = onWifiOnlySyncChange,
+                textScale = textScale,
+                onTextScaleChange = onTextScaleChange,
+                relativeDates = relativeDates,
+                onRelativeDatesChange = onRelativeDatesChange,
                 modifier = modifier
             )
             SettingsSection.REMINDERS -> RemindersSection(

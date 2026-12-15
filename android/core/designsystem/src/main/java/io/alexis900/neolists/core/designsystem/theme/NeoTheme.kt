@@ -11,7 +11,10 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
@@ -140,6 +143,7 @@ private val NeoShapes = Shapes(
 fun NeoListTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     accent: String = "coral",
+    textScale: String = "normal",
     content: @Composable () -> Unit
 ) {
     val wantsSystem = accent.equals(NeoAccents.SYSTEM, ignoreCase = true)
@@ -154,9 +158,19 @@ fun NeoListTheme(
         else -> lightScheme(accentOption)
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        shapes = NeoShapes,
-        content = content
-    )
+    val factor = when (textScale) {
+        "small" -> 0.9f
+        "large" -> 1.15f
+        else -> 1f
+    }
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(density.density, density.fontScale * factor)
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            shapes = NeoShapes,
+            content = content
+        )
+    }
 }

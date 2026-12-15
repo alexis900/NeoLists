@@ -78,10 +78,13 @@ interface AuthRepository {
 interface PreferencesRepository {
     val themeFlow: Flow<String>
     val accentColorFlow: Flow<String>
+    val relativeDatesFlow: Flow<Boolean>
 
     suspend fun setTheme(theme: String): Result<Unit>
 
     suspend fun setAccentColor(accent: String): Result<Unit>
+
+    suspend fun setRelativeDates(enabled: Boolean): Result<Unit>
 
     /** Pulls the account preferences from the server. */
     suspend fun refresh(): Result<Unit>
@@ -101,6 +104,7 @@ interface SettingsRepository {
     val dateFormatFlow: Flow<DateFormat>
     val languageFlow: Flow<AppLanguage>
     val wifiOnlySyncFlow: Flow<Boolean>
+    val textScaleFlow: Flow<String>
 
     suspend fun setDefaultDueHour(hour: Int)
     suspend fun setWeekStart(value: WeekStart)
@@ -113,6 +117,7 @@ interface SettingsRepository {
     suspend fun setDateFormat(value: DateFormat)
     suspend fun setLanguage(value: AppLanguage)
     suspend fun setWifiOnlySync(enabled: Boolean)
+    suspend fun setTextScale(scale: String)
 
     /** Pulls the server preferences into the local cache. */
     suspend fun refresh(): Result<Unit>

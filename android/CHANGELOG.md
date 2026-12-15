@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.31.0
+
+### Added
+
+- **Tamaño de texto**: Pequeño, Normal o Grande en Ajustes → Preferencias; escala toda la tipografía
+  de la app y se guarda en el dispositivo.
+- **Fechas relativas**: las tareas y los registros de hábitos muestran "Hoy", "Ayer" y "Mañana" en
+  lugar de la fecha; se puede desactivar en Preferencias y se sincroniza con la cuenta
+  (`relative_dates`).
+
 ## 0.30.0
 
 ### Added

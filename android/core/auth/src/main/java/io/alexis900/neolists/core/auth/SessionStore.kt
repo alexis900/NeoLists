@@ -85,6 +85,8 @@ class SessionStore @Inject constructor(
     private val keyDateFormat = stringPreferencesKey("date_format_v1")
     private val keyLanguage = stringPreferencesKey("language_v1")
     private val keyWifiOnlySync = booleanPreferencesKey("wifi_only_sync_v1")
+    private val keyTextScale = stringPreferencesKey("text_scale_v1")
+    private val keyRelativeDates = booleanPreferencesKey("relative_dates_v1")
 
     /** Session decrypted after BiometricPrompt.CryptoObject in this process. */
     private val unlockedSession = MutableStateFlow<StoredSession?>(null)
@@ -283,6 +285,28 @@ class SessionStore @Inject constructor(
 
     suspend fun setWifiOnlySync(enabled: Boolean) {
         context.authDataStore.edit { prefs -> prefs[keyWifiOnlySync] = enabled }
+    }
+
+    /** Device-local text size: small, normal or large. */
+    val textScaleFlow: Flow<String> = context.authDataStore.data.map { prefs ->
+        prefs[keyTextScale] ?: "normal"
+    }
+
+    suspend fun setTextScale(scale: String) {
+        val normalized = if (scale in setOf("small", "normal", "large")) scale else "normal"
+        context.authDataStore.edit { prefs -> prefs[keyTextScale] = normalized }
+    }
+
+    /** Syncable preference: say today/tomorrow/yesterday instead of the date. */
+    val relativeDatesFlow: Flow<Boolean> = context.authDataStore.data.map { prefs ->
+        prefs[keyRelativeDates] ?: true
+    }
+
+    suspend fun getRelativeDates(): Boolean =
+        context.authDataStore.data.first()[keyRelativeDates] ?: true
+
+    suspend fun setRelativeDates(enabled: Boolean) {
+        context.authDataStore.edit { prefs -> prefs[keyRelativeDates] = enabled }
     }
 
     suspend fun getNotificationSound(): Boolean =
