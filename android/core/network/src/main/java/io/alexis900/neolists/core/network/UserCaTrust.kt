@@ -22,10 +22,10 @@ class UserCaTrust @Inject constructor(
     @Volatile
     private var enabled = false
 
-    private val systemOnly: X509TrustManager = buildManager(includeUser = false)
-    private val withUserCas: X509TrustManager = runCatching {
-        buildManager(includeUser = true)
-    }.getOrElse { systemOnly }
+    private val systemOnly: X509TrustManager by lazy { buildManager(includeUser = false) }
+    private val withUserCas: X509TrustManager by lazy {
+        runCatching { buildManager(includeUser = true) }.getOrElse { systemOnly }
+    }
 
     val trustManager: X509TrustManager = object : X509TrustManager {
         private fun current(): X509TrustManager = if (enabled) withUserCas else systemOnly

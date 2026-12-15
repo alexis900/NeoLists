@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.37.2
+
+### Fixed
+
+- Desactivar **Aceptar CAs instaladas por el usuario** ya no crashea: el cierre de conexiones TLS
+  (`connectionPool.evictAll()`) y la limpieza de la base local (`clearAllTables`) se ejecutan en
+  hilo de E/S en vez del hilo principal.
+
 ## 0.37.1
 
 ### Fixed
