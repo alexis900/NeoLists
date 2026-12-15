@@ -37,3 +37,8 @@ jwt_issuer = "neolist"
 # gateway_url = "https://neoid.home.arpa"
 # gateway_token = "shared-secret-at-least-32-bytes-long"
 # insecure_tls = true   # only for self-signed homelab issuers
+
+# Optional web admin panel at /admin. The token can also be supplied through
+# NEOLIST_ADMIN_TOKEN or NEOLIST_ADMIN_TOKEN_FILE (a file path, e.g. a secret).
+[admin]
+# token = "at-least-32-random-bytes"

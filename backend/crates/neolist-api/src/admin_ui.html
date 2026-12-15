@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>NeoList · Administración</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="login-view" class="login">
+    <form id="login-form" class="card login-card" autocomplete="off">
+      <h1>Administración de NeoList</h1>
+      <p class="muted">Esta instancia está protegida con el token de administración. Introdúcelo para entrar.</p>
+      <label for="admin-token">Token de administración</label>
+      <input id="admin-token" type="password" required autofocus>
+      <button type="submit" class="primary">Entrar</button>
+      <p id="login-error" class="error" hidden></p>
+    </form>
+  </main>
+
+  <div id="app-view" hidden>
+    <header class="topbar">
+      <div>
+        <h1>NeoList · Administración</h1>
+        <p id="version" class="muted"></p>
+      </div>
+      <div class="topbar-actions">
+        <button id="refresh" type="button">Actualizar</button>
+        <button id="logout" type="button">Salir</button>
+      </div>
+    </header>
+
+    <nav class="tabs" id="tabs">
+      <button type="button" data-tab="overview" class="active">Resumen</button>
+      <button type="button" data-tab="users">Usuarios</button>
+      <button type="button" data-tab="workspaces">Espacios</button>
+      <button type="button" data-tab="invitations">Invitaciones</button>
+      <button type="button" data-tab="audit">Auditoría</button>
+      <button type="button" data-tab="purge">Purga por perfil</button>
+    </nav>
+
+    <main class="content">
+      <section id="tab-overview" class="tab active">
+        <div id="stats" class="stats"></div>
+      </section>
+
+      <section id="tab-users" class="tab">
+        <div class="section-head">
+          <h2>Usuarios</h2>
+          <input id="user-search" type="search" placeholder="Buscar por nombre, email o id">
+        </div>
+        <div class="table-wrap"><table id="users-table"><thead><tr>
+          <th>Usuario</th><th>Estado</th><th>Espacios</th><th>Dispositivos</th><th>Último uso</th><th>Alta</th><th>Proveedores</th><th></th>
+        </tr></thead><tbody></tbody></table></div>
+      </section>
+
+      <section id="tab-workspaces" class="tab">
+        <div class="section-head"><h2>Espacios</h2></div>
+        <div class="table-wrap"><table id="workspaces-table"><thead><tr>
+          <th>Nombre</th><th>Tipo</th><th>Propietario</th><th>Miembros</th><th>Tareas</th><th>Listas</th><th>Hábitos</th><th>Creado</th>
+        </tr></thead><tbody></tbody></table></div>
+      </section>
+
+      <section id="tab-invitations" class="tab">
+        <div class="section-head"><h2>Invitaciones pendientes</h2></div>
+        <div class="table-wrap"><table id="invitations-table"><thead><tr>
+          <th>Espacio</th><th>Email</th><th>Rol</th><th>Invitada por</th><th>Expira</th><th></th>
+        </tr></thead><tbody></tbody></table></div>
+      </section>
+
+      <section id="tab-audit" class="tab">
+        <div class="section-head"><h2>Auditoría</h2></div>
+        <div class="table-wrap"><table id="audit-table"><thead><tr>
+          <th>Fecha</th><th>Actor</th><th>Acción</th><th>Objetivo</th><th>Detalle</th><th>IP</th>
+        </tr></thead><tbody></tbody></table></div>
+      </section>
+
+      <section id="tab-purge" class="tab">
+        <div class="section-head"><h2>Purga por perfil</h2></div>
+        <form id="purge-form" class="card purge-form">
+          <p class="muted">Borra solo los elementos creados por el usuario elegido en ese espacio. Los datos de otros miembros no se tocan. Queda auditado como <code>admin.profile_purged</code>.</p>
+          <label for="purge-user">Usuario</label>
+          <select id="purge-user" required></select>
+          <label for="purge-workspace">Espacio</label>
+          <select id="purge-workspace" required></select>
+          <label for="purge-entity">Qué borrar</label>
+          <select id="purge-entity" required>
+            <option value="tasks">Tareas</option>
+            <option value="habits">Hábitos (con registros y recordatorios)</option>
+            <option value="lists">Listas y sus elementos</option>
+          </select>
+          <button type="submit" class="danger">Borrar datos del perfil</button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

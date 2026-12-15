@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.35.0
+
+### Added
+
+- **Panel web de administración** en `/admin` (servido por `neolist-server`, sin contenedor
+  aparte): resumen de la instancia, usuarios (activar/desactivar), espacios, invitaciones
+  pendientes, auditoría y purga de los datos de un perfil en un espacio. Requiere
+  `NEOLIST_ADMIN_TOKEN`; sin él el panel no existe. La app Android no cambia.
+
 ## 0.34.0
 
 ### Added

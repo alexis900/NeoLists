@@ -114,6 +114,7 @@ fn budget(method: &Method, path: &str) -> Option<Budget> {
     let (requests, seconds) = match (method, path) {
         (&Method::POST, "/v1/auth/login")
         | (&Method::POST, "/v1/auth/register")
+        | (&Method::POST, "/admin/api/login")
         | (&Method::POST, "/v1/auth/neoid/exchange") => (10.0, 60),
         (&Method::POST, "/v1/auth/refresh") => (30.0, 60),
         (&Method::POST, "/v1/invitations/accept") => (10.0, 60),
