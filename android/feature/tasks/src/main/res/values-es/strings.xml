@@ -83,6 +83,7 @@
     <string name="task_subtasks_progress">%1$d de %2$d subtareas</string>
     <string name="task_subtask_placeholder">Nueva subtarea</string>
     <string name="task_subtask_add">Añadir subtarea</string>
+    <string name="task_subtask_reorder_cd">Mantén pulsado para reordenar la subtarea</string>
     <string name="task_subtask_delete_cd">Eliminar subtarea</string>
     <string name="task_subtask_delete_title">¿Eliminar la subtarea?</string>
     <string name="task_subtask_delete_body">«%1$s» se eliminará.</string>

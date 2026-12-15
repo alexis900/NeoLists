@@ -489,6 +489,7 @@ fun TasksScreen(
             },
             onToggleSubtask = { subtaskId -> viewModel.toggleCompleted(subtaskId) },
             onDeleteSubtask = { subtaskId -> viewModel.deleteTask(subtaskId) },
+            onReorderSubtasks = viewModel::reorderTasks,
             onDelete = {
                 detailTask = null
                 pendingDelete = task

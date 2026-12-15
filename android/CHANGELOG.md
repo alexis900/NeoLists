@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.44.0
+
+### Added
+
+- **Reordenar subtareas** manteniendo pulsado el asa de arrastre en el detalle de la tarea; el
+  nuevo orden se guarda como `position` y se sincroniza.
+
 ## 0.43.0
 
 ### Added
