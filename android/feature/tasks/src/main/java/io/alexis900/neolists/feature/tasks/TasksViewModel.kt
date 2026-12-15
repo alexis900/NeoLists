@@ -89,6 +89,7 @@ import io.alexis900.neolists.core.domain.TaskRepository
 import io.alexis900.neolists.core.domain.WorkspaceRepository
 import io.alexis900.neolists.core.model.Label
 import io.alexis900.neolists.core.model.LocalSyncState
+import io.alexis900.neolists.core.model.QuickAddActionPreference
 import io.alexis900.neolists.core.model.DefaultTaskView
 import io.alexis900.neolists.core.model.WeekStart
 import io.alexis900.neolists.core.model.DueDateStatus
@@ -108,6 +109,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -142,7 +144,9 @@ data class TasksUiState(
     val visibleMonth: YearMonth = YearMonth.now(),
     val calendarTasks: List<Task> = emptyList(),
     val defaultDueHour: Int = 9,
-    val weekStart: WeekStart = WeekStart.MONDAY
+    val weekStart: WeekStart = WeekStart.MONDAY,
+    val quickAddActions: List<QuickAddActionPreference> =
+        io.alexis900.neolists.core.model.QuickAddConfig.defaults
 )
 
 private const val COMPLETED_PAGE_SIZE = 30
@@ -214,13 +218,8 @@ class TasksViewModel @Inject constructor(
 
     private val allLabelsFlow = labelRepository.observeLabels(null)
 
-    private val membersFlow = selectedWorkspaceId.flatMapLatest { wsId ->
-        if (wsId != null) {
-            workspaceRepository.observeMembers(wsId).combine(flowOf(wsId)) { m, id -> mapOf(id to m) }
-        } else {
-            flowOf(emptyMap())
-        }
-    }
+    private val membersFlow = workspaceRepository.observeAllMembers()
+        .map { members -> members.groupBy { it.workspaceId } }
 
     val uiState: StateFlow<TasksUiState> = combine(
         workspaceRepository.observeWorkspaces(),
@@ -243,7 +242,8 @@ class TasksViewModel @Inject constructor(
         settingsRepository.defaultDueHourFlow,
         settingsRepository.weekStartFlow,
         deletedTasksFlow,
-        settingsRepository.dayStartHourFlow
+        settingsRepository.dayStartHourFlow,
+        settingsRepository.quickAddActionsFlow
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val workspaces = values[0] as List<Workspace>
@@ -275,6 +275,8 @@ class TasksViewModel @Inject constructor(
         @Suppress("UNCHECKED_CAST")
         val deletedTasks = values[19] as List<Task>
         val dayStartHour = values[20] as Int
+        @Suppress("UNCHECKED_CAST")
+        val quickAddActions = values[21] as List<QuickAddActionPreference>
 
         val zone = ZoneId.systemDefault()
         val logicalToday = io.alexis900.neolists.core.model.DayBoundary.today(
@@ -349,7 +351,8 @@ class TasksViewModel @Inject constructor(
             visibleMonth = visibleMonthValue,
             calendarTasks = calendarTasks,
             defaultDueHour = defaultDueHour,
-            weekStart = weekStart
+            weekStart = weekStart,
+            quickAddActions = quickAddActions
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
 
@@ -422,8 +425,13 @@ class TasksViewModel @Inject constructor(
         notes: String,
         priority: TaskPriority,
         dueAtMillis: Long?,
+        assignedToUserId: String? = null,
         labelIds: List<String> = emptyList(),
-        recurrence: TaskRecurrence? = null
+        recurrence: TaskRecurrence? = null,
+        deadlineAtMillis: Long? = null,
+        reminderAtMillis: Long? = null,
+        locationName: String? = null,
+        attachmentUrl: String? = null
     ) {
         viewModelScope.launch {
             taskRepository.createTask(
@@ -432,8 +440,13 @@ class TasksViewModel @Inject constructor(
                 notes = notes,
                 priority = priority,
                 dueAtMillis = dueAtMillis,
+                assignedToUserId = assignedToUserId,
                 labelIds = labelIds,
-                recurrence = recurrence
+                recurrence = recurrence,
+                deadlineAtMillis = deadlineAtMillis,
+                reminderAtMillis = reminderAtMillis,
+                locationName = locationName,
+                attachmentUrl = attachmentUrl
             )
         }
     }
@@ -457,7 +470,11 @@ class TasksViewModel @Inject constructor(
         dueAtMillis: Long?,
         assignedToUserId: String?,
         labelIds: List<String> = emptyList(),
-        recurrence: TaskRecurrence? = null
+        recurrence: TaskRecurrence? = null,
+        deadlineAtMillis: Long? = null,
+        reminderAtMillis: Long? = null,
+        locationName: String? = null,
+        attachmentUrl: String? = null
     ) {
         viewModelScope.launch {
             taskRepository.updateTask(
@@ -468,7 +485,11 @@ class TasksViewModel @Inject constructor(
                 dueAtMillis,
                 assignedToUserId,
                 labelIds,
-                recurrence
+                recurrence,
+                deadlineAtMillis,
+                reminderAtMillis,
+                locationName,
+                attachmentUrl
             )
         }
     }

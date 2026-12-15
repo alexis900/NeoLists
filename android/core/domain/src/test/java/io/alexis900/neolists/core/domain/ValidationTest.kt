@@ -88,4 +88,18 @@ class ValidationTest {
         assertTrue(Validation.validateTaskTitle("   ").isFailure)
         assertEquals("Buy milk", Validation.validateTaskTitle("  Buy milk  ").getOrThrow())
     }
+
+    @Test
+    fun `task location and attachment validation trim and reject bad input`() {
+        assertEquals(null, Validation.validateTaskLocation("   ").getOrThrow())
+        assertEquals("Casa", Validation.validateTaskLocation("  Casa  ").getOrThrow())
+        assertTrue(Validation.validateTaskLocation("x".repeat(201)).isFailure)
+        assertEquals(
+            "https://example.test/parte.pdf",
+            Validation.validateTaskAttachment(" https://example.test/parte.pdf ").getOrThrow()
+        )
+        assertEquals(null, Validation.validateTaskAttachment("").getOrThrow())
+        assertTrue(Validation.validateTaskAttachment("javascript:alert(1)").isFailure)
+        assertTrue(Validation.validateTaskAttachment("https://example.test/a b.pdf").isFailure)
+    }
 }

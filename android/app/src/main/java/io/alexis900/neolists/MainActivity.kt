@@ -72,6 +72,7 @@ import io.alexis900.neolists.core.domain.TaskRepository
 import io.alexis900.neolists.core.model.AppLanguage
 import io.alexis900.neolists.core.model.DateFormat
 import io.alexis900.neolists.core.model.DefaultTaskView
+import io.alexis900.neolists.core.model.QuickAddActionPreference
 import io.alexis900.neolists.core.model.TaskStatus
 import io.alexis900.neolists.core.model.TimeFormat
 import io.alexis900.neolists.core.model.UserSession
@@ -242,6 +243,14 @@ class MainViewModel @Inject constructor(
     val fabPosition: StateFlow<String> = settingsRepository.fabPositionFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "right")
 
+    val quickAddActions: StateFlow<List<QuickAddActionPreference>> =
+        settingsRepository.quickAddActionsFlow
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5_000),
+                io.alexis900.neolists.core.model.QuickAddConfig.defaults
+            )
+
     val openTaskCount: StateFlow<Int> = taskRepository.observeOpenTasks(null)
         .map { tasks -> tasks.count { it.status == TaskStatus.OPEN && it.parentTaskId == null } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -297,6 +306,14 @@ class MainViewModel @Inject constructor(
 
     fun resetNavigationPreferences() {
         viewModelScope.launch { settingsRepository.resetNavigationPreferences() }
+    }
+
+    fun setQuickAddActions(actions: List<QuickAddActionPreference>) {
+        viewModelScope.launch { settingsRepository.setQuickAddActions(actions) }
+    }
+
+    fun resetQuickAddActions() {
+        viewModelScope.launch { settingsRepository.resetQuickAddActions() }
     }
 
     fun setRelativeDates(enabled: Boolean) {
@@ -571,6 +588,7 @@ private fun NeoListRoot(
     val navTaskBadge by viewModel.navTaskBadge.collectAsStateWithLifecycle()
     val navTabOrder by viewModel.navTabOrder.collectAsStateWithLifecycle()
     val fabPosition by viewModel.fabPosition.collectAsStateWithLifecycle()
+    val quickAddActions by viewModel.quickAddActions.collectAsStateWithLifecycle()
     val openTaskCount by viewModel.openTaskCount.collectAsStateWithLifecycle()
     val relativeDates by viewModel.relativeDates.collectAsStateWithLifecycle()
     val dayStartHour by viewModel.dayStartHour.collectAsStateWithLifecycle()
@@ -707,6 +725,9 @@ private fun NeoListRoot(
                 fabPosition = fabPosition,
                 onFabPositionChange = viewModel::setFabPosition,
                 onResetNavigation = viewModel::resetNavigationPreferences,
+                quickAddActions = quickAddActions,
+                onQuickAddActionsChange = viewModel::setQuickAddActions,
+                onResetQuickAddActions = viewModel::resetQuickAddActions,
                 openTaskCount = openTaskCount,
                 relativeDates = relativeDates,
                 onRelativeDatesChange = viewModel::setRelativeDates,
@@ -808,6 +829,9 @@ private fun HomeScaffold(
     fabPosition: String,
     onFabPositionChange: (String) -> Unit,
     onResetNavigation: () -> Unit,
+    quickAddActions: List<QuickAddActionPreference>,
+    onQuickAddActionsChange: (List<QuickAddActionPreference>) -> Unit,
+    onResetQuickAddActions: () -> Unit,
     openTaskCount: Int,
     relativeDates: Boolean,
     onRelativeDatesChange: (Boolean) -> Unit,
@@ -939,6 +963,9 @@ private fun HomeScaffold(
                     fabPosition = fabPosition,
                     onFabPositionChange = onFabPositionChange,
                     onResetNavigation = onResetNavigation,
+                    quickAddActions = quickAddActions,
+                    onQuickAddActionsChange = onQuickAddActionsChange,
+                    onResetQuickAddActions = onResetQuickAddActions,
                     relativeDates = relativeDates,
                     onRelativeDatesChange = onRelativeDatesChange,
                     dayStartHour = dayStartHour,

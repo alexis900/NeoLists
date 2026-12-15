@@ -479,6 +479,10 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert_eq!(prefs["hidden_nav_tabs"], "");
     assert_eq!(prefs["nav_task_badge"], true);
     assert_eq!(prefs["fab_position"], "right");
+    assert_eq!(
+        prefs["quick_add_actions"],
+        "space:1,assignee:0,priority:0,date:1,reminder:0,labels:1,deadline:0,location:0,attachment:0"
+    );
 
     let (s, prefs) = json_req(
         &app,
@@ -504,7 +508,8 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
             "nav_tab_order": "spaces,lists,habits,tasks",
             "hidden_nav_tabs": "lists,tasks",
             "nav_task_badge": false,
-            "fab_position": "center"
+            "fab_position": "center",
+            "quick_add_actions": "space:1,assignee:1,priority:1,date:1,reminder:1,labels:1,deadline:1,location:1,attachment:1"
         })),
     )
     .await;
@@ -527,6 +532,10 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert_eq!(prefs["hidden_nav_tabs"], "tasks,lists");
     assert_eq!(prefs["nav_task_badge"], false);
     assert_eq!(prefs["fab_position"], "center");
+    assert_eq!(
+        prefs["quick_add_actions"],
+        "space:1,assignee:1,priority:1,date:1,reminder:1,labels:1,deadline:1,location:1,attachment:1"
+    );
 
     let (s, _) = json_req(
         &app,
@@ -619,6 +628,16 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 
+    let (s, _) = json_req(
+        &app,
+        Method::PUT,
+        "/v1/preferences",
+        Some(&alex_tok),
+        Some(json!({ "theme": "dark", "quick_add_actions": "space:1,date:1" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
     let (s, sam_prefs) = json_req(&app, Method::GET, "/v1/preferences", Some(&sam_tok), None).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(sam_prefs["theme"], "system");
@@ -626,6 +645,10 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert_eq!(sam_prefs["hidden_nav_tabs"], "");
     assert_eq!(sam_prefs["nav_task_badge"], true);
     assert_eq!(sam_prefs["fab_position"], "right");
+    assert_eq!(
+        sam_prefs["quick_add_actions"],
+        "space:1,assignee:0,priority:0,date:1,reminder:0,labels:1,deadline:0,location:0,attachment:0"
+    );
 
     let (s, _) = json_req(
         &app,
@@ -3814,6 +3837,145 @@ async fn pull_pagination_does_not_skip_changes_when_membership_was_revoked() {
         "missing second task: {seen:?}"
     );
     let _ = sam_id;
+}
+
+#[tokio::test]
+async fn task_extras_round_trip_and_clear() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+    let (_user, device, token, _) = register_user(&app, "extras@example.test", "Extras").await;
+    let (_, ws) = json_req(&app, Method::GET, "/v1/workspaces", Some(&token), None).await;
+    let ws_id = ws["workspaces"][0]["id"].as_str().unwrap().to_string();
+
+    let task_id = Uuid::now_v7();
+    let payload = json!({
+        "title": "Llamar al fontanero",
+        "notes": "",
+        "status": "open",
+        "priority": "high",
+        "due_at": "2026-12-20T09:00:00Z",
+        "deadline_at": "2026-12-22T18:00:00Z",
+        "reminder_at": "2026-12-20T08:30:00Z",
+        "location_name": "Casa",
+        "attachment_url": "https://example.test/parte.pdf",
+        "position": 1.0,
+        "label_ids": [],
+        "parent_task_id": null,
+        "recurrence": null
+    });
+    let (status, body) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token),
+        Some(json!({
+            "device_id": device,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": ws_id,
+                "entity_type": "task",
+                "entity_id": task_id,
+                "op_type": "create",
+                "base_version": 0,
+                "payload": payload
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "create: {body}");
+    assert_eq!(body["results"][0]["status"], "applied", "{body}");
+
+    let (_, pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&token),
+        None,
+    )
+    .await;
+    let task = pull["changes"]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == json!(task_id.to_string()))
+        .unwrap_or_else(|| panic!("task in pull: {pull}"));
+    assert_eq!(task["deadline_at"], "2026-12-22T18:00:00Z", "{task}");
+    assert_eq!(task["reminder_at"], "2026-12-20T08:30:00Z", "{task}");
+    assert_eq!(task["location_name"], "Casa", "{task}");
+    assert_eq!(
+        task["attachment_url"], "https://example.test/parte.pdf",
+        "{task}"
+    );
+
+    // Invalid attachment URLs are rejected.
+    let (_, bad) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token),
+        Some(json!({
+            "device_id": device,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": ws_id,
+                "entity_type": "task",
+                "entity_id": Uuid::now_v7(),
+                "op_type": "create",
+                "base_version": 0,
+                "payload": { "title": "Bad", "attachment_url": "javascript:alert(1)" }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(bad["results"][0]["status"], "rejected", "{bad}");
+
+    // Explicit nulls clear the optional extras.
+    let (status, cleared) = json_req(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&token),
+        Some(json!({
+            "device_id": device,
+            "operations": [{
+                "operation_id": Uuid::now_v7(),
+                "workspace_id": ws_id,
+                "entity_type": "task",
+                "entity_id": task_id,
+                "op_type": "update",
+                "base_version": 1,
+                "payload": {
+                    "deadline_at": null,
+                    "reminder_at": null,
+                    "location_name": null,
+                    "attachment_url": null
+                }
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "clear: {cleared}");
+    assert_eq!(cleared["results"][0]["status"], "applied", "{cleared}");
+    let (_, pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&token),
+        None,
+    )
+    .await;
+    let task = pull["changes"]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == json!(task_id.to_string()))
+        .unwrap();
+    assert!(task["deadline_at"].is_null(), "{task}");
+    assert!(task["reminder_at"].is_null(), "{task}");
+    assert!(task["location_name"].is_null(), "{task}");
+    assert!(task["attachment_url"].is_null(), "{task}");
 }
 
 #[tokio::test]

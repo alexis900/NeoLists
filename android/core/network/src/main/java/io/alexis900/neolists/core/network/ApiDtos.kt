@@ -38,7 +38,8 @@ data class PreferencesDto(
     @SerialName("nav_tab_order") val navTabOrder: String = "tasks,habits,lists,spaces",
     @SerialName("hidden_nav_tabs") val hiddenNavTabs: String = "",
     @SerialName("nav_task_badge") val navTaskBadge: Boolean = true,
-    @SerialName("fab_position") val fabPosition: String = "right"
+    @SerialName("fab_position") val fabPosition: String = "right",
+    @SerialName("quick_add_actions") val quickAddActions: String = io.alexis900.neolists.core.model.QuickAddConfig.DEFAULT_WIRE
 )
 
 @Serializable
@@ -67,7 +68,8 @@ data class UpdatePreferencesRequestDto(
     @SerialName("nav_tab_order") val navTabOrder: String? = null,
     @SerialName("hidden_nav_tabs") val hiddenNavTabs: String? = null,
     @SerialName("nav_task_badge") val navTaskBadge: Boolean? = null,
-    @SerialName("fab_position") val fabPosition: String? = null
+    @SerialName("fab_position") val fabPosition: String? = null,
+    @SerialName("quick_add_actions") val quickAddActions: String? = null
 )
 
 @Serializable
@@ -313,7 +315,11 @@ data class TaskDto(
     @SerialName("deleted_at") val deletedAt: String? = null,
     @SerialName("label_ids") val labelIds: List<String> = emptyList(),
     @SerialName("parent_task_id") val parentTaskId: String? = null,
-    val recurrence: String? = null
+    val recurrence: String? = null,
+    @SerialName("deadline_at") val deadlineAt: String? = null,
+    @SerialName("reminder_at") val reminderAt: String? = null,
+    @SerialName("location_name") val locationName: String? = null,
+    @SerialName("attachment_url") val attachmentUrl: String? = null
 )
 
 @Serializable

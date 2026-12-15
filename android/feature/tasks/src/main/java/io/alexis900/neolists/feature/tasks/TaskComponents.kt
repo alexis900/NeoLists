@@ -61,6 +61,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -249,6 +250,7 @@ private fun PriorityBadge(priority: TaskPriority) {
 internal fun DueDateControls(
     dueAtMillis: Long?,
     defaultHour: Int = DUE_HOUR,
+    @StringRes labelRes: Int = R.string.task_due_label,
     onDueChange: (Long?) -> Unit
 ) {
     val zone = remember { ZoneId.systemDefault() }
@@ -276,7 +278,7 @@ internal fun DueDateControls(
             Text(
                 dueAtMillis?.let {
                     Instant.ofEpochMilli(it).atZone(zone).toLocalDate().format(dateFormatter)
-                } ?: stringResource(R.string.task_due_label)
+                } ?: stringResource(labelRes)
             )
         }
         OutlinedButton(

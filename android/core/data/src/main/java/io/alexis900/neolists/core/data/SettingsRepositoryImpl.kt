@@ -46,6 +46,8 @@ class SettingsRepositoryImpl @Inject constructor(
     override val navTaskBadgeFlow: Flow<Boolean> = sessionStore.navTaskBadgeFlow
     override val navTabOrderFlow: Flow<List<String>> = sessionStore.navTabOrderFlow
     override val fabPositionFlow: Flow<String> = sessionStore.fabPositionFlow
+    override val quickAddActionsFlow: Flow<List<io.alexis900.neolists.core.model.QuickAddActionPreference>> =
+        sessionStore.quickAddActionsFlow
     override val dayStartHourFlow: Flow<Int> = sessionStore.dayStartHourFlow
 
     override suspend fun setDefaultDueHour(hour: Int) {
@@ -130,6 +132,18 @@ class SettingsRepositoryImpl @Inject constructor(
         pushBestEffort()
     }
 
+    override suspend fun setQuickAddActions(
+        actions: List<io.alexis900.neolists.core.model.QuickAddActionPreference>
+    ) {
+        sessionStore.setQuickAddActionsRaw(io.alexis900.neolists.core.model.QuickAddConfig.format(actions))
+        pushBestEffort()
+    }
+
+    override suspend fun resetQuickAddActions() {
+        sessionStore.setQuickAddActionsRaw(io.alexis900.neolists.core.model.QuickAddConfig.DEFAULT_WIRE)
+        pushBestEffort()
+    }
+
     override suspend fun resetNavigationPreferences() {
         sessionStore.setNavTabOrder(listOf("tasks", "habits", "lists", "spaces"))
         sessionStore.setHiddenNavTabs(emptySet())
@@ -164,6 +178,11 @@ class SettingsRepositoryImpl @Inject constructor(
         sessionStore.setHiddenNavTabs(remote.hiddenNavTabs.split(',').map { it.trim() }.toSet())
         sessionStore.setNavTaskBadge(remote.navTaskBadge)
         sessionStore.setFabPosition(remote.fabPosition)
+        sessionStore.setQuickAddActionsRaw(
+            io.alexis900.neolists.core.model.QuickAddConfig.format(
+                io.alexis900.neolists.core.model.QuickAddConfig.parse(remote.quickAddActions)
+            )
+        )
     }
 
     private suspend fun pushBestEffort() {
@@ -188,7 +207,12 @@ class SettingsRepositoryImpl @Inject constructor(
                     navTabOrder = sessionStore.getNavTabOrder().joinToString(","),
                     hiddenNavTabs = sessionStore.getHiddenNavTabs().joinToString(","),
                     navTaskBadge = sessionStore.getNavTaskBadge(),
-                    fabPosition = sessionStore.getFabPosition()
+                    fabPosition = sessionStore.getFabPosition(),
+                    quickAddActions = io.alexis900.neolists.core.model.QuickAddConfig.format(
+                        io.alexis900.neolists.core.model.QuickAddConfig.parse(
+                            sessionStore.getQuickAddActionsRaw()
+                        )
+                    )
                 )
             )
         }

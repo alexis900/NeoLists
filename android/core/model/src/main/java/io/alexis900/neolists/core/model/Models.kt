@@ -146,7 +146,11 @@ data class Task(
     val labelIds: List<String> = emptyList(),
     val parentTaskId: String? = null,
     val recurrence: TaskRecurrence? = null,
-    val deletedAtMillis: Long? = null
+    val deletedAtMillis: Long? = null,
+    val deadlineAtMillis: Long? = null,
+    val reminderAtMillis: Long? = null,
+    val locationName: String? = null,
+    val attachmentUrl: String? = null
 )
 
 /** A workspace-scoped tag that can be attached to tasks. */

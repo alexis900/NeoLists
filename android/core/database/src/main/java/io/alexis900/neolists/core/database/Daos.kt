@@ -166,7 +166,7 @@ interface TaskDao {
         SELECT * FROM tasks
         WHERE deletedAtMillis IS NULL
           AND status = 'open'
-          AND dueAtMillis IS NOT NULL
+          AND (dueAtMillis IS NOT NULL OR reminderAtMillis IS NOT NULL)
         """
     )
     suspend fun openWithDueAt(): List<TaskEntity>

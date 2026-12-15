@@ -94,6 +94,7 @@ class SessionStore @Inject constructor(
     private val keyNavTaskBadge = booleanPreferencesKey("nav_task_badge_v1")
     private val keyNavTabOrder = stringPreferencesKey("nav_tab_order_v1")
     private val keyFabPosition = stringPreferencesKey("fab_position_v1")
+    private val keyQuickAddActions = stringPreferencesKey("quick_add_actions_v1")
 
     /** Session decrypted after BiometricPrompt.CryptoObject in this process. */
     private val unlockedSession = MutableStateFlow<StoredSession?>(null)
@@ -343,6 +344,20 @@ class SessionStore @Inject constructor(
 
     val fabPositionFlow: Flow<String> = context.authDataStore.data.map { prefs ->
         normalizeFabPosition(prefs[keyFabPosition])
+    }
+
+    val quickAddActionsFlow: Flow<List<io.alexis900.neolists.core.model.QuickAddActionPreference>> =
+        context.authDataStore.data.map { prefs ->
+            io.alexis900.neolists.core.model.QuickAddConfig.parse(prefs[keyQuickAddActions])
+        }
+
+    suspend fun getQuickAddActionsRaw(): String =
+        context.authDataStore.data.first()[keyQuickAddActions]
+            ?.takeIf { it.isNotBlank() }
+            ?: io.alexis900.neolists.core.model.QuickAddConfig.DEFAULT_WIRE
+
+    suspend fun setQuickAddActionsRaw(raw: String) {
+        context.authDataStore.edit { prefs -> prefs[keyQuickAddActions] = raw }
     }
 
     suspend fun getFabPosition(): String =

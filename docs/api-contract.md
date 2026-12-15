@@ -185,7 +185,11 @@ Máximo 100 operaciones.
         "position": 1000.0,
         "label_ids": ["0193c0..."],
         "parent_task_id": null,
-        "recurrence": null
+        "recurrence": null,
+        "deadline_at": "2026-12-08T18:00:00Z",
+        "reminder_at": "2026-12-06T17:30:00Z",
+        "location_name": "Farmacia del centro",
+        "attachment_url": "https://example.test/receta.pdf"
       }
     },
     {
@@ -225,8 +229,10 @@ Estados por operación:
 - `rejected`: error de autorización (`WORKSPACE_ACCESS_REVOKED`, `INSUFFICIENT_ROLE`), padre
   inválido (`LIST_NOT_FOUND`) o validación (`VALIDATION_ERROR`). No se reintenta a ciegas.
 
-Los campos anulables (`due_at`, `assigned_to_user_id`, `archived_at`, `quantity_text`, `category`)
-se limpian con `null` explícito; omitirlos deja el valor actual.
+Los campos anulables (`due_at`, `assigned_to_user_id`, `deadline_at`, `reminder_at`,
+`location_name`, `attachment_url`, `archived_at`, `quantity_text`, `category`) se limpian con `null`
+explícito; omitirlos deja el valor actual. `location_name` admite hasta 200 caracteres imprimibles y
+`attachment_url` debe ser una URL `http(s)` de hasta 2048 caracteres sin espacios.
 
 ### `GET /v1/sync/events` (SSE)
 
@@ -264,6 +270,8 @@ Devuelve deltas de todos los workspaces con membresía activa (`server_seq > cur
 - **Subtareas:** `parent_task_id` en el mismo workspace, un solo nivel; borrar el padre genera
   tombstones con nuevo `server_seq`.
 - **Recurrencia:** `daily`, `weekdays`, `weekly`, `monthly`, `yearly`; requiere `due_at`.
+- **Campos extra:** `deadline_at` (fecha límite distinta de `due_at`), `reminder_at` (instante del
+  recordatorio; el cliente usa `due_at` si falta) y `location_name`/`attachment_url`.
 - **Hábitos:** entidades propias, ver [Hábitos](#hábitos).
 - **Cursor antiguo:** si el cursor queda por debajo del suelo de compactación (retención de
   tombstones de 90 días), devuelve `full_resync_required: true` y `next_cursor` con ese suelo. El
@@ -352,7 +360,11 @@ periodo no puede pasar de un año.
   (`today | all | calendar`), `accent_color` (`system | coral | emerald | blue | indigo | violet | amber | rose | teal`),
   `relative_dates` (booleano, `true` por defecto), `day_start_hour` (0–23, `0` por defecto),
   `nav_tab_order` (permutación de `tasks,habits,lists,spaces`), `hidden_nav_tabs` (subconjunto
-  separado por comas) y `nav_task_badge` (booleano, `true` por defecto).
+  separado por comas), `nav_task_badge` (booleano, `true` por defecto), `fab_position`
+  (`left | center | right`, `right` por defecto) y `quick_add_actions` (pares `acción:0|1`
+  separados por comas, con todas las acciones una sola vez y en orden). Acciones:
+  `space`, `assignee`, `priority`, `date`, `reminder`, `labels`, `deadline`, `location`,
+  `attachment`.
 
 ## Administración web
 

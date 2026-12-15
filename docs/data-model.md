@@ -87,8 +87,10 @@ enlace o código), `role` (`admin | member | viewer`; nunca `owner`), `token_has
 `id`, `workspace_id`, `created_by_user_id`, `assigned_to_user_id` (miembro activo),
 `parent_task_id`, `recurrence` (`daily | weekdays | weekly | monthly | yearly`, requiere `due_at`),
 `updated_by_user_id`, `title` (1..300), `notes` (≤10 000), `status` (`open | completed`),
-`priority` (`none | low | medium | high`), `due_at`, `completed_at`, `completed_by_user_id`,
-`position`, `version`, `server_seq`, `created_at`, `updated_at`, `deleted_at`.
+`priority` (`none | low | medium | high`), `due_at`, `deadline_at`, `reminder_at`,
+`location_name` (≤200), `attachment_url` (URL `http(s)` ≤2048), `completed_at`,
+`completed_by_user_id`, `position`, `version`, `server_seq`, `created_at`, `updated_at`,
+`deleted_at`.
 
 - **Subtareas:** una tarea con `parent_task_id` es subtarea. Solo un nivel: una subtarea no puede
   tener subtareas y una tarea con subtareas no puede convertirse en subtarea. Borrar el padre

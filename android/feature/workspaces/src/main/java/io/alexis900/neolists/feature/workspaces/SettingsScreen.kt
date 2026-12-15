@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Info
@@ -51,6 +52,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.alexis900.neolists.core.model.AppLanguage
 import io.alexis900.neolists.core.model.DateFormat
+import io.alexis900.neolists.core.model.QuickAddActionPreference
 import io.alexis900.neolists.core.model.DefaultTaskView
 import io.alexis900.neolists.core.model.TimeFormat
 import io.alexis900.neolists.core.model.WeekStart
@@ -59,6 +61,7 @@ internal enum class SettingsSection(@StringRes val titleRes: Int) {
     ACCOUNT(R.string.settings_account),
     PREFERENCES(R.string.settings_preferences),
     NAVIGATION(R.string.settings_navigation),
+    QUICK_ADD(R.string.settings_quick_add_title),
     REMINDERS(R.string.settings_reminders),
     SECURITY(R.string.settings_security),
     ABOUT(R.string.settings_about),
@@ -119,6 +122,9 @@ fun SettingsScreen(
     fabPosition: String,
     onFabPositionChange: (String) -> Unit,
     onResetNavigation: () -> Unit,
+    quickAddActions: List<QuickAddActionPreference>,
+    onQuickAddActionsChange: (List<QuickAddActionPreference>) -> Unit,
+    onResetQuickAddActions: () -> Unit,
     relativeDates: Boolean,
     onRelativeDatesChange: (Boolean) -> Unit,
     dayStartHour: Int,
@@ -254,6 +260,12 @@ fun SettingsScreen(
                 onResetNavigation = onResetNavigation,
                 modifier = modifier
             )
+            SettingsSection.QUICK_ADD -> QuickAddSection(
+                quickAddActions = quickAddActions,
+                onQuickAddActionsChange = onQuickAddActionsChange,
+                onResetQuickAddActions = onResetQuickAddActions,
+                modifier = modifier
+            )
             SettingsSection.REMINDERS -> RemindersSection(
                 reminderRepeatMinutes = reminderRepeatMinutes,
                 onReminderRepeatChange = onReminderRepeatChange,
@@ -354,6 +366,14 @@ private fun SettingsMenu(
                 title = stringResource(R.string.settings_navigation),
                 subtitle = stringResource(R.string.settings_navigation_summary),
                 onClick = { onOpen(SettingsSection.NAVIGATION) }
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Rounded.Add,
+                title = stringResource(R.string.settings_quick_add_title),
+                subtitle = stringResource(R.string.settings_quick_add_summary),
+                onClick = { onOpen(SettingsSection.QUICK_ADD) }
             )
         }
         item {

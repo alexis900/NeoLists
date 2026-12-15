@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.43.0
+
+### Added
+
+- **Ajustes → Añadir rápido**: vista previa de la tarjeta de nueva tarea, activación y
+  reordenación de acciones (espacio, responsable, prioridad, fecha y repetición, recordatorio,
+  etiquetas, fecha límite, ubicación y adjunto), con restauración de valores predeterminados.
+- **Fecha límite, ubicación y adjunto** en las tareas, con sincronización completa (backend,
+  modelo local, recordatorios y detalle de tarea). El adjunto se guarda como enlace http(s) y la
+  ubicación como texto.
+- Preferencia sincronizada `quick_add_actions` por usuario, además de la persistencia local.
+
 ## 0.42.0
 
 ### Added

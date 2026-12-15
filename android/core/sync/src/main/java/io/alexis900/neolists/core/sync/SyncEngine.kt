@@ -342,7 +342,7 @@ class SyncEngine @Inject constructor(
                 if (tasksToUpsert.isNotEmpty()) {
                     taskDao.upsertAll(tasksToUpsert)
                     tasksToUpsert.forEach {
-                        reminderScheduler.refresh(it.id, it.dueAtMillis, it.status, it.deletedAtMillis)
+                        reminderScheduler.refresh(it.id, it.reminderAtMillis ?: it.dueAtMillis, it.status, it.deletedAtMillis)
                     }
                 }
 
@@ -448,7 +448,7 @@ class SyncEngine @Inject constructor(
                 val dto = json.decodeFromJsonElement<TaskDto>(serverEntity)
                 val entity = dto.toEntity()
                 taskDao.upsert(entity)
-                reminderScheduler.refresh(entity.id, entity.dueAtMillis, entity.status, entity.deletedAtMillis)
+                reminderScheduler.refresh(entity.id, entity.reminderAtMillis ?: entity.dueAtMillis, entity.status, entity.deletedAtMillis)
             }
             "list" -> {
                 val dto = json.decodeFromJsonElement<TaskListDto>(serverEntity)
@@ -557,7 +557,11 @@ private fun TaskDto.toEntity(): TaskEntity = TaskEntity(
     localSyncState = LocalSyncState.SYNCED.name,
     labelIds = encodeLabelIds(labelIds),
     parentTaskId = parentTaskId,
-    recurrence = recurrence
+    recurrence = recurrence,
+    deadlineAtMillis = deadlineAt?.let(::parseIsoMillis),
+    reminderAtMillis = reminderAt?.let(::parseIsoMillis),
+    locationName = locationName,
+    attachmentUrl = attachmentUrl
 )
 
 private fun LabelDto.toEntity(): LabelEntity = LabelEntity(

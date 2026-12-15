@@ -284,4 +284,53 @@ class SyncDtoContractTest {
         assertThat(reminder.days).containsExactly(1, 3, 5).inOrder()
         assertThat(reminder.enabled).isTrue()
     }
+
+    @Test
+    fun `parses task deadline reminder location and attachment`() {
+        val raw = """
+            {
+              "cursor": 10,
+              "next_cursor": 42,
+              "has_more": false,
+              "full_resync_required": false,
+              "revoked_workspace_ids": [],
+              "changes": {
+                "workspaces": [],
+                "workspace_members": [],
+                "tasks": [
+                  {
+                    "id": "0193b200-0000-7000-8000-000000000002",
+                    "workspace_id": "0193a000-0000-7000-8000-000000000003",
+                    "created_by_user_id": "0193u100-0000-7000-8000-000000000004",
+                    "updated_by_user_id": "0193u200-0000-7000-8000-000000000005",
+                    "title": "Llamar al fontanero",
+                    "notes": "",
+                    "status": "open",
+                    "priority": "high",
+                    "due_at": "2026-12-20T09:00:00Z",
+                    "deadline_at": "2026-12-22T18:00:00Z",
+                    "reminder_at": "2026-12-20T08:30:00Z",
+                    "location_name": "Casa",
+                    "attachment_url": "https://example.test/parte.pdf",
+                    "position": 100.0,
+                    "version": 1,
+                    "server_seq": 40,
+                    "created_at": "2026-12-06T00:00:00Z",
+                    "updated_at": "2026-12-06T00:10:00Z"
+                  }
+                ],
+                "lists": [],
+                "list_items": []
+              }
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<SyncPullResponseDto>(raw)
+        val task = parsed.changes.tasks.single()
+        assertThat(task.dueAt).isEqualTo("2026-12-20T09:00:00Z")
+        assertThat(task.deadlineAt).isEqualTo("2026-12-22T18:00:00Z")
+        assertThat(task.reminderAt).isEqualTo("2026-12-20T08:30:00Z")
+        assertThat(task.locationName).isEqualTo("Casa")
+        assertThat(task.attachmentUrl).isEqualTo("https://example.test/parte.pdf")
+    }
 }

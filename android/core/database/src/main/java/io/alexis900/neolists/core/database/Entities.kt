@@ -115,7 +115,11 @@ data class TaskEntity(
     val localSyncState: String,
     @ColumnInfo(defaultValue = "''") val labelIds: String = "",
     val parentTaskId: String? = null,
-    val recurrence: String? = null
+    val recurrence: String? = null,
+    val deadlineAtMillis: Long? = null,
+    val reminderAtMillis: Long? = null,
+    val locationName: String? = null,
+    val attachmentUrl: String? = null
 ) {
     fun toDomain(): Task = Task(
         id = id,
@@ -136,7 +140,11 @@ data class TaskEntity(
         labelIds = decodeLabelIds(labelIds),
         parentTaskId = parentTaskId,
         recurrence = TaskRecurrence.fromWire(recurrence),
-        deletedAtMillis = deletedAtMillis
+        deletedAtMillis = deletedAtMillis,
+        deadlineAtMillis = deadlineAtMillis,
+        reminderAtMillis = reminderAtMillis,
+        locationName = locationName,
+        attachmentUrl = attachmentUrl
     )
 }
 

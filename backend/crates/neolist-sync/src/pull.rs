@@ -274,7 +274,8 @@ pub async fn pull_deltas(
         SELECT id, workspace_id, created_by_user_id, assigned_to_user_id, parent_task_id,
                recurrence, updated_by_user_id,
                title, notes, status, priority, due_at, completed_at, completed_by_user_id,
-               position, version, server_seq, created_at, updated_at, deleted_at
+               position, version, server_seq, created_at, updated_at, deleted_at,
+               deadline_at, reminder_at, location_name, attachment_url
         FROM tasks
         WHERE workspace_id = ANY($1) AND server_seq > $2 AND server_seq <= $3
         ORDER BY server_seq ASC

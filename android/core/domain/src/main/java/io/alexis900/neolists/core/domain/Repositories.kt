@@ -120,6 +120,7 @@ interface SettingsRepository {
     val navTaskBadgeFlow: Flow<Boolean>
     val navTabOrderFlow: Flow<List<String>>
     val fabPositionFlow: Flow<String>
+    val quickAddActionsFlow: Flow<List<io.alexis900.neolists.core.model.QuickAddActionPreference>>
     val dayStartHourFlow: Flow<Int>
 
     suspend fun setDefaultDueHour(hour: Int)
@@ -141,6 +142,8 @@ interface SettingsRepository {
     suspend fun setNavTabOrder(order: List<String>)
     suspend fun setFabPosition(position: String)
     suspend fun resetNavigationPreferences()
+    suspend fun setQuickAddActions(actions: List<io.alexis900.neolists.core.model.QuickAddActionPreference>)
+    suspend fun resetQuickAddActions()
     suspend fun setDayStartHour(hour: Int)
 
     /** Pulls the server preferences into the local cache. */
@@ -217,7 +220,11 @@ interface TaskRepository {
         assignedToUserId: String? = null,
         labelIds: List<String> = emptyList(),
         parentTaskId: String? = null,
-        recurrence: TaskRecurrence? = null
+        recurrence: TaskRecurrence? = null,
+        deadlineAtMillis: Long? = null,
+        reminderAtMillis: Long? = null,
+        locationName: String? = null,
+        attachmentUrl: String? = null
     ): Result<String>
 
     suspend fun toggleTaskCompleted(taskId: String): Result<Unit>
@@ -233,7 +240,11 @@ interface TaskRepository {
         dueAtMillis: Long?,
         assignedToUserId: String?,
         labelIds: List<String> = emptyList(),
-        recurrence: TaskRecurrence? = null
+        recurrence: TaskRecurrence? = null,
+        deadlineAtMillis: Long? = null,
+        reminderAtMillis: Long? = null,
+        locationName: String? = null,
+        attachmentUrl: String? = null
     ): Result<Unit>
 
     suspend fun deleteTask(taskId: String): Result<Unit>
