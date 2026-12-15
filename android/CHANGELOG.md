@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.37.4
+
+### Changed
+
+- El interruptor de **CAs instaladas por el usuario** en Ajustes → Cuenta se mueve al modal de
+  *Cambiar servidor*, junto a la URL.
+
 ## 0.37.3
 
 ### Changed
