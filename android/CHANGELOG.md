@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.37.3
+
+### Changed
+
+- Al configurar o cambiar el servidor se comprueba primero que `GET /v1/meta` responde como
+  `neolist-server` (con versión y tamaño de lote válidos) antes de aceptar la URL; si no responde
+  o no es NeoList se muestra el error y no se guarda. En *Cambiar servidor* la sesión actual solo se
+  cierra tras validar el nuevo host.
+
 ## 0.37.2
 
 ### Fixed

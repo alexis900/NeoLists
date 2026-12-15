@@ -23,4 +23,5 @@
     <string name="setup_invalid_url">Esa dirección de servidor no es válida</string>
     <string name="setup_trust_user_ca">Aceptar CAs instaladas por el usuario</string>
     <string name="setup_trust_user_ca_body">Permite la CA interna de un servidor local (homelab). Desactívalo si el servidor usa un certificado público.</string>
+    <string name="setup_unreachable">No se pudo verificar el servidor. Comprueba la URL, la conexión y que sea un servidor NeoList.</string>
 </resources>

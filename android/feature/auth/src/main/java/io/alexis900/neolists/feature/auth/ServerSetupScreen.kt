@@ -74,9 +74,13 @@ class ServerSetupViewModel @Inject constructor(
             _uiState.value = ServerSetupUiState(saving = true)
             authRepository.setConfiguredServerUrl(rawUrl).fold(
                 onSuccess = { _uiState.value = ServerSetupUiState(savedUrl = it) },
-                onFailure = {
+                onFailure = { error ->
                     _uiState.value = ServerSetupUiState(
-                        error = it.message ?: context.getString(R.string.setup_invalid_url)
+                        error = if (error is IllegalArgumentException) {
+                            context.getString(R.string.setup_invalid_url)
+                        } else {
+                            context.getString(R.string.setup_unreachable)
+                        }
                     )
                 }
             )

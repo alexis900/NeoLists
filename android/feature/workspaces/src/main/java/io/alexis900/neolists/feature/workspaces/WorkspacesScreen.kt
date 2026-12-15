@@ -420,7 +420,13 @@ class WorkspacesViewModel @Inject constructor(
             authRepository.changeServer(url).fold(
                 onSuccess = { onResult(null) },
                 onFailure = {
-                    onResult(it.message ?: context.getString(R.string.settings_change_server_failed))
+                    onResult(
+                        if (it is IllegalArgumentException) {
+                            it.message ?: context.getString(R.string.settings_change_server_failed)
+                        } else {
+                            context.getString(R.string.settings_change_server_failed)
+                        }
+                    )
                 }
             )
         }
