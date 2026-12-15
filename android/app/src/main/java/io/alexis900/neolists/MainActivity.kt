@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -144,15 +145,16 @@ class MainViewModel @Inject constructor(
      * If the event channel is unavailable it falls back to polling every 5 s.
      */
     suspend fun runRealtimeSync() {
-        syncRepository.triggerSyncNow()
         while (true) {
+            val session = sessionStore.getStoredSession()
+            if (session == null || session.isExpired) return
+            syncRepository.triggerSyncNow()
             try {
                 syncEvents.events().collect { syncRepository.triggerSyncNow() }
             } catch (_: Throwable) {
                 // Reconnect below.
             }
             kotlinx.coroutines.delay(2_000)
-            syncRepository.triggerSyncNow()
         }
     }
 
@@ -318,7 +320,9 @@ class MainViewModel @Inject constructor(
     }
 
     fun clearInvalidatedSession() {
-        viewModelScope.launch { sessionStore.clearSession() }
+        // The biometric key is gone, so nothing can decrypt the old session:
+        // wipe its local data, caches and notifications as on sign-out.
+        viewModelScope.launch { authRepository.logout() }
     }
 
     fun setBiometricTimeout(seconds: Int) {
@@ -365,6 +369,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE
+        )
         handleIntent(intent)
         requestLocalNetworkPermissionIfNeeded()
         enableEdgeToEdge()
@@ -470,7 +478,9 @@ private fun NeoListRoot(
     val dateFormat by viewModel.dateFormat.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
     val foregroundLifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(foregroundLifecycleOwner) {
+    val signedInNow = rootState is AppRootState.SignedIn
+    LaunchedEffect(foregroundLifecycleOwner, signedInNow) {
+        if (!signedInNow) return@LaunchedEffect
         foregroundLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 viewModel.runRealtimeSync()
@@ -486,6 +496,9 @@ private fun NeoListRoot(
     val context = LocalContext.current
     val activity = context as? FragmentActivity
     val biometricReady = remember(context) { biometricAvailable(context) }
+    LaunchedEffect(signedInNow) {
+        if (!signedInNow) TaskWidgetProvider.refresh(context)
+    }
     var editingServer by rememberSaveable { mutableStateOf(false) }
     val sessionUserId = (rootState as? AppRootState.SignedIn)?.session?.userId
     LaunchedEffect(foregroundLifecycleOwner, sessionUserId) {
@@ -526,6 +539,7 @@ private fun NeoListRoot(
                         biometricTimeoutSeconds * 1000L
                     ) {
                         viewModel.lockSession()
+                        TaskWidgetProvider.refresh(context)
                     }
                     backgroundedAt = null
                 }

@@ -17,4 +17,6 @@
     <string name="notification_channel_habits_desc">Alerts to record your habits</string>
 
     <string name="notification_habit_text">Time to record your progress</string>
+    <string name="notification_private_title">NeoList</string>
+    <string name="notification_private_text">Tienes un recordatorio</string>
 </resources>

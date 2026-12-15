@@ -52,6 +52,7 @@ impl MailGateway {
     ) -> Result<Self, reqwest::Error> {
         let mut builder = reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
+            .redirect(reqwest::redirect::Policy::none())
             .danger_accept_invalid_certs(insecure_tls);
         if let Some(pem) = ca_cert_pem.as_ref() {
             builder = builder.add_root_certificate(reqwest::Certificate::from_pem(pem)?);

@@ -204,10 +204,16 @@ internal fun AboutSection(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            val text = runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull()
-            if (text != null) onRestore(text)
+            val text = readBoundedBackup(context, uri)
+            if (text != null) {
+                onRestore(text)
+            } else {
+                android.widget.Toast.makeText(
+                    context,
+                    R.string.settings_restore_failed,
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
     Column(
@@ -471,3 +477,23 @@ private fun conflictReasonLabel(reason: String): String = when (reason) {
     "entity_already_exists" -> stringResource(R.string.settings_conflict_exists)
     else -> reason
 }
+
+
+private const val MAX_BACKUP_BYTES = 5 * 1024 * 1024
+
+private fun readBoundedBackup(context: android.content.Context, uri: android.net.Uri): String? =
+    runCatching {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > MAX_BACKUP_BYTES) return null
+                output.write(buffer, 0, read)
+            }
+            output.toString(Charsets.UTF_8.name())
+        }
+    }.getOrNull()

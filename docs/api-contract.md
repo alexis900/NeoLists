@@ -47,9 +47,11 @@ Crea usuario, identidad local, workspace personal, dispositivo y refresh inicial
 }
 ```
 
-El registro puede estar cerrado por `registration_mode = "invite_only"` y desaparece por completo con
-`auth_mode = "neoid"`, que responde `403 LOCAL_AUTH_DISABLED` (igual que `POST /v1/auth/login`). Con
-`auth_mode = "local"` se rechaza `POST /v1/auth/neoid/exchange` con `403 NEODID_DISABLED`.
+El registro puede estar cerrado por `registration_mode = "invite_only"`: además de rechazar
+`register`, `POST /v1/auth/neoid/exchange` solo permite identidades ya enlazadas o emails activos
+existentes (no autoaprovisiona cuentas nuevas). Con `auth_mode = "neoid"` el registro y el login
+local desaparecen (`403 LOCAL_AUTH_DISABLED`). Con `auth_mode = "local"` se rechaza
+`POST /v1/auth/neoid/exchange` con `403 NEODID_DISABLED`.
 
 ### `POST /v1/auth/login`
 
@@ -65,7 +67,8 @@ Rota el refresh opaco y detecta reutilización por familia.
 
 ### `POST /v1/auth/logout`
 
-Revoca las sesiones de refresco del dispositivo actual. `204`.
+Revoca el dispositivo indicado y todas sus sesiones de refresco; los access tokens de ese
+dispositivo dejan de servir inmediatamente (`401 SESSION_REVOKED`). `204`.
 
 ### `GET /v1/devices` · `DELETE /v1/devices/{device_id}`
 
@@ -119,9 +122,16 @@ Al agotar el cupo responden `429` con `Retry-After` en segundos:
 | `POST /v1/auth/login`, `/v1/auth/register`, `/v1/auth/neoid/exchange` | 10/min |
 | `POST /v1/auth/refresh` | 30/min |
 | `POST /v1/invitations/accept` | 10/min |
-| `POST /v1/sync/push` | 300/min |
+| `POST /v1/sync/push`, `GET /v1/sync/pull` | 300/min |
+| `GET /v1/sync/events` | 30/min |
+| `GET /v1/auth/avatar` y avatares de miembros | 120/min |
+| `POST /v1/workspaces/{id}/invitations` | 30/min |
+| `POST /admin/api/login` | 10/min |
+| `GET /readyz` | 120/min |
 
-El resto, incluidas las lecturas y `/v1/auth/avatar`, no tiene límite propio.
+Las rutas anónimas se agrupan siempre por IP verificada (no por un `Authorization` arbitrario). Solo
+se confía en `X-Forwarded-For` cuando el peer pertenece a `NEOLIST_TRUSTED_PROXIES`; si no, se usa la
+IP del socket y se normaliza la cabecera para auditoría. El resto de lecturas no tiene límite propio.
 
 ## Workspaces, miembros e invitaciones
 
@@ -346,8 +356,9 @@ periodo no puede pasar de un año.
 
 Servidas por el mismo binario bajo `/admin`. Requieren `NEOLIST_ADMIN_TOKEN` (env o `[admin] token`);
 sin él responden `404`. Tras `POST /admin/api/login` con `{"token":"..."}` se emite una cookie de
-sesión `neolist_admin` (`HttpOnly`, `SameSite=Strict`, 12 h), que el resto de rutas exige. El login
-comparte el límite de intentos de `/v1/auth/login`.
+sesión `neolist_admin` (`HttpOnly`, `Secure`, `SameSite=Strict`, 12 h), que el resto de rutas exige.
+Las mutaciones rechazan peticiones con `Origin`/`Sec-Fetch-Site` de otro origen con
+`403 CROSS_ORIGIN_REQUEST`. El login comparte el límite de intentos de `/v1/auth/login`.
 
 | Ruta | Efecto |
 |---|---|
@@ -367,7 +378,7 @@ comparte el límite de intentos de `/v1/auth/login`.
 | `GET /healthz` | Liveness `200` |
 | `GET /readyz` | Readiness con ping a PostgreSQL (`200`/`503`) |
 | `GET /v1/meta` | `service`, `version`, proveedores de auth habilitados por `auth_mode` y tamaño máximo de push |
-| `GET /metrics` | Texto Prometheus: peticiones, resultados de push, caché de avatares, tareas y secuencia de sync |
+| `GET /metrics` | Texto Prometheus (peticiones, push, avatares, tareas, sync); requiere `Authorization: Bearer <NEOLIST_METRICS_TOKEN>` y responde `404` si no está configurado |
 
 > `GET /v1/meta` es público y no incluye la configuración OIDC: `issuer`, `client_id`, `redirect_uri`
 > y `scopes` solo viven en `GET /v1/auth/neoid/config`, que la app necesita antes de iniciar sesión.

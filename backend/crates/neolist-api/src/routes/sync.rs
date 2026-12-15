@@ -1,4 +1,8 @@
-use std::{collections::HashSet, convert::Infallible};
+use std::{
+    collections::HashSet,
+    convert::Infallible,
+    time::{Duration, Instant},
+};
 
 use axum::{
     extract::{Query, State},
@@ -8,7 +12,10 @@ use axum::{
 use neolist_domain::{SyncOpResult, SyncOperationInput, SyncPullResponse};
 use neolist_sync::{process_push_batch, pull_deltas};
 use serde::{Deserialize, Serialize};
-use tokio_stream::{wrappers::BroadcastStream, Stream, StreamExt};
+use tokio_stream::{
+    wrappers::{BroadcastStream, IntervalStream},
+    Stream, StreamExt,
+};
 use uuid::Uuid;
 
 use crate::{
@@ -64,11 +71,25 @@ pub async fn push(
         )));
     }
 
-    let workspace_ids: HashSet<Uuid> = req.operations.iter().map(|op| op.workspace_id).collect();
-    let out = process_push_batch(&state.pool, auth.user_id, auth.device_id, req.operations).await?;
+    let operations = req.operations;
+    let out = process_push_batch(
+        &state.pool,
+        auth.user_id,
+        auth.device_id,
+        operations.clone(),
+    )
+    .await?;
     for result in &out.results {
         state.metrics.record_push(result.status.as_str());
     }
+    // Only notify workspaces where something was accepted; rejected or foreign
+    // workspace ids must not fan out SSE events.
+    let workspace_ids: HashSet<Uuid> = operations
+        .iter()
+        .zip(out.results.iter())
+        .filter(|(_, result)| result.status.as_str() != "rejected")
+        .map(|(op, _)| op.workspace_id)
+        .collect();
     for workspace_id in workspace_ids {
         let _ = state.sync_events.send(SyncEvent { workspace_id });
     }
@@ -85,33 +106,55 @@ pub async fn events(
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let pool = state.pool.clone();
     let user_id = auth.user_id;
-    let stream = BroadcastStream::new(state.sync_events.subscribe())
+    let device_id = auth.device_id;
+    let remaining = (auth.expires_at - chrono::Utc::now())
+        .to_std()
+        .unwrap_or_default()
+        .min(Duration::from_secs(15 * 60));
+    let deadline = Instant::now() + remaining;
+    let ticks =
+        IntervalStream::new(tokio::time::interval(Duration::from_secs(30))).map(|_| Err(()));
+    let events = BroadcastStream::new(state.sync_events.subscribe())
+        .map(|item| match item {
+            Ok(event) => Ok(Some(event)),
+            Err(_) => Ok(None),
+        })
+        .merge(ticks)
+        .take_while(move |_| Instant::now() < deadline);
+    let stream = events
         .then(move |item| {
             let pool = pool.clone();
             async move {
-                let event = match item {
-                    Ok(event) => event,
+                match item {
+                    Err(()) => None,
                     // The slow client missed events; tell it to pull immediately.
-                    Err(_) => return Some(Ok(Event::default().event("sync").data("lagged"))),
-                };
-                let is_member: Option<i64> = sqlx::query_scalar(
-                    r#"
-                SELECT 1::bigint FROM workspace_members
-                WHERE workspace_id = $1 AND user_id = $2
-                  AND status = 'active' AND deleted_at IS NULL
-                "#,
-                )
-                .bind(event.workspace_id)
-                .bind(user_id)
-                .fetch_optional(&pool)
-                .await
-                .ok()
-                .flatten();
-                is_member.map(|_| {
-                    Ok(Event::default()
-                        .event("sync")
-                        .data(event.workspace_id.to_string()))
-                })
+                    Ok(None) => Some(Ok(Event::default().event("sync").data("lagged"))),
+                    Ok(Some(event)) => {
+                        let allowed: Option<i64> = sqlx::query_scalar(
+                            r#"
+                        SELECT 1::bigint
+                        FROM workspace_members wm
+                        JOIN users u ON u.id = $2 AND u.status = 'active'
+                        JOIN devices d ON d.id = $3 AND d.user_id = u.id
+                            AND d.revoked_at IS NULL
+                        WHERE wm.workspace_id = $1 AND wm.user_id = $2
+                          AND wm.status = 'active' AND wm.deleted_at IS NULL
+                        "#,
+                        )
+                        .bind(event.workspace_id)
+                        .bind(user_id)
+                        .bind(device_id)
+                        .fetch_optional(&pool)
+                        .await
+                        .ok()
+                        .flatten();
+                        allowed.map(|_| {
+                            Ok(Event::default()
+                                .event("sync")
+                                .data(event.workspace_id.to_string()))
+                        })
+                    }
+                }
             }
         })
         .filter_map(|item| item);

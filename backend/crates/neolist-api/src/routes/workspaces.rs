@@ -95,11 +95,24 @@ pub async fn list_workspaces(
     Ok(Json(WorkspacesResponse { workspaces }))
 }
 
+fn validate_icon_key(icon_key: &str) -> Result<(), ApiError> {
+    if icon_key.is_empty()
+        || icon_key.chars().count() > 40
+        || icon_key
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(ApiError::validation("icon_key is invalid"));
+    }
+    Ok(())
+}
+
 pub async fn create_workspace(
     State(state): State<AppState>,
     auth: AuthUser,
     Json(req): Json<CreateWorkspaceRequest>,
 ) -> Result<(StatusCode, Json<WorkspaceSummary>), ApiError> {
+    validate_icon_key(&req.icon_key)?;
     let id = req.id.unwrap_or_else(Uuid::now_v7);
     let ws =
         create_shared_workspace(&state.pool, auth.user_id, id, &req.name, &req.icon_key).await?;
@@ -133,6 +146,9 @@ pub async fn update_workspace_details(
     Path(workspace_id): Path<Uuid>,
     Json(req): Json<UpdateWorkspaceRequest>,
 ) -> Result<Json<WorkspaceSummary>, ApiError> {
+    if let Some(icon_key) = req.icon_key.as_deref() {
+        validate_icon_key(icon_key)?;
+    }
     let ws = update_workspace(
         &state.pool,
         auth.user_id,
@@ -458,6 +474,7 @@ pub async fn purge_workspace(
                 WHERE h.id = c.habit_id
                   AND h.workspace_id = $1
                   AND h.owner_user_id = $2
+                  AND c.user_id = $2
                   AND c.deleted_at IS NULL
                 "#,
             )
@@ -474,6 +491,7 @@ pub async fn purge_workspace(
                 WHERE h.id = r.habit_id
                   AND h.workspace_id = $1
                   AND h.owner_user_id = $2
+                  AND r.user_id = $2
                   AND r.deleted_at IS NULL
                 "#,
             )

@@ -57,8 +57,11 @@ interface AuthRepository {
 
     suspend fun linkedAuthProviders(): Result<List<String>>
 
-    /** Points the current session at another URL for the same backend. */
-    suspend fun changeServer(raw: String): Result<UserSession>
+    /**
+     * Switches to another server URL. Existing credentials and local data are
+     * never sent to the new host; the user must sign in again.
+     */
+    suspend fun changeServer(raw: String): Result<Unit>
 
     /** NeoID profile image proxied by the server, or null when there is none. */
     suspend fun loadAvatar(): Result<ByteArray?>

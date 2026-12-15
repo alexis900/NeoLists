@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Instant;
@@ -27,12 +28,15 @@ pub enum AuthMode {
 }
 
 impl AuthMode {
-    /// Parses `NEOLIST_AUTH_MODE`; anything unknown keeps the permissive default.
-    pub fn parse(value: Option<&str>) -> Self {
+    /// Parses `NEOLIST_AUTH_MODE` strictly; unknown values fail closed.
+    pub fn parse(value: Option<&str>) -> Result<Self, String> {
         match value.map(str::trim) {
-            Some("local") => AuthMode::Local,
-            Some("neoid") => AuthMode::NeoId,
-            _ => AuthMode::Both,
+            None | Some("") | Some("both") => Ok(AuthMode::Both),
+            Some("local") => Ok(AuthMode::Local),
+            Some("neoid") => Ok(AuthMode::NeoId),
+            Some(other) => Err(format!(
+                "invalid auth mode {other:?}; expected both, local or neoid"
+            )),
         }
     }
 
@@ -51,10 +55,95 @@ pub struct ApiConfig {
     pub auth_mode: AuthMode,
     pub refresh_token_ttl_days: i64,
     pub max_sync_batch_size: usize,
-    /// Bearer token that `/metrics` requires; scraper-only deployments leave it empty.
+    /// Bearer token that `/metrics` requires; without it the endpoint is disabled.
     pub metrics_token: Option<String>,
     /// Shared secret that unlocks the web admin panel; disabled when unset.
     pub admin_token: Option<String>,
+    /// Networks whose `X-Forwarded-For` header is trusted (the reverse proxy).
+    pub trusted_proxies: TrustedProxies,
+}
+
+/// Allowlist of proxy networks (CIDR). Headers from any other peer are ignored.
+#[derive(Debug, Clone, Default)]
+pub struct TrustedProxies {
+    networks: Vec<(IpAddr, u8)>,
+}
+
+impl TrustedProxies {
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        let mut networks = Vec::new();
+        for entry in raw.split(',').map(str::trim).filter(|e| !e.is_empty()) {
+            let (address, prefix) = match entry.split_once('/') {
+                Some((address, prefix)) => (
+                    address,
+                    Some(
+                        prefix
+                            .parse::<u8>()
+                            .map_err(|_| format!("invalid proxy prefix in {entry}"))?,
+                    ),
+                ),
+                None => (entry, None),
+            };
+            let ip: IpAddr = address
+                .parse()
+                .map_err(|_| format!("invalid trusted proxy network {entry}"))?;
+            let max_prefix = if ip.is_ipv4() { 32 } else { 128 };
+            let prefix = prefix.unwrap_or(max_prefix);
+            if prefix > max_prefix {
+                return Err(format!("invalid trusted proxy prefix in {entry}"));
+            }
+            networks.push((canonical_ip(ip), prefix));
+        }
+        Ok(Self { networks })
+    }
+
+    pub fn contains(&self, ip: IpAddr) -> bool {
+        let ip = canonical_ip(ip);
+        self.networks
+            .iter()
+            .any(|(network, prefix)| ip_in_network(ip, *network, *prefix))
+    }
+}
+
+fn canonical_ip(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => {
+            let segments = v6.segments();
+            if segments[0..5] == [0, 0, 0, 0, 0] && segments[5] == 0xffff {
+                IpAddr::V4(std::net::Ipv4Addr::new(
+                    (segments[6] >> 8) as u8,
+                    segments[6] as u8,
+                    (segments[7] >> 8) as u8,
+                    segments[7] as u8,
+                ))
+            } else {
+                IpAddr::V6(v6)
+            }
+        }
+        other => other,
+    }
+}
+
+fn ip_in_network(ip: IpAddr, network: IpAddr, prefix: u8) -> bool {
+    match (ip, network) {
+        (IpAddr::V4(ip), IpAddr::V4(network)) => {
+            let mask = if prefix == 0 {
+                0u32
+            } else {
+                u32::MAX << (32 - prefix)
+            };
+            (u32::from(ip) & mask) == (u32::from(network) & mask)
+        }
+        (IpAddr::V6(ip), IpAddr::V6(network)) => {
+            let mask = if prefix == 0 {
+                0u128
+            } else {
+                u128::MAX << (128 - prefix)
+            };
+            (u128::from(ip) & mask) == (u128::from(network) & mask)
+        }
+        _ => false,
+    }
 }
 
 #[derive(Clone)]
@@ -129,12 +218,29 @@ mod tests {
     use super::AuthMode;
 
     #[test]
+    fn parses_trusted_proxy_networks() {
+        use super::TrustedProxies;
+        use std::net::IpAddr;
+
+        let proxies =
+            TrustedProxies::parse("172.19.0.0/16, 127.0.0.1, ::1/128").expect("trusted proxies");
+        assert!(proxies.contains("172.19.4.9".parse::<IpAddr>().unwrap()));
+        assert!(!proxies.contains("172.20.0.1".parse::<IpAddr>().unwrap()));
+        assert!(proxies.contains("127.0.0.1".parse::<IpAddr>().unwrap()));
+        assert!(proxies.contains("::1".parse::<IpAddr>().unwrap()));
+        let mapped = TrustedProxies::parse("10.1.0.0/16").expect("mapped network");
+        assert!(mapped.contains("::ffff:10.1.2.3".parse::<IpAddr>().unwrap()));
+        assert!(TrustedProxies::parse("not-an-ip").is_err());
+        assert!(TrustedProxies::parse("10.0.0.0/33").is_err());
+    }
+
+    #[test]
     fn parses_the_auth_mode() {
-        assert_eq!(AuthMode::parse(Some("local")), AuthMode::Local);
-        assert_eq!(AuthMode::parse(Some("neoid")), AuthMode::NeoId);
-        assert_eq!(AuthMode::parse(Some(" both ")), AuthMode::Both);
-        assert_eq!(AuthMode::parse(Some("nonsense")), AuthMode::Both);
-        assert_eq!(AuthMode::parse(None), AuthMode::Both);
+        assert_eq!(AuthMode::parse(Some("local")), Ok(AuthMode::Local));
+        assert_eq!(AuthMode::parse(Some("neoid")), Ok(AuthMode::NeoId));
+        assert_eq!(AuthMode::parse(Some(" both ")), Ok(AuthMode::Both));
+        assert!(AuthMode::parse(Some("nonsense")).is_err());
+        assert_eq!(AuthMode::parse(None), Ok(AuthMode::Both));
     }
 
     #[test]

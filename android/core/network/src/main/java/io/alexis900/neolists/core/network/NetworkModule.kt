@@ -67,18 +67,25 @@ class AuthHeaderInterceptor @Inject constructor(
     private val sessionStore: SessionStore,
     private val dynamicBaseUrl: DynamicBaseUrlInterceptor
 ) : Interceptor {
+    private fun isPublicPath(path: String): Boolean =
+        path.endsWith("/v1/auth/login") ||
+            path.endsWith("/v1/auth/register") ||
+            path.endsWith("/v1/auth/refresh") ||
+            path.endsWith("/v1/meta") ||
+            path.endsWith("/v1/auth/neoid/config") ||
+            path.endsWith("/v1/auth/neoid/exchange")
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val req = chain.request()
         val path = req.url.encodedPath
-        if (path.endsWith("/v1/auth/login") ||
-            path.endsWith("/v1/auth/register") ||
-            path.endsWith("/v1/auth/refresh")
-        ) {
+        if (isPublicPath(path)) {
+            // Public calls (server discovery, login, OIDC) must not inherit the
+            // previous session's URL or credentials.
             return chain.proceed(req)
         }
 
         val session = runBlocking { sessionStore.getStoredSession() }
-        if (session != null) {
+        if (session != null && !session.isExpired) {
             dynamicBaseUrl.setBaseUrl(session.serverUrl)
             val authed = req.newBuilder()
                 .header("Authorization", "Bearer ${session.accessToken}")
@@ -170,26 +177,29 @@ object NetworkModule {
         authenticator: TokenAuthenticator,
         cache: Cache
     ): OkHttpClient {
-        val logging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BASIC
-        }
-        return OkHttpClient.Builder()
+        val builder = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .cache(cache)
             .addInterceptor(authInterceptor)
             .addInterceptor(dynamicBaseUrl)
-            .addInterceptor(logging)
             .authenticator(authenticator)
-            .build()
+        if (BuildConfig.DEBUG) {
+            val logging = HttpLoggingInterceptor().apply {
+                level = HttpLoggingInterceptor.Level.BASIC
+                redactHeader("Authorization")
+            }
+            builder.addInterceptor(logging)
+        }
+        return builder.build()
     }
 
     @Provides
     @Singleton
     fun provideRetrofit(client: OkHttpClient, json: Json): Retrofit =
         Retrofit.Builder()
-            .baseUrl("http://10.0.1.10:8080/")
+            .baseUrl("https://localhost/")
             .client(client)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()

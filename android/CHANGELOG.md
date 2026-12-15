@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.36.0
+
+### Security
+
+- Auditoría completa y correcciones de seguridad en backend, panel admin, base de datos,
+  despliegue y app Android.
+- **Sesiones:** desactivar cuenta, revocar dispositivo o hacer logout invalida el access token al
+  instante; SSE revalida cuenta/dispositivo y caduca con el token; el login local no filtra emails
+  por tiempo; cambiar de servidor o invalidar la llave biométrica borra datos/cachés/notificaciones
+  y nunca envía tokens a otro host; una sesión expirada elimina sus tokens.
+- **Panel admin:** cookie `Secure`, rechazo de peticiones cross-origin, búsqueda `LIKE` escapada,
+  token mínimo de 32 caracteres, sesión en memoria y rate limit por IP (sin bypass por Bearer falso).
+- **Backend:** CORS permisivo eliminado y cabeceras de seguridad (HSTS, nosniff, CSP en admin…);
+  límites de tasa con cota de memoria y cupos para pull/SSE/avatares/invitaciones; `X-Forwarded-For`
+  solo desde proxies configurados; `/metrics` con token obligatorio; validación estricta de
+  configuración; avatares sin SVG y con límite de tamaño; `invite_only` también en NeoID; paginación
+  de pull sin saltos con membresías revocadas; idempotencia de push serializada; validación completa
+  de payloads de sync; purga de hábitos solo de registros propios.
+- **Despliegue:** contenedor no root sin capacidades, Postgres con contraseña propia y rol sin
+  superuser, `.dockerignore`, puerto enlazado a `NEOLIST_BIND_IP`, acciones de CI fijadas por SHA,
+  permisos mínimos y borrado del keystore temporal.
+- **Android:** `FLAG_SECURE`, notificaciones con versión pública y widget oculto sin sesión,
+  `BIND_APPWIDGET`, validación de URLs/OIDC/callback loopback, lectura y validación de backups
+  limitada a 5 MiB, limpieza de exportaciones y logging solo en debug.
+- Dependencias: `serde`/`serde_json` actualizados por RUSTSEC-2026-0649/0650/0659.
+
 ## 0.35.0
 
 ### Added

@@ -47,47 +47,17 @@ pub async fn pull_deltas(
     .fetch_all(pool)
     .await?;
 
-    let revoked_rows = sqlx::query_as::<_, (Uuid, i64)>(
-        r#"
-        SELECT workspace_id, server_seq
-        FROM workspace_members
-        WHERE user_id = $1
-          AND status <> 'active'
-          AND server_seq > $2
-        "#,
-    )
-    .bind(user_id)
-    .bind(cursor)
-    .fetch_all(pool)
-    .await?;
-
-    let mut revoked_workspace_ids: Vec<Uuid> = Vec::new();
-    let mut max_revoked_seq = cursor;
-    for (ws_id, seq) in revoked_rows {
-        if !active_workspace_ids.contains(&ws_id) {
-            revoked_workspace_ids.push(ws_id);
-        }
-        max_revoked_seq = max_revoked_seq.max(seq);
-    }
-
-    if active_workspace_ids.is_empty() {
-        return Ok(SyncPullResponse {
-            cursor,
-            next_cursor: max_revoked_seq,
-            has_more: false,
-            full_resync_required: false,
-            revoked_workspace_ids,
-            changes: SyncChanges::default(),
-        });
-    }
-
-    // Compute a gap-free window_max_seq across all synced tables so pagination never skips records
+    // Compute a gap-free window_max_seq across every visible synced table
+    // (including revoked memberships) so pagination never skips active changes.
     let window_seqs = sqlx::query_scalar::<_, i64>(
         r#"
         SELECT server_seq FROM (
             SELECT server_seq FROM workspaces WHERE id = ANY($1) AND server_seq > $2
             UNION ALL
             SELECT server_seq FROM workspace_members WHERE workspace_id = ANY($1) AND server_seq > $2
+            UNION ALL
+            SELECT server_seq FROM workspace_members
+            WHERE user_id = $4 AND status <> 'active' AND server_seq > $2
             UNION ALL
             SELECT server_seq FROM tasks WHERE workspace_id = ANY($1) AND server_seq > $2
             UNION ALL
@@ -101,7 +71,17 @@ pub async fn pull_deltas(
             WHERE workspace_id = ANY($1) AND server_seq > $2
               AND (visibility = 'shared' OR owner_user_id = $4)
             UNION ALL
-            SELECT server_seq FROM habit_categories WHERE workspace_id = ANY($1) AND server_seq > $2
+            SELECT c.server_seq FROM habit_categories c
+            WHERE c.workspace_id = ANY($1) AND c.server_seq > $2
+              AND (
+                  c.owner_user_id = $4
+                  OR EXISTS (
+                      SELECT 1 FROM habits h
+                      WHERE h.category_id = c.id
+                        AND h.workspace_id = ANY($1)
+                        AND (h.visibility = 'shared' OR h.owner_user_id = $4)
+                  )
+              )
             UNION ALL
             SELECT server_seq FROM habit_completions
             WHERE workspace_id = ANY($1) AND server_seq > $2
@@ -127,16 +107,39 @@ pub async fn pull_deltas(
     let Some(&window_max_seq) = window_seqs.last() else {
         return Ok(SyncPullResponse {
             cursor,
-            next_cursor: max_revoked_seq,
+            next_cursor: cursor,
             has_more: false,
             full_resync_required: false,
-            revoked_workspace_ids,
+            revoked_workspace_ids: Vec::new(),
             changes: SyncChanges::default(),
         });
     };
 
+    let revoked_rows = sqlx::query_as::<_, (Uuid, i64)>(
+        r#"
+        SELECT workspace_id, server_seq
+        FROM workspace_members
+        WHERE user_id = $1
+          AND status <> 'active'
+          AND server_seq > $2
+          AND server_seq <= $3
+        ORDER BY server_seq ASC
+        "#,
+    )
+    .bind(user_id)
+    .bind(cursor)
+    .bind(window_max_seq)
+    .fetch_all(pool)
+    .await?;
+    let mut revoked_workspace_ids: Vec<Uuid> = Vec::new();
+    for (ws_id, _) in revoked_rows {
+        if !active_workspace_ids.contains(&ws_id) && !revoked_workspace_ids.contains(&ws_id) {
+            revoked_workspace_ids.push(ws_id);
+        }
+    }
+
     let has_more = window_seqs.len() as i64 == clamped_limit;
-    let next_cursor = window_max_seq.max(max_revoked_seq);
+    let next_cursor = window_max_seq;
 
     let ws_rows = sqlx::query_as::<
         _,
@@ -435,14 +438,24 @@ pub async fn pull_deltas(
         r#"
         SELECT id, workspace_id, owner_user_id, name, color_key, created_at, updated_at,
                deleted_at, server_seq
-        FROM habit_categories
-        WHERE workspace_id = ANY($1) AND server_seq > $2 AND server_seq <= $3
-        ORDER BY server_seq ASC
+        FROM habit_categories c
+        WHERE c.workspace_id = ANY($1) AND c.server_seq > $2 AND c.server_seq <= $3
+          AND (
+              c.owner_user_id = $4
+              OR EXISTS (
+                  SELECT 1 FROM habits h
+                  WHERE h.category_id = c.id
+                    AND h.workspace_id = ANY($1)
+                    AND (h.visibility = 'shared' OR h.owner_user_id = $4)
+              )
+          )
+        ORDER BY c.server_seq ASC
         "#,
     )
     .bind(&active_workspace_ids)
     .bind(cursor)
     .bind(window_max_seq)
+    .bind(user_id)
     .fetch_all(pool)
     .await?
     .into_iter()

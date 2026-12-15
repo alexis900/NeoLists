@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 use std::{env, fs, net::SocketAddr, sync::Arc};
 
 use neolist_api::{
@@ -29,6 +31,7 @@ struct ServerSection {
     max_sync_batch_size: Option<usize>,
     tombstone_retention_days: Option<i64>,
     compaction_interval_hours: Option<u64>,
+    trusted_proxies: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -77,11 +80,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    let file_cfg: FileConfig = env::var("NEOLIST_CONFIG")
-        .ok()
-        .and_then(|path| fs::read_to_string(path).ok())
-        .and_then(|raw| toml::from_str(&raw).ok())
-        .unwrap_or_default();
+    let file_cfg: FileConfig = match env::var("NEOLIST_CONFIG") {
+        Ok(path) if !path.trim().is_empty() => {
+            let raw = fs::read_to_string(path.trim())
+                .map_err(|error| format!("cannot read NEOLIST_CONFIG {}: {error}", path.trim()))?;
+            toml::from_str(&raw)
+                .map_err(|error| format!("invalid NEOLIST_CONFIG {}: {error}", path.trim()))?
+        }
+        _ => FileConfig::default(),
+    };
 
     let bind_addr: SocketAddr = env::var("NEOLIST_BIND_ADDR")
         .ok()
@@ -133,25 +140,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .as_ref()
         .and_then(|a| a.access_token_ttl_seconds)
         .unwrap_or(900);
+    if !(60..=3600).contains(&access_ttl) {
+        return Err("access_token_ttl_seconds must be between 60 and 3600".into());
+    }
 
     let refresh_ttl = file_cfg
         .auth
         .as_ref()
         .and_then(|a| a.refresh_token_ttl_days)
         .unwrap_or(30);
+    if !(1..=365).contains(&refresh_ttl) {
+        return Err("refresh_token_ttl_days must be between 1 and 365".into());
+    }
 
-    let reg_mode = match env::var("NEOLIST_REGISTRATION_MODE")
-        .ok()
-        .or_else(|| {
-            file_cfg
-                .auth
-                .as_ref()
-                .and_then(|a| a.registration_mode.clone())
-        })
-        .as_deref()
-    {
+    let registration_mode = env::var("NEOLIST_REGISTRATION_MODE").ok().or_else(|| {
+        file_cfg
+            .auth
+            .as_ref()
+            .and_then(|a| a.registration_mode.clone())
+    });
+    let reg_mode = match registration_mode.as_deref().map(str::trim) {
+        None | Some("") | Some("open") => RegistrationMode::Open,
         Some("invite_only") => RegistrationMode::InviteOnly,
-        _ => RegistrationMode::Open,
+        Some(other) => {
+            return Err(format!(
+                "invalid NEOLIST_REGISTRATION_MODE {other:?}; expected open or invite_only"
+            )
+            .into());
+        }
     };
 
     let auth_mode = AuthMode::parse(
@@ -159,7 +175,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .ok()
             .or_else(|| file_cfg.auth.as_ref().and_then(|a| a.auth_mode.clone()))
             .as_deref(),
-    );
+    )
+    .map_err(|error| format!("NEOLIST_AUTH_MODE is invalid: {error}"))?;
 
     let metrics_token = env::var("NEOLIST_METRICS_TOKEN")
         .ok()
@@ -171,6 +188,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .as_ref()
         .and_then(|s| s.max_sync_batch_size)
         .unwrap_or(100);
+    if !(1..=1000).contains(&max_sync_batch_size) {
+        return Err("max_sync_batch_size must be between 1 and 1000".into());
+    }
 
     let tombstone_retention_days = env::var("NEOLIST_TOMBSTONE_RETENTION_DAYS")
         .ok()
@@ -183,6 +203,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .unwrap_or(90);
 
+    if !(1..=3650).contains(&tombstone_retention_days) {
+        return Err("NEOLIST_TOMBSTONE_RETENTION_DAYS must be between 1 and 3650".into());
+    }
+
     let compaction_interval_hours = env::var("NEOLIST_COMPACTION_INTERVAL_HOURS")
         .ok()
         .and_then(|value| value.trim().parse::<u64>().ok())
@@ -192,8 +216,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .as_ref()
                 .and_then(|s| s.compaction_interval_hours)
         })
-        .unwrap_or(6)
-        .max(1);
+        .unwrap_or(6);
+    if !(1..=168).contains(&compaction_interval_hours) {
+        return Err("compaction_interval_hours must be between 1 and 168".into());
+    }
 
     let ca_cert_pem = match env::var("NEOLIST_CA_CERT_FILE") {
         Ok(path) if !path.trim().is_empty() => Some(fs::read(path.trim())?),
@@ -299,6 +325,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .filter(|value| !value.is_empty())
         });
 
+    if let Some(token) = admin_token.as_deref() {
+        if token.len() < 32 {
+            return Err("NEOLIST_ADMIN_TOKEN must be at least 32 characters long".into());
+        }
+    }
+    let trusted_proxies = neolist_api::state::TrustedProxies::parse(
+        &env::var("NEOLIST_TRUSTED_PROXIES")
+            .ok()
+            .or_else(|| {
+                file_cfg
+                    .server
+                    .as_ref()
+                    .and_then(|s| s.trusted_proxies.clone())
+            })
+            .unwrap_or_default(),
+    )
+    .map_err(|error| format!("NEOLIST_TRUSTED_PROXIES is invalid: {error}"))?;
+
     let pool = PgPoolOptions::new()
         .max_connections(max_connections)
         .connect(&database_url)
@@ -317,6 +361,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             max_sync_batch_size,
             metrics_token,
             admin_token,
+            trusted_proxies,
         },
         neoid,
         mail_gateway,
@@ -337,7 +382,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "tombstone compaction scheduled"
     );
     tokio::spawn(async move {
-        let period = std::time::Duration::from_secs(compaction_interval_hours * 3600);
+        let period = std::time::Duration::from_secs(compaction_interval_hours.saturating_mul(3600));
         loop {
             match neolist_sync::compact_tombstones(&compaction_pool, tombstone_retention_days).await
             {

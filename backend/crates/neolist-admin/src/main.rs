@@ -4,9 +4,12 @@
 //! The password it issues only matters while `NEOLIST_AUTH_MODE` is `both` or
 //! `local`; with `neoid` the app never shows the form.
 
+#![forbid(unsafe_code)]
+
 use std::env;
 
 use neolist_auth::LocalPasswordProvider;
+use rand::distributions::{Alphanumeric, DistString};
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use uuid::Uuid;
 
@@ -147,6 +150,18 @@ async fn issue_password(pool: &PgPool, email: &str) -> Result<(), Box<dyn std::e
         }
     }
 
+    // A rescue password reset must invalidate any existing session for the account.
+    sqlx::query("UPDATE devices SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL")
+        .bind(user_id)
+        .execute(pool)
+        .await?;
+    sqlx::query(
+        "UPDATE refresh_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(pool)
+    .await?;
+
     println!("password for {email}: {password}");
     println!("it works while NEOLIST_AUTH_MODE is both or local; change it after signing in");
     Ok(())
@@ -195,11 +210,21 @@ async fn list_audit(pool: &PgPool, limit: i64) -> Result<(), Box<dyn std::error:
     Ok(())
 }
 
-/// 96 bits of randomness from two UUIDv7 values, short enough to type once.
+/// 20 alphanumeric characters from the CSPRNG (~119 bits), short enough to type once.
 fn generate_password() -> String {
-    let mut value = String::with_capacity(24);
-    value.push_str(&Uuid::now_v7().simple().to_string());
-    value.push_str(&Uuid::now_v7().simple().to_string());
-    value.truncate(24);
-    value
+    Alphanumeric.sample_string(&mut rand::thread_rng(), 20)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::generate_password;
+
+    #[test]
+    fn generates_strong_distinct_passwords() {
+        let first = generate_password();
+        let second = generate_password();
+        assert_eq!(first.len(), 20);
+        assert!(first.chars().all(|c| c.is_ascii_alphanumeric()));
+        assert_ne!(first, second);
+    }
 }

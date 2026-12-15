@@ -124,6 +124,11 @@ class SyncEngine @Inject constructor(
      * Rebuilds the local copy from the server. Pending operations stay in the
      * outbox and are pushed before the full pull.
      */
+    /** Clears the local database while holding the sync lock so a running pull cannot repopulate it. */
+    suspend fun clearLocalData() = syncMutex.withLock {
+        db.clearAllTables()
+    }
+
     suspend fun resyncFromScratch(): Result<Unit> = syncMutex.withLock {
         db.withTransaction {
             syncResetDao.purgeSyncedData()
@@ -508,6 +513,12 @@ class SyncScheduler @Inject constructor(
             .build()
         WorkManager.getInstance(context)
             .enqueueUniqueWork("neolist_immediate_sync", ExistingWorkPolicy.REPLACE, req)
+    }
+
+    fun cancelAll() {
+        val workManager = WorkManager.getInstance(context)
+        workManager.cancelUniqueWork("neolist_immediate_sync")
+        workManager.cancelUniqueWork("neolist_periodic_sync")
     }
 
     fun schedulePeriodicSync() {

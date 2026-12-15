@@ -2,6 +2,7 @@ package io.alexis900.neolists.core.data
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.serialization.json.Json
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class BackupFileTest {
@@ -48,6 +49,34 @@ class BackupFileTest {
         assertThat(habit.visibility).isEqualTo("private")
         assertThat(habit.categoryId).isEqualTo("c-1")
         assertThat(backup.habitCompletions.single().completedOn).isEqualTo("2026-12-14")
+    }
+
+    @Test
+    fun `backup validation rejects negative versions and malformed entries`() {
+        val valid = json.decodeFromString<BackupFile>("{}")
+        validateBackup(valid)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            validateBackup(json.decodeFromString<BackupFile>("""{"schema": 0}"""))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            validateBackup(
+                json.decodeFromString<BackupFile>(
+                    """
+                    {"tasks": [{"id": "t-1", "workspace_id": "ws-1", "title": "x"}]}
+                    """.trimIndent()
+                )
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            validateBackup(
+                json.decodeFromString<BackupFile>(
+                    """
+                    {"labels": [{"id": "l-1", "workspace_id": "ws-1", "name": "   "}]}
+                    """.trimIndent()
+                )
+            )
+        }
     }
 
     @Test

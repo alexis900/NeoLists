@@ -23,7 +23,7 @@ class SyncEventsClient @Inject constructor(
 ) {
     fun events(): Flow<Unit> = callbackFlow {
         val request = Request.Builder()
-            .url("http://10.0.1.10:8080/v1/sync/events")
+            .url("https://localhost/v1/sync/events")
             .build()
         val source = EventSources.createFactory(client).newEventSource(
             request,

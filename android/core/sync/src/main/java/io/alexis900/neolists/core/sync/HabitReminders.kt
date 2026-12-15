@@ -245,6 +245,7 @@ object HabitNotifications {
             .setContentText(context.getString(R.string.notification_habit_text))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
 
         context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
             launch.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -256,6 +257,15 @@ object HabitNotifications {
             )
             builder.setContentIntent(pendingIntent)
         }
+        val publicVersion = NotificationCompat.Builder(
+            context,
+            if (silent) SILENT_CHANNEL_ID else CHANNEL_ID
+        )
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle(context.getString(R.string.notification_private_title))
+            .setContentText(context.getString(R.string.notification_private_text))
+            .build()
+        builder.setPublicVersion(publicVersion)
         NotificationManagerCompat.from(context).notify(habitId.hashCode(), builder.build())
     }
 

@@ -69,6 +69,44 @@ fn validate(payload: &HabitPayload) -> Result<(), String> {
             return Err("days_of_week must be between 1 and 7".into());
         }
     }
+    if let Some(description) = payload.description.as_deref() {
+        if description.chars().count() > 280 || description.chars().any(char::is_control) {
+            return Err("description must be at most 280 printable characters".into());
+        }
+    }
+    if let Some(unit) = payload.unit.as_deref() {
+        if unit.is_empty() || unit.chars().count() > 24 || unit.chars().any(char::is_control) {
+            return Err("unit must be between 1 and 24 characters".into());
+        }
+    }
+    for (field, value) in [
+        ("icon_key", payload.icon_key.as_deref()),
+        ("color_key", payload.color_key.as_deref()),
+    ] {
+        if let Some(value) = value {
+            if value.is_empty()
+                || value.chars().count() > 40
+                || value.chars().any(|c| c.is_control() || c.is_whitespace())
+            {
+                return Err(format!("{field} is invalid"));
+            }
+        }
+    }
+    if let Some(times) = payload.times_per_period {
+        if !(1..=31).contains(&times) {
+            return Err("times_per_period must be between 1 and 31".into());
+        }
+    }
+    if let Some(interval) = payload.interval_days {
+        if !(1..=365).contains(&interval) {
+            return Err("interval_days must be between 1 and 365".into());
+        }
+    }
+    if let (Some(starts_on), Some(ends_on)) = (payload.starts_on, payload.ends_on) {
+        if ends_on < starts_on {
+            return Err("ends_on must not be before starts_on".into());
+        }
+    }
     Ok(())
 }
 
@@ -179,6 +217,17 @@ pub(super) async fn apply_habit_op(
                     "FORBIDDEN",
                     "only the habit owner or a workspace admin can change it",
                 ));
+            }
+            let new_starts_on = payload.starts_on.unwrap_or(current.starts_on);
+            let new_ends_on = payload.ends_on.or(current.ends_on);
+            if let Some(ends_on) = new_ends_on {
+                if ends_on < new_starts_on {
+                    return Ok(rejected(
+                        op.operation_id,
+                        "VALIDATION_ERROR",
+                        "ends_on must not be before starts_on",
+                    ));
+                }
             }
 
             let updated = sqlx::query_as::<_, (i64, i64)>(

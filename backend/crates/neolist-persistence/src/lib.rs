@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 pub mod auth_repo;
 pub mod error;
 pub mod workspace_repo;

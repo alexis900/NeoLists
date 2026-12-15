@@ -88,29 +88,17 @@ async fn process_single_op(
     device_id: Uuid,
     op: SyncOperationInput,
 ) -> Result<SyncOpResult, sqlx::Error> {
-    // 1. Check idempotency ledger first
-    if let Some(cached) = sqlx::query_scalar::<_, Value>(
-        r#"
-        SELECT response_json
-        FROM sync_operation_ledger
-        WHERE workspace_id = $1 AND operation_id = $2
-        "#,
-    )
-    .bind(op.workspace_id)
-    .bind(op.operation_id)
-    .fetch_optional(pool)
-    .await?
-    {
-        if let Ok(parsed) = serde_json::from_value::<SyncOpResult>(cached) {
-            return Ok(parsed);
-        }
-    }
-
-    // 2. Verify active workspace membership + write role
+    // 1. Verify active workspace membership + write role before reading any
+    // cached ledger result, so a removed member never gets a cached response.
     let membership = match get_active_membership(pool, op.workspace_id, user_id).await {
         Ok(m) => m,
         Err(e) => {
-            return Ok(rejected(op.operation_id, "INTERNAL_ERROR", e.to_string()));
+            tracing::warn!(%e, "membership check failed while pushing an operation");
+            return Ok(rejected(
+                op.operation_id,
+                "INTERNAL_ERROR",
+                "could not verify workspace membership",
+            ));
         }
     };
 
@@ -129,19 +117,45 @@ async fn process_single_op(
         ));
     }
 
+    // 2. Check idempotency ledger, scoped to the caller as well.
+    if let Some(cached) = sqlx::query_scalar::<_, Value>(
+        r#"
+        SELECT response_json
+        FROM sync_operation_ledger
+        WHERE workspace_id = $1 AND operation_id = $2 AND user_id = $3
+        "#,
+    )
+    .bind(op.workspace_id)
+    .bind(op.operation_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await?
+    {
+        if let Ok(parsed) = serde_json::from_value::<SyncOpResult>(cached) {
+            return Ok(parsed);
+        }
+    }
+
     // 3. Apply operation atomically with ledger entry
     let mut tx = pool.begin().await?;
+    // Serialize concurrent retries of the same operation id before re-checking
+    // the ledger, otherwise both could apply the mutation.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("sync:{}:{}", op.workspace_id, op.operation_id))
+        .execute(&mut *tx)
+        .await?;
 
     // Re-check ledger inside tx to avoid race on concurrent identical retries
     if let Some(cached) = sqlx::query_scalar::<_, Value>(
         r#"
         SELECT response_json
         FROM sync_operation_ledger
-        WHERE workspace_id = $1 AND operation_id = $2
+        WHERE workspace_id = $1 AND operation_id = $2 AND user_id = $3
         "#,
     )
     .bind(op.workspace_id)
     .bind(op.operation_id)
+    .bind(user_id)
     .fetch_optional(&mut *tx)
     .await?
     {

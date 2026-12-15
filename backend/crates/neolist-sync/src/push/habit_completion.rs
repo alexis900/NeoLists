@@ -19,6 +19,25 @@ struct CompletionPayload {
     note: Option<String>,
 }
 
+fn validate_completed_on(completed_on: NaiveDate, today: NaiveDate) -> Result<(), &'static str> {
+    // The client sends its local date, which can be a day ahead of UTC.
+    if completed_on > today + ChronoDuration::days(1)
+        || completed_on < today - ChronoDuration::days(MAX_BACKFILL_DAYS)
+    {
+        return Err("completed_on must be within the last month");
+    }
+    Ok(())
+}
+
+fn validate_note(note: Option<&str>) -> Result<(), &'static str> {
+    if let Some(note) = note {
+        if note.chars().count() > MAX_NOTE {
+            return Err("note is too long");
+        }
+    }
+    Ok(())
+}
+
 /// Progress events are append-only; each one keeps its author, and only that
 /// author can correct or delete it.
 pub(super) async fn apply_habit_completion_op(
@@ -61,14 +80,8 @@ pub(super) async fn apply_habit_completion_op(
                     "amount must be between 1 and 100000",
                 ));
             }
-            if let Some(note) = payload.note.as_deref() {
-                if note.chars().count() > MAX_NOTE {
-                    return Ok(rejected(
-                        op.operation_id,
-                        "VALIDATION_ERROR",
-                        "note is too long",
-                    ));
-                }
+            if let Err(message) = validate_note(payload.note.as_deref()) {
+                return Ok(rejected(op.operation_id, "VALIDATION_ERROR", message));
             }
             let timezone = payload.timezone.as_deref().unwrap_or("UTC");
             if timezone.is_empty() || timezone.len() > 64 {
@@ -80,14 +93,11 @@ pub(super) async fn apply_habit_completion_op(
             }
 
             let today = Utc::now().date_naive();
-            // The client sends its local date, which can be a day ahead of UTC.
-            if completed_on > today + ChronoDuration::days(1)
-                || completed_on < today - ChronoDuration::days(MAX_BACKFILL_DAYS)
-            {
+            if let Err(message) = validate_completed_on(completed_on, today) {
                 return Ok(rejected(
                     op.operation_id,
                     "ENTRY_DATE_OUT_OF_RANGE",
-                    "completed_on must be within the last month",
+                    message,
                 ));
             }
 
@@ -169,6 +179,18 @@ pub(super) async fn apply_habit_completion_op(
                         op.operation_id,
                         "VALIDATION_ERROR",
                         "amount must be between 1 and 100000",
+                    ));
+                }
+            }
+            if let Err(message) = validate_note(payload.note.as_deref()) {
+                return Ok(rejected(op.operation_id, "VALIDATION_ERROR", message));
+            }
+            if let Some(completed_on) = payload.completed_on {
+                if let Err(message) = validate_completed_on(completed_on, Utc::now().date_naive()) {
+                    return Ok(rejected(
+                        op.operation_id,
+                        "ENTRY_DATE_OUT_OF_RANGE",
+                        message,
                     ));
                 }
             }

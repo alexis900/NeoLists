@@ -29,6 +29,18 @@ pub(super) async fn apply_habit_category_op(
             ))
         }
     };
+    if let Some(color) = payload.color_key.as_deref() {
+        if color.is_empty()
+            || color.chars().count() > 40
+            || color.chars().any(|c| c.is_control() || c.is_whitespace())
+        {
+            return Ok(rejected(
+                op.operation_id,
+                "VALIDATION_ERROR",
+                "color_key is invalid",
+            ));
+        }
+    }
 
     match op.op_type {
         SyncOpType::Create => {

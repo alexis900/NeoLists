@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 pub mod audit;
 pub mod avatars;
 pub mod error;
@@ -9,13 +11,15 @@ pub mod routes;
 pub mod state;
 
 use axum::{
-    extract::State,
-    http::StatusCode,
+    extract::{Request, State},
+    http::{header, HeaderValue, StatusCode},
+    middleware::Next,
+    response::Response,
     routing::{delete, get, post},
     Json, Router,
 };
 use serde::Serialize;
-use tower_http::{cors::CorsLayer, limit::RequestBodyLimitLayer, trace::TraceLayer};
+use tower_http::{limit::RequestBodyLimitLayer, trace::TraceLayer};
 
 use crate::state::AppState;
 
@@ -58,6 +62,42 @@ async fn meta(State(state): State<AppState>) -> Json<MetaResponse> {
         auth_providers,
         max_sync_batch_size: state.config.max_sync_batch_size,
     })
+}
+
+/// Adds the baseline browser hardening headers to every response without
+/// clobbering handlers that set their own cache policy (avatars, assets).
+async fn security_headers(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers
+        .entry("x-content-type-options")
+        .or_insert(HeaderValue::from_static("nosniff"));
+    headers
+        .entry(header::REFERRER_POLICY)
+        .or_insert(HeaderValue::from_static("no-referrer"));
+    headers
+        .entry("x-frame-options")
+        .or_insert(HeaderValue::from_static("DENY"));
+    headers
+        .entry("permissions-policy")
+        .or_insert(HeaderValue::from_static(
+            "camera=(), microphone=(), geolocation=()",
+        ));
+    headers
+        .entry("cross-origin-opener-policy")
+        .or_insert(HeaderValue::from_static("same-origin"));
+    headers
+        .entry("cross-origin-resource-policy")
+        .or_insert(HeaderValue::from_static("same-origin"));
+    headers
+        .entry(header::STRICT_TRANSPORT_SECURITY)
+        .or_insert(HeaderValue::from_static(
+            "max-age=31536000; includeSubDomains",
+        ));
+    if !headers.contains_key(header::CACHE_CONTROL) {
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    response
 }
 
 pub fn build_router(state: AppState) -> Router {
@@ -144,7 +184,8 @@ pub fn build_router(state: AppState) -> Router {
             post(routes::admin::revoke_invitation),
         )
         .route("/admin/api/audit", get(routes::admin::audit))
-        .route("/admin/api/purge", post(routes::admin::purge));
+        .route("/admin/api/purge", post(routes::admin::purge))
+        .layer(axum::middleware::from_fn(routes::admin::guard_request));
 
     Router::new()
         .route("/healthz", get(healthz))
@@ -158,7 +199,7 @@ pub fn build_router(state: AppState) -> Router {
             rate_limit::guard,
         ))
         .layer(TraceLayer::new_for_http())
-        .layer(CorsLayer::permissive())
+        .layer(axum::middleware::from_fn(security_headers))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             metrics::track,
@@ -191,6 +232,7 @@ mod tests {
                 max_sync_batch_size: 100,
                 metrics_token: None,
                 admin_token: None,
+                trusted_proxies: crate::state::TrustedProxies::default(),
             },
             neoid: neoid.map(Arc::new),
             mail_gateway: None,

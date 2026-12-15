@@ -10,6 +10,7 @@ use crate::{error::ApiError, state::AppState};
 pub struct AuthUser {
     pub user_id: Uuid,
     pub device_id: Uuid,
+    pub expires_at: chrono::DateTime<chrono::Utc>,
 }
 
 impl FromRequestParts<AppState> for AuthUser {
@@ -32,9 +33,34 @@ impl FromRequestParts<AppState> for AuthUser {
             .ok_or_else(|| ApiError::unauthorized("INVALID_TOKEN", "expected Bearer token"))?;
 
         let claims = state.jwt.verify_access_token(token)?;
+        // JWTs are short-lived but revocable: disabling the account or
+        // revoking the device takes effect on the next request.
+        let active = sqlx::query_scalar::<_, i64>(
+            r#"
+            SELECT 1::bigint
+            FROM users u
+            JOIN devices d ON d.user_id = u.id
+            WHERE u.id = $1
+              AND d.id = $2
+              AND u.status = 'active'
+              AND d.revoked_at IS NULL
+            "#,
+        )
+        .bind(claims.sub)
+        .bind(claims.did)
+        .fetch_optional(&state.pool)
+        .await?;
+        if active.is_none() {
+            return Err(ApiError::unauthorized(
+                "SESSION_REVOKED",
+                "account or device is no longer active",
+            ));
+        }
         Ok(Self {
             user_id: claims.sub,
             device_id: claims.did,
+            expires_at: chrono::DateTime::from_timestamp(claims.exp, 0)
+                .unwrap_or_else(chrono::Utc::now),
         })
     }
 }

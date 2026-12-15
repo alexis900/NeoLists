@@ -353,6 +353,7 @@ object TaskNotifications {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
 
         val completeIntent = Intent(context, TaskActionReceiver::class.java).apply {
             action = TaskActionReceiver.ACTION_COMPLETE_TASK
@@ -397,6 +398,12 @@ object TaskNotifications {
             builder.setContentIntent(pendingIntent)
         }
 
+        val publicVersion = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle(context.getString(R.string.notification_private_title))
+            .setContentText(context.getString(R.string.notification_private_text))
+            .build()
+        builder.setPublicVersion(publicVersion)
         NotificationManagerCompat.from(context).notify(notificationId(taskId), builder.build())
     }
 

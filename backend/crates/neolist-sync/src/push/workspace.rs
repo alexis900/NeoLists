@@ -96,6 +96,18 @@ pub(super) async fn apply_workspace_op(
         None => old_name,
     };
     let new_icon = payload.icon_key.unwrap_or(old_icon);
+    if new_icon.is_empty()
+        || new_icon.chars().count() > 40
+        || new_icon
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Ok(rejected(
+            op.operation_id,
+            "VALIDATION_ERROR",
+            "icon_key is invalid",
+        ));
+    }
 
     let kind = WorkspaceKind::from_db(&kind_str).unwrap_or(WorkspaceKind::Shared);
     if user_id != owner_user_id && !role.can_manage_workspace(kind) {
