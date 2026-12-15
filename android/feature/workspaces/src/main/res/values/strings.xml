@@ -239,4 +239,23 @@
     <string name="settings_nav_fab_center">Center</string>
     <string name="settings_nav_fab_right">Right</string>
     <string name="settings_nav_reset">Restore defaults</string>
+    <string name="settings_quick_add_title">Quick add</string>
+    <string name="settings_quick_add_summary">Quick task form actions and order</string>
+    <string name="settings_quick_add_preview">Preview</string>
+    <string name="settings_quick_add_preview_title">Task name</string>
+    <string name="settings_quick_add_preview_notes">Notes (optional)</string>
+    <string name="settings_quick_add_preview_add">Add task</string>
+    <string name="settings_quick_add_actions">Task actions</string>
+    <string name="settings_quick_add_action_space">Space/Project</string>
+    <string name="settings_quick_add_action_assignee">Assignee</string>
+    <string name="settings_quick_add_action_priority">Priority</string>
+    <string name="settings_quick_add_action_date">Date</string>
+    <string name="settings_quick_add_action_reminder">Reminder</string>
+    <string name="settings_quick_add_action_labels">Labels</string>
+    <string name="settings_quick_add_action_deadline">Deadline</string>
+    <string name="settings_quick_add_action_location">Location</string>
+    <string name="settings_quick_add_action_attachment">Attachment</string>
+    <string name="settings_quick_add_move">Move action</string>
+    <string name="settings_quick_add_reset">Restore defaults</string>
+    <string name="settings_quick_add_note">Includes deadline, location and attachment alongside the other actions. You can enable, disable and reorder them; changes apply instantly and sync with your account.</string>
 </resources>

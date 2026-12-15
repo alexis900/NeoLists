@@ -49,6 +49,29 @@ object Validation {
             version.isNotBlank() &&
             maxSyncBatchSize in 1..1000
 
+    fun validateTaskLocation(raw: String): Result<String?> {
+        val trimmed = raw.trim()
+        return if (trimmed.isEmpty()) {
+            Result.success(null)
+        } else if (trimmed.length > 200 || trimmed.any { it.isISOControl() }) {
+            Result.failure(IllegalArgumentException("Location must be at most 200 characters"))
+        } else {
+            Result.success(trimmed)
+        }
+    }
+
+    fun validateTaskAttachment(raw: String): Result<String?> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return Result.success(null)
+        val validScheme = trimmed.startsWith("http://") || trimmed.startsWith("https://")
+        if (!validScheme || trimmed.length > 2048 ||
+            trimmed.any { it.isISOControl() || it.isWhitespace() }
+        ) {
+            return Result.failure(IllegalArgumentException("Attachment must be an http(s) URL"))
+        }
+        return Result.success(trimmed)
+    }
+
     /** NeoID issuer must be an absolute HTTPS URL without credentials or query tricks. */
     fun normalizeNeoIdIssuer(raw: String): Result<String> {
         val trimmed = raw.trim()

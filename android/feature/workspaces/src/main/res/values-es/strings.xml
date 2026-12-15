@@ -239,4 +239,23 @@
     <string name="settings_nav_fab_center">Centro</string>
     <string name="settings_nav_fab_right">Derecha</string>
     <string name="settings_nav_reset">Restaurar valores predeterminados</string>
+    <string name="settings_quick_add_title">Añadir rápido</string>
+    <string name="settings_quick_add_summary">Acciones y orden del formulario de nueva tarea</string>
+    <string name="settings_quick_add_preview">Vista previa</string>
+    <string name="settings_quick_add_preview_title">Nombre de la tarea</string>
+    <string name="settings_quick_add_preview_notes">Notas (opcional)</string>
+    <string name="settings_quick_add_preview_add">Añadir tarea</string>
+    <string name="settings_quick_add_actions">Acciones de la tarea</string>
+    <string name="settings_quick_add_action_space">Espacio/Proyecto</string>
+    <string name="settings_quick_add_action_assignee">Responsable</string>
+    <string name="settings_quick_add_action_priority">Prioridad</string>
+    <string name="settings_quick_add_action_date">Fecha</string>
+    <string name="settings_quick_add_action_reminder">Recordatorio</string>
+    <string name="settings_quick_add_action_labels">Etiquetas</string>
+    <string name="settings_quick_add_action_deadline">Fecha límite</string>
+    <string name="settings_quick_add_action_location">Ubicación</string>
+    <string name="settings_quick_add_action_attachment">Adjunto</string>
+    <string name="settings_quick_add_move">Mover acción</string>
+    <string name="settings_quick_add_reset">Restaurar valores predeterminados</string>
+    <string name="settings_quick_add_note">Incluye fecha límite, ubicación y adjunto además del resto de acciones. Puedes activarlas, desactivarlas y reordenarlas; los cambios se aplican al instante y se sincronizan con tu cuenta.</string>
 </resources>

@@ -29,7 +29,7 @@ import javax.inject.Singleton
         HabitCompletionEntity::class,
         HabitReminderEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class NeoListDatabase : RoomDatabase() {
@@ -66,7 +66,8 @@ object DatabaseModule {
                 MIGRATION_9_10,
                 MIGRATION_10_11,
                 MIGRATION_11_12,
-                MIGRATION_12_13
+                MIGRATION_12_13,
+                MIGRATION_13_14
             )
             .fallbackToDestructiveMigration()
             .build()
@@ -472,5 +473,15 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
         )
         db.execSQL("DROP TABLE `habit_reminders`")
         db.execSQL("ALTER TABLE `habit_reminders_new` RENAME TO `habit_reminders`")
+    }
+}
+
+/** Adds deadline, reminder, location and attachment fields to tasks. */
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `deadlineAtMillis` INTEGER")
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `reminderAtMillis` INTEGER")
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `locationName` TEXT")
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `attachmentUrl` TEXT")
     }
 }

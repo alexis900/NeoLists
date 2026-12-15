@@ -18,6 +18,19 @@ const DEFAULT_NAV_TAB_ORDER: &str = "tasks,habits,lists,spaces";
 const DEFAULT_HIDDEN_NAV_TABS: &str = "";
 const NAV_TABS: [&str; 4] = ["tasks", "habits", "lists", "spaces"];
 const DEFAULT_FAB_POSITION: &str = "right";
+const DEFAULT_QUICK_ADD_ACTIONS: &str =
+    "space:1,assignee:0,priority:0,date:1,reminder:0,labels:1,deadline:0,location:0,attachment:0";
+const QUICK_ADD_KEYS: [&str; 9] = [
+    "space",
+    "assignee",
+    "priority",
+    "date",
+    "reminder",
+    "labels",
+    "deadline",
+    "location",
+    "attachment",
+];
 
 #[derive(Debug, Serialize)]
 pub struct PreferencesResponse {
@@ -40,6 +53,7 @@ pub struct PreferencesResponse {
     pub hidden_nav_tabs: String,
     pub nav_task_badge: bool,
     pub fab_position: String,
+    pub quick_add_actions: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -81,6 +95,8 @@ pub struct UpdatePreferencesRequest {
     pub nav_task_badge: Option<bool>,
     #[serde(default)]
     pub fab_position: Option<String>,
+    #[serde(default)]
+    pub quick_add_actions: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -104,6 +120,7 @@ struct PreferencesRow {
     hidden_nav_tabs: String,
     nav_task_badge: bool,
     fab_position: String,
+    quick_add_actions: String,
 }
 
 fn defaults() -> PreferencesRow {
@@ -127,6 +144,7 @@ fn defaults() -> PreferencesRow {
         hidden_nav_tabs: DEFAULT_HIDDEN_NAV_TABS.to_owned(),
         nav_task_badge: true,
         fab_position: DEFAULT_FAB_POSITION.to_owned(),
+        quick_add_actions: DEFAULT_QUICK_ADD_ACTIONS.to_owned(),
     }
 }
 
@@ -244,6 +262,29 @@ fn validate_fab_position(value: &str) -> Result<&str, ApiError> {
     }
 }
 
+fn validate_quick_add_actions(value: &str) -> Result<String, ApiError> {
+    let mut seen: Vec<&str> = Vec::new();
+    let mut items: Vec<&str> = Vec::new();
+    for entry in value.trim().split(',') {
+        let (key, flag) = entry.split_once(':').ok_or_else(|| {
+            ApiError::validation("quick_add_actions entries must be key:0 or key:1")
+        })?;
+        if !QUICK_ADD_KEYS.contains(&key) || (flag != "0" && flag != "1") || seen.contains(&key) {
+            return Err(ApiError::validation(
+                "quick_add_actions must list each action once with a 0/1 flag",
+            ));
+        }
+        seen.push(key);
+        items.push(entry);
+    }
+    if items.len() != QUICK_ADD_KEYS.len() {
+        return Err(ApiError::validation(
+            "quick_add_actions must include all actions exactly once",
+        ));
+    }
+    Ok(items.join(","))
+}
+
 pub async fn get_preferences(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -253,7 +294,8 @@ pub async fn get_preferences(
                 quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
                 notification_sound, notification_vibration,
                 time_format, date_format, language, accent_color, relative_dates, day_start_hour,
-                nav_tab_order, hidden_nav_tabs, nav_task_badge, fab_position
+                nav_tab_order, hidden_nav_tabs, nav_task_badge, fab_position,
+                quick_add_actions
          FROM user_preferences WHERE user_id = $1",
     )
     .bind(auth.user_id)
@@ -280,6 +322,7 @@ pub async fn get_preferences(
         hidden_nav_tabs: row.hidden_nav_tabs,
         nav_task_badge: row.nav_task_badge,
         fab_position: row.fab_position,
+        quick_add_actions: row.quick_add_actions,
     }))
 }
 
@@ -341,6 +384,10 @@ pub async fn update_preferences(
         Some(value) => Some(validate_fab_position(value)?),
         None => None,
     };
+    let quick_add_actions = match request.quick_add_actions.as_deref().map(str::trim) {
+        Some(value) => Some(validate_quick_add_actions(value)?),
+        None => None,
+    };
 
     let row: PreferencesRow = sqlx::query_as(
         "INSERT INTO user_preferences (
@@ -348,7 +395,7 @@ pub async fn update_preferences(
             quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
             notification_sound, notification_vibration,
             time_format, date_format, language, accent_color, relative_dates, day_start_hour,
-            nav_tab_order, hidden_nav_tabs, nav_task_badge, fab_position
+            nav_tab_order, hidden_nav_tabs, nav_task_badge, fab_position, quick_add_actions
          )
          VALUES ($1, $2, COALESCE($3::integer, 9), COALESCE($4::text, 'monday'),
                  COALESCE($5::text, 'all'), COALESCE($6::boolean, false),
@@ -358,7 +405,8 @@ pub async fn update_preferences(
                  COALESCE($13::text, 'system'), COALESCE($14::text, 'coral'),
                  COALESCE($15::boolean, true), COALESCE($16::integer, 0),
                  COALESCE($17::text, 'tasks,habits,lists,spaces'), COALESCE($18::text, ''),
-                 COALESCE($19::boolean, true), COALESCE($20::text, 'right'))
+                 COALESCE($19::boolean, true), COALESCE($20::text, 'right'),
+                 COALESCE($21::text, 'space:1,assignee:0,priority:0,date:1,reminder:0,labels:1,deadline:0,location:0,attachment:0'))
          ON CONFLICT (user_id) DO UPDATE
             SET theme = EXCLUDED.theme,
                 default_due_hour = COALESCE($3::integer, user_preferences.default_due_hour),
@@ -379,12 +427,14 @@ pub async fn update_preferences(
                 hidden_nav_tabs = COALESCE($18::text, user_preferences.hidden_nav_tabs),
                 nav_task_badge = COALESCE($19::boolean, user_preferences.nav_task_badge),
                 fab_position = COALESCE($20::text, user_preferences.fab_position),
+                quick_add_actions = COALESCE($21::text, user_preferences.quick_add_actions),
                 updated_at = now()
          RETURNING theme, default_due_hour, week_start, default_task_view,
                    quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
                    notification_sound, notification_vibration,
                    time_format, date_format, language, accent_color, relative_dates,
-                   day_start_hour, nav_tab_order, hidden_nav_tabs, nav_task_badge, fab_position",
+                   day_start_hour, nav_tab_order, hidden_nav_tabs, nav_task_badge, fab_position,
+                   quick_add_actions",
     )
     .bind(auth.user_id)
     .bind(theme)
@@ -406,6 +456,7 @@ pub async fn update_preferences(
     .bind(hidden_nav_tabs)
     .bind(request.nav_task_badge)
     .bind(fab_position)
+    .bind(quick_add_actions)
     .fetch_one(&state.pool)
     .await?;
 
@@ -429,5 +480,6 @@ pub async fn update_preferences(
         hidden_nav_tabs: row.hidden_nav_tabs,
         nav_task_badge: row.nav_task_badge,
         fab_position: row.fab_position,
+        quick_add_actions: row.quick_add_actions,
     }))
 }

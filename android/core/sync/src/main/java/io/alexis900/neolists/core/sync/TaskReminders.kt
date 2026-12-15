@@ -143,7 +143,8 @@ class TaskReminderReceiver : BroadcastReceiver() {
                 if (task.deletedAtMillis != null || task.status != TaskStatus.OPEN.wire) {
                     return@launch
                 }
-                if (task.dueAtMillis == null || task.dueAtMillis != expectedDueAt) {
+                val remindAt = task.reminderAtMillis ?: task.dueAtMillis
+                if (remindAt == null || remindAt != expectedDueAt) {
                     return@launch
                 }
                 TaskNotifications.notifyDue(
@@ -191,7 +192,7 @@ class TaskReminderBootReceiver : BroadcastReceiver() {
                 taskDao.openWithDueAt().forEach { task ->
                     reminders.refresh(
                         task.id,
-                        task.dueAtMillis,
+                        task.reminderAtMillis ?: task.dueAtMillis,
                         task.status,
                         task.deletedAtMillis
                     )
@@ -218,7 +219,8 @@ class TaskReminderWorker @AssistedInject constructor(
         if (task.deletedAtMillis != null || task.status != TaskStatus.OPEN.wire) {
             return Result.success()
         }
-        if (task.dueAtMillis == null || task.dueAtMillis != expectedDueAt) {
+        val remindAt = task.reminderAtMillis ?: task.dueAtMillis
+        if (remindAt == null || remindAt != expectedDueAt) {
             return Result.success()
         }
         TaskNotifications.notifyDue(

@@ -1,6 +1,6 @@
 use neolist_domain::{
-    validate_task_notes, validate_task_title, SyncOpResult, SyncOpType, SyncOperationInput, Task,
-    TaskPriority, TaskStatus,
+    validate_task_attachment, validate_task_location, validate_task_notes, validate_task_title,
+    SyncOpResult, SyncOpType, SyncOperationInput, Task, TaskPriority, TaskStatus,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -29,6 +29,20 @@ struct TaskPayload {
     recurrence: Option<Option<String>>,
     position: Option<f64>,
     label_ids: Option<Vec<Uuid>>,
+    #[serde(
+        default,
+        deserialize_with = "super::deserialize_double_option_timestamp"
+    )]
+    deadline_at: Option<Option<OffsetDateTime>>,
+    #[serde(
+        default,
+        deserialize_with = "super::deserialize_double_option_timestamp"
+    )]
+    reminder_at: Option<Option<OffsetDateTime>>,
+    #[serde(default, deserialize_with = "super::deserialize_double_option")]
+    location_name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "super::deserialize_double_option")]
+    attachment_url: Option<Option<String>>,
 }
 
 pub(super) async fn apply_task_op(
@@ -41,6 +55,34 @@ pub(super) async fn apply_task_op(
         Err(e) => return Ok(rejected(op.operation_id, "VALIDATION_ERROR", e.to_string())),
     };
 
+    let validated_location = match payload.location_name.as_ref() {
+        Some(Some(raw)) => match validate_task_location(raw) {
+            Ok(value) => Some(value),
+            Err(error) => {
+                return Ok(rejected(
+                    op.operation_id,
+                    "VALIDATION_ERROR",
+                    error.to_string(),
+                ))
+            }
+        },
+        Some(None) => Some(None),
+        None => None,
+    };
+    let validated_attachment = match payload.attachment_url.as_ref() {
+        Some(Some(raw)) => match validate_task_attachment(raw) {
+            Ok(value) => Some(value),
+            Err(error) => {
+                return Ok(rejected(
+                    op.operation_id,
+                    "VALIDATION_ERROR",
+                    error.to_string(),
+                ))
+            }
+        },
+        Some(None) => Some(None),
+        None => None,
+    };
     if let Some(Some(assignee)) = payload.assigned_to_user_id {
         let is_member = sqlx::query_scalar::<_, i64>(
             r#"
@@ -85,6 +127,10 @@ pub(super) async fn apply_task_op(
                     }
                 };
             let due_at = payload.due_at.flatten();
+            let deadline_at = payload.deadline_at.flatten();
+            let reminder_at = payload.reminder_at.flatten();
+            let location_name = validated_location.flatten();
+            let attachment_url = validated_attachment.flatten();
             let assigned_to = payload.assigned_to_user_id.flatten();
             let parent_task_id = payload.parent_task_id.flatten();
             let position = payload.position.unwrap_or(0.0);
@@ -121,9 +167,11 @@ pub(super) async fn apply_task_op(
                 INSERT INTO tasks (
                     id, workspace_id, created_by_user_id, assigned_to_user_id, updated_by_user_id,
                     title, notes, status, priority, due_at, completed_at, completed_by_user_id,
-                    position, parent_task_id, recurrence
+                    position, parent_task_id, recurrence, deadline_at, reminder_at,
+                    location_name, attachment_url
                 )
-                VALUES ($1, $2, $3, $4, $3, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                VALUES ($1, $2, $3, $4, $3, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+                        $17, $18)
                 ON CONFLICT (id) DO NOTHING
                 RETURNING version, server_seq
                 "#,
@@ -142,6 +190,10 @@ pub(super) async fn apply_task_op(
             .bind(position)
             .bind(parent_task_id)
             .bind(recurrence.as_deref())
+            .bind(deadline_at)
+            .bind(reminder_at)
+            .bind(location_name.as_deref())
+            .bind(attachment_url.as_deref())
             .fetch_optional(&mut **tx)
             .await?;
 
@@ -224,6 +276,10 @@ pub(super) async fn apply_task_op(
                 None => current.priority.clone(),
             };
             let new_due_at = payload.due_at.unwrap_or(current.due_at);
+            let new_deadline_at = payload.deadline_at.unwrap_or(current.deadline_at);
+            let new_reminder_at = payload.reminder_at.unwrap_or(current.reminder_at);
+            let new_location_name = validated_location.unwrap_or(current.location_name);
+            let new_attachment_url = validated_attachment.unwrap_or(current.attachment_url);
             let new_assigned = payload
                 .assigned_to_user_id
                 .unwrap_or(current.assigned_to_user_id);
@@ -291,6 +347,10 @@ pub(super) async fn apply_task_op(
                 new_parent,
                 new_recurrence.as_deref(),
                 new_position,
+                new_deadline_at,
+                new_reminder_at,
+                new_location_name.as_deref(),
+                new_attachment_url.as_deref(),
             )
             .await?;
 
@@ -522,7 +582,8 @@ async fn fetch_task(
         r#"
         SELECT id, workspace_id, created_by_user_id, assigned_to_user_id, parent_task_id, recurrence, updated_by_user_id,
                title, notes, status, priority, due_at, completed_at, completed_by_user_id,
-               position, version, server_seq, created_at, updated_at, deleted_at
+               position, version, server_seq, created_at, updated_at, deleted_at,
+               deadline_at, reminder_at, location_name, attachment_url
         FROM tasks WHERE id = $1 AND workspace_id = $2
         "#,
     )
@@ -542,7 +603,8 @@ async fn fetch_task_for_update(
         r#"
         SELECT id, workspace_id, created_by_user_id, assigned_to_user_id, parent_task_id, recurrence, updated_by_user_id,
                title, notes, status, priority, due_at, completed_at, completed_by_user_id,
-               position, version, server_seq, created_at, updated_at, deleted_at
+               position, version, server_seq, created_at, updated_at, deleted_at,
+               deadline_at, reminder_at, location_name, attachment_url
         FROM tasks WHERE id = $1 AND workspace_id = $2 FOR UPDATE
         "#,
     )
@@ -569,6 +631,10 @@ async fn fetch_updated_task(
     parent_task_id: Option<Uuid>,
     recurrence: Option<&str>,
     position: f64,
+    deadline_at: Option<OffsetDateTime>,
+    reminder_at: Option<OffsetDateTime>,
+    location_name: Option<&str>,
+    attachment_url: Option<&str>,
 ) -> Result<Task, sqlx::Error> {
     let row = sqlx::query_as::<_, TaskRow>(
         r#"
@@ -585,6 +651,10 @@ async fn fetch_updated_task(
             parent_task_id = $11,
             recurrence = $12,
             position = $13,
+            deadline_at = $14,
+            reminder_at = $15,
+            location_name = $16,
+            attachment_url = $17,
             version = version + 1,
             server_seq = nextval('sync_global_seq'),
             updated_at = now()
@@ -592,7 +662,8 @@ async fn fetch_updated_task(
         RETURNING id, workspace_id, created_by_user_id, assigned_to_user_id, parent_task_id,
                   recurrence, updated_by_user_id, title, notes, status, priority, due_at,
                   completed_at, completed_by_user_id, position, version, server_seq, created_at,
-                  updated_at, deleted_at
+                  updated_at, deleted_at, deadline_at, reminder_at, location_name,
+                  attachment_url
         "#,
     )
     .bind(id)
@@ -608,6 +679,10 @@ async fn fetch_updated_task(
     .bind(parent_task_id)
     .bind(recurrence)
     .bind(position)
+    .bind(deadline_at)
+    .bind(reminder_at)
+    .bind(location_name)
+    .bind(attachment_url)
     .fetch_one(&mut **tx)
     .await?;
     Ok(row.into())
@@ -635,6 +710,10 @@ pub(crate) struct TaskRow {
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
     pub deleted_at: Option<OffsetDateTime>,
+    pub deadline_at: Option<OffsetDateTime>,
+    pub reminder_at: Option<OffsetDateTime>,
+    pub location_name: Option<String>,
+    pub attachment_url: Option<String>,
 }
 
 impl From<TaskRow> for Task {
@@ -661,6 +740,10 @@ impl From<TaskRow> for Task {
             updated_at: r.updated_at,
             deleted_at: r.deleted_at,
             label_ids: Vec::new(),
+            deadline_at: r.deadline_at,
+            reminder_at: r.reminder_at,
+            location_name: r.location_name,
+            attachment_url: r.attachment_url,
         }
     }
 }

@@ -122,6 +122,14 @@ pub struct Task {
     /// Labels attached to this task.
     #[serde(default)]
     pub label_ids: Vec<Uuid>,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub deadline_at: Option<OffsetDateTime>,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub reminder_at: Option<OffsetDateTime>,
+    #[serde(default)]
+    pub location_name: Option<String>,
+    #[serde(default)]
+    pub attachment_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -184,6 +192,35 @@ pub struct ListItem {
     pub updated_at: OffsetDateTime,
     #[serde(default, with = "time::serde::rfc3339::option")]
     pub deleted_at: Option<OffsetDateTime>,
+}
+
+pub fn validate_task_location(raw: &str) -> Result<Option<String>, DomainError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.chars().count() > 200 || trimmed.chars().any(|c| c.is_control()) {
+        return Err(DomainError::Validation(
+            "location must be at most 200 printable characters".into(),
+        ));
+    }
+    Ok(Some(trimmed.to_string()))
+}
+
+pub fn validate_task_attachment(raw: &str) -> Result<Option<String>, DomainError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.chars().count() > 2048
+        || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
+        || !(trimmed.starts_with("http://") || trimmed.starts_with("https://"))
+    {
+        return Err(DomainError::Validation(
+            "attachment must be an http(s) URL of at most 2048 characters".into(),
+        ));
+    }
+    Ok(Some(trimmed.to_string()))
 }
 
 pub fn validate_task_title(raw: &str) -> Result<String, DomainError> {

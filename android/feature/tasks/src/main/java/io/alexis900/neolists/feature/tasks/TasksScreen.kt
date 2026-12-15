@@ -467,16 +467,20 @@ fun TasksScreen(
             subtasks = state.subtasksByParent[task.id].orEmpty(),
             defaultDueHour = state.defaultDueHour,
             onDismiss = { detailTask = null },
-            onSave = { title, notes, priority, dueAtMillis, labelIds, recurrence ->
+            onSave = { draft ->
                 viewModel.updateTask(
                     taskId = task.id,
-                    title = title,
-                    notes = notes,
-                    priority = priority,
-                    dueAtMillis = dueAtMillis,
+                    title = draft.title,
+                    notes = draft.notes,
+                    priority = draft.priority,
+                    dueAtMillis = draft.dueAtMillis,
                     assignedToUserId = task.assignedToUserId,
-                    labelIds = labelIds,
-                    recurrence = recurrence
+                    labelIds = draft.labelIds,
+                    recurrence = draft.recurrence,
+                    deadlineAtMillis = draft.deadlineAtMillis,
+                    reminderAtMillis = draft.reminderAtMillis,
+                    locationName = draft.locationName,
+                    attachmentUrl = draft.attachmentUrl
                 )
                 detailTask = null
             },
@@ -523,12 +527,29 @@ fun TasksScreen(
         QuickCreateTaskSheet(
             workspaces = state.workspaces,
             allLabels = state.allLabels,
+            membersByWorkspace = state.membersByWorkspace,
+            quickAddActions = state.quickAddActions,
             initialWorkspaceId = defaultWs,
             defaultDueHour = state.defaultDueHour,
             onDismiss = { showCreateSheet = false },
-            onCreate = { wsId, title, notes, priority, dueAt, labelIds, recurrence ->
-                if (dueAt != null) requestNotificationsIfNeeded()
-                viewModel.createTask(wsId, title, notes, priority, dueAt, labelIds, recurrence)
+            onCreate = { draft ->
+                if (draft.dueAtMillis != null || draft.reminderAtMillis != null) {
+                    requestNotificationsIfNeeded()
+                }
+                viewModel.createTask(
+                    workspaceId = draft.workspaceId,
+                    title = draft.title,
+                    notes = draft.notes,
+                    priority = draft.priority,
+                    dueAtMillis = draft.dueAtMillis,
+                    assignedToUserId = draft.assignedToUserId,
+                    labelIds = draft.labelIds,
+                    recurrence = draft.recurrence,
+                    deadlineAtMillis = draft.deadlineAtMillis,
+                    reminderAtMillis = draft.reminderAtMillis,
+                    locationName = draft.locationName,
+                    attachmentUrl = draft.attachmentUrl
+                )
                 showCreateSheet = false
             }
         )

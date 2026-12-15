@@ -145,13 +145,20 @@ class TaskRepositoryImpl @Inject constructor(
         assignedToUserId: String?,
         labelIds: List<String>,
         parentTaskId: String?,
-        recurrence: TaskRecurrence?
+        recurrence: TaskRecurrence?,
+        deadlineAtMillis: Long?,
+        reminderAtMillis: Long?,
+        locationName: String?,
+        attachmentUrl: String?
     ): Result<String> = runCatching {
         val cleanTitle = Validation.validateTaskTitle(title).getOrThrow()
+        val cleanLocation = Validation.validateTaskLocation(locationName.orEmpty()).getOrThrow()
+        val cleanAttachment = Validation.validateTaskAttachment(attachmentUrl.orEmpty()).getOrThrow()
         val userId = sessionStore.getStoredSession()?.userId ?: "local"
         val now = System.currentTimeMillis()
         val id = UuidV7.generate(now)
         val cleanLabelIds = labelIds.distinct()
+        val reminderAt = reminderAtMillis ?: dueAtMillis
         val payload = buildJsonObject {
             put("title", cleanTitle)
             put("notes", notes)
@@ -163,6 +170,10 @@ class TaskRepositoryImpl @Inject constructor(
             put("label_ids", JsonArray(cleanLabelIds.map(::JsonPrimitive)))
             put("parent_task_id", parentTaskId?.let(::JsonPrimitive) ?: JsonNull)
             put("recurrence", recurrence?.wire?.let(::JsonPrimitive) ?: JsonNull)
+            put("deadline_at", deadlineAtMillis?.let { JsonPrimitive(Instant.ofEpochMilli(it).toString()) } ?: JsonNull)
+            put("reminder_at", reminderAt?.let { JsonPrimitive(Instant.ofEpochMilli(it).toString()) } ?: JsonNull)
+            put("location_name", cleanLocation?.let(::JsonPrimitive) ?: JsonNull)
+            put("attachment_url", cleanAttachment?.let(::JsonPrimitive) ?: JsonNull)
         }
 
         db.withTransaction {
@@ -189,7 +200,11 @@ class TaskRepositoryImpl @Inject constructor(
                     localSyncState = LocalSyncState.PENDING_CREATE.name,
                     labelIds = encodeLabelIds(cleanLabelIds),
                     parentTaskId = parentTaskId,
-                    recurrence = recurrence?.wire
+                    recurrence = recurrence?.wire,
+                    deadlineAtMillis = deadlineAtMillis,
+                    reminderAtMillis = reminderAt,
+                    locationName = cleanLocation,
+                    attachmentUrl = cleanAttachment
                 )
             )
             outboxDao.insert(
@@ -210,7 +225,7 @@ class TaskRepositoryImpl @Inject constructor(
             }
         }
         syncScheduler.enqueueImmediateSync()
-        if (dueAtMillis != null) reminderScheduler.schedule(id, dueAtMillis)
+        if (reminderAt != null) reminderScheduler.schedule(id, reminderAt)
         if (parentTaskId != null) refreshReminder(parentTaskId)
         id
     }
@@ -247,6 +262,11 @@ class TaskRepositoryImpl @Inject constructor(
             taskDao.upsert(
                 current.copy(
                     dueAtMillis = nextDue ?: current.dueAtMillis,
+                    reminderAtMillis = if (nextDue != null && dueAt != null) {
+                        current.reminderAtMillis?.let { it + (nextDue - dueAt) }
+                    } else {
+                        current.reminderAtMillis
+                    },
                     status = nextStatus,
                     completedAtMillis = if (completed) now else null,
                     completedByUserId = if (completed) userId else null,
@@ -291,13 +311,20 @@ class TaskRepositoryImpl @Inject constructor(
         dueAtMillis: Long?,
         assignedToUserId: String?,
         labelIds: List<String>,
-        recurrence: TaskRecurrence?
+        recurrence: TaskRecurrence?,
+        deadlineAtMillis: Long?,
+        reminderAtMillis: Long?,
+        locationName: String?,
+        attachmentUrl: String?
     ): Result<Unit> = runCatching {
         val cleanTitle = Validation.validateTaskTitle(title).getOrThrow()
+        val cleanLocation = Validation.validateTaskLocation(locationName.orEmpty()).getOrThrow()
+        val cleanAttachment = Validation.validateTaskAttachment(attachmentUrl.orEmpty()).getOrThrow()
         val userId = sessionStore.getStoredSession()?.userId ?: "local"
         val now = System.currentTimeMillis()
         val cleanLabelIds = labelIds.distinct()
         val effectiveRecurrence = if (dueAtMillis == null) null else recurrence
+        val effectiveReminder = reminderAtMillis ?: dueAtMillis
         db.withTransaction {
             val current = taskDao.getById(taskId) ?: error("Task not found")
             val nextState = if (current.localSyncState == LocalSyncState.PENDING_CREATE.name) {
@@ -316,7 +343,11 @@ class TaskRepositoryImpl @Inject constructor(
                     updatedAtMillis = now,
                     localSyncState = nextState,
                     labelIds = encodeLabelIds(cleanLabelIds),
-                    recurrence = effectiveRecurrence?.wire
+                    recurrence = effectiveRecurrence?.wire,
+                    deadlineAtMillis = deadlineAtMillis,
+                    reminderAtMillis = effectiveReminder,
+                    locationName = cleanLocation,
+                    attachmentUrl = cleanAttachment
                 )
             )
             val payload = buildJsonObject {
@@ -327,6 +358,10 @@ class TaskRepositoryImpl @Inject constructor(
                 put("assigned_to_user_id", assignedToUserId?.let(::JsonPrimitive) ?: JsonNull)
                 put("label_ids", JsonArray(cleanLabelIds.map(::JsonPrimitive)))
                 put("recurrence", effectiveRecurrence?.wire?.let(::JsonPrimitive) ?: JsonNull)
+                put("deadline_at", deadlineAtMillis?.let { JsonPrimitive(Instant.ofEpochMilli(it).toString()) } ?: JsonNull)
+                put("reminder_at", effectiveReminder?.let { JsonPrimitive(Instant.ofEpochMilli(it).toString()) } ?: JsonNull)
+                put("location_name", cleanLocation?.let(::JsonPrimitive) ?: JsonNull)
+                put("attachment_url", cleanAttachment?.let(::JsonPrimitive) ?: JsonNull)
             }
             outboxDao.insert(
                 SyncOperationEntity(
@@ -344,7 +379,12 @@ class TaskRepositoryImpl @Inject constructor(
         }
         syncScheduler.enqueueImmediateSync()
         taskDao.getById(taskId)?.let { task ->
-            reminderScheduler.refresh(task.id, task.dueAtMillis, task.status, task.deletedAtMillis)
+            reminderScheduler.refresh(
+                task.id,
+                task.reminderAtMillis ?: task.dueAtMillis,
+                task.status,
+                task.deletedAtMillis
+            )
         }
     }
 
@@ -510,7 +550,12 @@ class TaskRepositoryImpl @Inject constructor(
 
     private suspend fun refreshReminder(taskId: String) {
         taskDao.getById(taskId)?.let { task ->
-            reminderScheduler.refresh(task.id, task.dueAtMillis, task.status, task.deletedAtMillis)
+            reminderScheduler.refresh(
+                task.id,
+                task.reminderAtMillis ?: task.dueAtMillis,
+                task.status,
+                task.deletedAtMillis
+            )
         }
     }
 }

@@ -14,6 +14,16 @@
     <string name="task_notes_label">Notes (optional)</string>
     <string name="task_add">Add task</string>
     <string name="task_due_label">Due date</string>
+    <string name="task_date_label">Date &amp; time</string>
+    <string name="task_reminder_label">Reminder</string>
+    <string name="task_deadline_label">Deadline</string>
+    <string name="task_location_label">Location</string>
+    <string name="task_location_error">Location must be at most 200 characters</string>
+    <string name="task_attachment_label">Attachment link</string>
+    <string name="task_attachment_error">Enter a valid http(s) link</string>
+    <string name="task_space_label">Space</string>
+    <string name="task_assignee_label">Assignee</string>
+    <string name="task_assignee_none">Unassigned</string>
     <string name="task_due_clear">Clear date</string>
     <string name="task_due_confirm">Set</string>
     <string name="task_due_cancel">Cancel</string>

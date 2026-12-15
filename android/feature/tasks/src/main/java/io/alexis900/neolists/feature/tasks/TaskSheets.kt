@@ -84,6 +84,7 @@ import io.alexis900.neolists.core.designsystem.components.SpaceKindBadge
 import io.alexis900.neolists.core.designsystem.components.SyncStatusPill
 import io.alexis900.neolists.core.designsystem.components.WorkspaceSwitcherRow
 import io.alexis900.neolists.core.domain.LabelRepository
+import io.alexis900.neolists.core.domain.Validation
 import io.alexis900.neolists.core.domain.SyncRepository
 import io.alexis900.neolists.core.domain.TaskRepository
 import io.alexis900.neolists.core.domain.WorkspaceRepository
@@ -95,8 +96,12 @@ import io.alexis900.neolists.core.model.SyncSummary
 import io.alexis900.neolists.core.model.Task
 import io.alexis900.neolists.core.model.TaskPriority
 import io.alexis900.neolists.core.model.TaskRecurrence
+import io.alexis900.neolists.core.model.QuickAddAction
+import io.alexis900.neolists.core.model.QuickAddActionPreference
+import io.alexis900.neolists.core.model.QuickAddConfig
 import io.alexis900.neolists.core.model.TaskStatus
 import io.alexis900.neolists.core.model.Workspace
+import io.alexis900.neolists.core.model.WorkspaceKind
 import io.alexis900.neolists.core.model.WorkspaceMember
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -115,36 +120,73 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
 
+internal data class QuickTaskDraft(
+    val workspaceId: String,
+    val title: String,
+    val notes: String,
+    val priority: TaskPriority,
+    val assignedToUserId: String?,
+    val dueAtMillis: Long?,
+    val reminderAtMillis: Long?,
+    val deadlineAtMillis: Long?,
+    val locationName: String?,
+    val attachmentUrl: String?,
+    val labelIds: List<String>,
+    val recurrence: TaskRecurrence?
+)
+
+internal data class TaskEditDraft(
+    val title: String,
+    val notes: String,
+    val priority: TaskPriority,
+    val dueAtMillis: Long?,
+    val reminderAtMillis: Long?,
+    val deadlineAtMillis: Long?,
+    val locationName: String?,
+    val attachmentUrl: String?,
+    val labelIds: List<String>,
+    val recurrence: TaskRecurrence?
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun QuickCreateTaskSheet(
     workspaces: List<Workspace>,
     allLabels: List<Label>,
+    membersByWorkspace: Map<String, List<WorkspaceMember>>,
+    quickAddActions: List<QuickAddActionPreference>,
     initialWorkspaceId: String,
     defaultDueHour: Int,
     onDismiss: () -> Unit,
-    onCreate: (
-        workspaceId: String,
-        title: String,
-        notes: String,
-        priority: TaskPriority,
-        dueAtMillis: Long?,
-        labelIds: List<String>,
-        recurrence: TaskRecurrence?
-    ) -> Unit
+    onCreate: (QuickTaskDraft) -> Unit
 ) {
     var selectedWsId by remember { mutableStateOf(initialWorkspaceId) }
     var title by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    var priority by remember { mutableStateOf(TaskPriority.NONE) }
+    var assignedToUserId by remember { mutableStateOf<String?>(null) }
     var dueAtMillis by remember { mutableStateOf<Long?>(null) }
+    var reminderAtMillis by remember { mutableStateOf<Long?>(null) }
+    var deadlineAtMillis by remember { mutableStateOf<Long?>(null) }
+    var locationName by remember { mutableStateOf("") }
+    var attachmentUrl by remember { mutableStateOf("") }
     var recurrence by remember { mutableStateOf<TaskRecurrence?>(null) }
     var selectedLabelIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val labelsForWorkspace = allLabels.filter { it.workspaceId == selectedWsId }
+    val selectedWorkspace = workspaces.firstOrNull { it.id == selectedWsId }
+    val enabledActions = remember(quickAddActions) {
+        QuickAddConfig.parse(QuickAddConfig.format(quickAddActions))
+            .filter { it.enabled }
+            .map { it.action }
+    }
+    val locationValid = Validation.validateTaskLocation(locationName).isSuccess
+    val attachmentValid = Validation.validateTaskAttachment(attachmentUrl).isSuccess
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -152,20 +194,6 @@ internal fun QuickCreateTaskSheet(
                 stringResource(R.string.task_new),
                 style = MaterialTheme.typography.titleMedium
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                workspaces.forEach { ws ->
-                    FilterChip(
-                        selected = ws.id == selectedWsId,
-                        onClick = {
-                            if (ws.id != selectedWsId) {
-                                selectedWsId = ws.id
-                                selectedLabelIds = emptySet()
-                            }
-                        },
-                        label = { Text(ws.name) }
-                    )
-                }
-            }
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
@@ -179,55 +207,205 @@ internal fun QuickCreateTaskSheet(
                 label = { Text(stringResource(R.string.task_notes_label)) },
                 modifier = Modifier.fillMaxWidth()
             )
-            DueDateControls(
-                dueAtMillis = dueAtMillis,
-                defaultHour = defaultDueHour,
-                onDueChange = {
-                    dueAtMillis = it
-                    if (it == null) recurrence = null
-                }
-            )
-            Text(
-                text = stringResource(R.string.recurrence_label),
-                style = MaterialTheme.typography.titleSmall
-            )
-            RecurrenceSelectorRow(
-                selected = recurrence,
-                onSelect = { value ->
-                    recurrence = value
-                    if (value != null && dueAtMillis == null) {
-                        dueAtMillis = defaultDueAt(java.time.ZoneId.systemDefault(), defaultDueHour)
+            enabledActions.forEach { action ->
+                when (action) {
+                    QuickAddAction.SPACE -> {
+                        Text(
+                            text = stringResource(R.string.task_space_label),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            workspaces.forEach { ws ->
+                                FilterChip(
+                                    selected = ws.id == selectedWsId,
+                                    onClick = {
+                                        if (ws.id != selectedWsId) {
+                                            selectedWsId = ws.id
+                                            selectedLabelIds = emptySet()
+                                            assignedToUserId = null
+                                        }
+                                    },
+                                    label = { Text(ws.name) }
+                                )
+                            }
+                        }
+                    }
+                    QuickAddAction.ASSIGNEE -> {
+                        if (selectedWorkspace?.kind == WorkspaceKind.SHARED) {
+                            val members = membersByWorkspace[selectedWsId].orEmpty()
+                            Text(
+                                text = stringResource(R.string.task_assignee_label),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = assignedToUserId == null,
+                                    onClick = { assignedToUserId = null },
+                                    label = { Text(stringResource(R.string.task_assignee_none)) }
+                                )
+                                members.forEach { member ->
+                                    FilterChip(
+                                        selected = assignedToUserId == member.userId,
+                                        onClick = { assignedToUserId = member.userId },
+                                        label = { Text(member.displayName) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    QuickAddAction.PRIORITY -> {
+                        Text(
+                            text = stringResource(R.string.task_priority_label),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                TaskPriority.NONE to R.string.task_priority_none,
+                                TaskPriority.LOW to R.string.task_priority_low,
+                                TaskPriority.MEDIUM to R.string.task_priority_medium,
+                                TaskPriority.HIGH to R.string.task_priority_high
+                            ).forEach { (value, label) ->
+                                FilterChip(
+                                    selected = priority == value,
+                                    onClick = { priority = value },
+                                    label = { Text(stringResource(label)) }
+                                )
+                            }
+                        }
+                    }
+                    QuickAddAction.DATE -> {
+                        Text(
+                            text = stringResource(R.string.task_date_label),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        DueDateControls(
+                            dueAtMillis = dueAtMillis,
+                            defaultHour = defaultDueHour,
+                            labelRes = R.string.task_date_label,
+                            onDueChange = {
+                                dueAtMillis = it
+                                if (it == null) recurrence = null
+                            }
+                        )
+                        Text(
+                            text = stringResource(R.string.recurrence_label),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        RecurrenceSelectorRow(
+                            selected = recurrence,
+                            onSelect = { value ->
+                                recurrence = value
+                                if (value != null && dueAtMillis == null) {
+                                    dueAtMillis = defaultDueAt(
+                                        java.time.ZoneId.systemDefault(),
+                                        defaultDueHour
+                                    )
+                                }
+                            }
+                        )
+                    }
+                    QuickAddAction.REMINDER -> {
+                        Text(
+                            text = stringResource(R.string.task_reminder_label),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        DueDateControls(
+                            dueAtMillis = reminderAtMillis,
+                            defaultHour = defaultDueHour,
+                            labelRes = R.string.task_reminder_label,
+                            onDueChange = { reminderAtMillis = it }
+                        )
+                    }
+                    QuickAddAction.LABELS -> {
+                        Text(
+                            text = stringResource(R.string.task_labels_label),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        LabelSelectorRow(
+                            labels = labelsForWorkspace,
+                            selectedIds = selectedLabelIds,
+                            onToggle = { id ->
+                                selectedLabelIds = if (id in selectedLabelIds) {
+                                    selectedLabelIds - id
+                                } else {
+                                    selectedLabelIds + id
+                                }
+                            }
+                        )
+                    }
+                    QuickAddAction.DEADLINE -> {
+                        Text(
+                            text = stringResource(R.string.task_deadline_label),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        DueDateControls(
+                            dueAtMillis = deadlineAtMillis,
+                            defaultHour = defaultDueHour,
+                            labelRes = R.string.task_deadline_label,
+                            onDueChange = { deadlineAtMillis = it }
+                        )
+                    }
+                    QuickAddAction.LOCATION -> {
+                        OutlinedTextField(
+                            value = locationName,
+                            onValueChange = { locationName = it },
+                            label = { Text(stringResource(R.string.task_location_label)) },
+                            isError = !locationValid,
+                            supportingText = if (!locationValid) {
+                                { Text(stringResource(R.string.task_location_error)) }
+                            } else {
+                                null
+                            },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    QuickAddAction.ATTACHMENT -> {
+                        OutlinedTextField(
+                            value = attachmentUrl,
+                            onValueChange = { attachmentUrl = it },
+                            label = { Text(stringResource(R.string.task_attachment_label)) },
+                            isError = attachmentUrl.isNotBlank() && !attachmentValid,
+                            supportingText = if (attachmentUrl.isNotBlank() && !attachmentValid) {
+                                { Text(stringResource(R.string.task_attachment_error)) }
+                            } else {
+                                null
+                            },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
-            )
-            Text(
-                text = stringResource(R.string.task_labels_label),
-                style = MaterialTheme.typography.titleSmall
-            )
-            LabelSelectorRow(
-                labels = labelsForWorkspace,
-                selectedIds = selectedLabelIds,
-                onToggle = { id ->
-                    selectedLabelIds = if (id in selectedLabelIds) {
-                        selectedLabelIds - id
-                    } else {
-                        selectedLabelIds + id
-                    }
-                }
-            )
+            }
             Button(
                 onClick = {
                     onCreate(
-                        selectedWsId,
-                        title,
-                        notes,
-                        TaskPriority.NONE,
-                        dueAtMillis,
-                        selectedLabelIds.toList(),
-                        recurrence
+                        QuickTaskDraft(
+                            workspaceId = selectedWsId,
+                            title = title.trim(),
+                            notes = notes,
+                            priority = priority,
+                            assignedToUserId = assignedToUserId,
+                            dueAtMillis = dueAtMillis,
+                            reminderAtMillis = reminderAtMillis,
+                            deadlineAtMillis = deadlineAtMillis,
+                            locationName = Validation.validateTaskLocation(locationName).getOrNull(),
+                            attachmentUrl = Validation.validateTaskAttachment(attachmentUrl).getOrNull(),
+                            labelIds = selectedLabelIds.toList(),
+                            recurrence = recurrence
+                        )
                     )
                 },
-                enabled = title.isNotBlank(),
+                enabled = title.isNotBlank() && locationValid && attachmentValid,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.task_add))
@@ -245,14 +423,7 @@ internal fun TaskDetailSheet(
     subtasks: List<Task>,
     defaultDueHour: Int,
     onDismiss: () -> Unit,
-    onSave: (
-        title: String,
-        notes: String,
-        priority: TaskPriority,
-        dueAtMillis: Long?,
-        labelIds: List<String>,
-        recurrence: TaskRecurrence?
-    ) -> Unit,
+    onSave: (TaskEditDraft) -> Unit,
     onAddSubtask: (title: String) -> Unit,
     onToggleSubtask: (subtaskId: String) -> Unit,
     onDeleteSubtask: (subtaskId: String) -> Unit,
@@ -262,6 +433,10 @@ internal fun TaskDetailSheet(
     var notes by remember(task.id) { mutableStateOf(task.notes) }
     var priority by remember(task.id) { mutableStateOf(task.priority) }
     var dueAtMillis by remember(task.id) { mutableStateOf(task.dueAtMillis) }
+    var reminderAtMillis by remember(task.id) { mutableStateOf(task.reminderAtMillis) }
+    var deadlineAtMillis by remember(task.id) { mutableStateOf(task.deadlineAtMillis) }
+    var locationName by remember(task.id) { mutableStateOf(task.locationName.orEmpty()) }
+    var attachmentUrl by remember(task.id) { mutableStateOf(task.attachmentUrl.orEmpty()) }
     var recurrence by remember(task.id) { mutableStateOf(task.recurrence) }
     var newSubtaskTitle by remember(task.id) { mutableStateOf("") }
     var pendingSubtaskDelete by remember { mutableStateOf<Task?>(null) }
@@ -272,6 +447,8 @@ internal fun TaskDetailSheet(
                 .toSet()
         )
     }
+    val locationValid = Validation.validateTaskLocation(locationName).isSuccess
+    val attachmentValid = Validation.validateTaskAttachment(attachmentUrl).isSuccess
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -303,7 +480,10 @@ internal fun TaskDetailSheet(
                 text = stringResource(R.string.task_priority_label),
                 style = MaterialTheme.typography.titleSmall
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 listOf(
                     TaskPriority.NONE to R.string.task_priority_none,
                     TaskPriority.LOW to R.string.task_priority_low,
@@ -317,9 +497,14 @@ internal fun TaskDetailSheet(
                     )
                 }
             }
+            Text(
+                text = stringResource(R.string.task_date_label),
+                style = MaterialTheme.typography.titleSmall
+            )
             DueDateControls(
                 dueAtMillis = dueAtMillis,
                 defaultHour = defaultDueHour,
+                labelRes = R.string.task_date_label,
                 onDueChange = {
                     dueAtMillis = it
                     if (it == null) recurrence = null
@@ -337,6 +522,52 @@ internal fun TaskDetailSheet(
                         dueAtMillis = defaultDueAt(java.time.ZoneId.systemDefault(), defaultDueHour)
                     }
                 }
+            )
+            Text(
+                text = stringResource(R.string.task_reminder_label),
+                style = MaterialTheme.typography.titleSmall
+            )
+            DueDateControls(
+                dueAtMillis = reminderAtMillis,
+                defaultHour = defaultDueHour,
+                labelRes = R.string.task_reminder_label,
+                onDueChange = { reminderAtMillis = it }
+            )
+            Text(
+                text = stringResource(R.string.task_deadline_label),
+                style = MaterialTheme.typography.titleSmall
+            )
+            DueDateControls(
+                dueAtMillis = deadlineAtMillis,
+                defaultHour = defaultDueHour,
+                labelRes = R.string.task_deadline_label,
+                onDueChange = { deadlineAtMillis = it }
+            )
+            OutlinedTextField(
+                value = locationName,
+                onValueChange = { locationName = it },
+                label = { Text(stringResource(R.string.task_location_label)) },
+                isError = !locationValid,
+                supportingText = if (!locationValid) {
+                    { Text(stringResource(R.string.task_location_error)) }
+                } else {
+                    null
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = attachmentUrl,
+                onValueChange = { attachmentUrl = it },
+                label = { Text(stringResource(R.string.task_attachment_label)) },
+                isError = attachmentUrl.isNotBlank() && !attachmentValid,
+                supportingText = if (attachmentUrl.isNotBlank() && !attachmentValid) {
+                    { Text(stringResource(R.string.task_attachment_error)) }
+                } else {
+                    null
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
             )
             Text(
                 text = stringResource(R.string.task_labels_label),
@@ -422,15 +653,21 @@ internal fun TaskDetailSheet(
             Button(
                 onClick = {
                     onSave(
-                        title,
-                        notes,
-                        priority,
-                        dueAtMillis,
-                        selectedLabelIds.toList(),
-                        recurrence
+                        TaskEditDraft(
+                            title = title.trim(),
+                            notes = notes,
+                            priority = priority,
+                            dueAtMillis = dueAtMillis,
+                            reminderAtMillis = reminderAtMillis,
+                            deadlineAtMillis = deadlineAtMillis,
+                            locationName = Validation.validateTaskLocation(locationName).getOrNull(),
+                            attachmentUrl = Validation.validateTaskAttachment(attachmentUrl).getOrNull(),
+                            labelIds = selectedLabelIds.toList(),
+                            recurrence = recurrence
+                        )
                     )
                 },
-                enabled = title.isNotBlank(),
+                enabled = title.isNotBlank() && locationValid && attachmentValid,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.task_save))
