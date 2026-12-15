@@ -1001,7 +1001,7 @@ dependencies = [
 
 [[package]]
 name = "neolist-admin"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "neolist-auth",
  "rand 0.8.8",
@@ -1012,7 +1012,7 @@ dependencies = [
 
 [[package]]
 name = "neolist-api"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1037,7 +1037,7 @@ dependencies = [
 
 [[package]]
 name = "neolist-auth"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "argon2",
  "chrono",
@@ -1056,7 +1056,7 @@ dependencies = [
 
 [[package]]
 name = "neolist-domain"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1067,7 +1067,7 @@ dependencies = [
 
 [[package]]
 name = "neolist-persistence"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "chrono",
  "neolist-domain",
@@ -1080,7 +1080,7 @@ dependencies = [
 
 [[package]]
 name = "neolist-server"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "axum",
  "neolist-api",
@@ -1097,7 +1097,7 @@ dependencies = [
 
 [[package]]
 name = "neolist-sync"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "chrono",
  "neolist-domain",

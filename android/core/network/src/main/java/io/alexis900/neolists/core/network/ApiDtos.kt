@@ -34,7 +34,10 @@ data class PreferencesDto(
     val language: String = "system",
     @SerialName("accent_color") val accentColor: String = "coral",
     @SerialName("relative_dates") val relativeDates: Boolean = true,
-    @SerialName("day_start_hour") val dayStartHour: Int = 0
+    @SerialName("day_start_hour") val dayStartHour: Int = 0,
+    @SerialName("nav_tab_order") val navTabOrder: String = "tasks,habits,lists,spaces",
+    @SerialName("hidden_nav_tabs") val hiddenNavTabs: String = "",
+    @SerialName("nav_task_badge") val navTaskBadge: Boolean = true
 )
 
 @Serializable
@@ -59,7 +62,10 @@ data class UpdatePreferencesRequestDto(
     val language: String? = null,
     @SerialName("accent_color") val accentColor: String? = null,
     @SerialName("relative_dates") val relativeDates: Boolean? = null,
-    @SerialName("day_start_hour") val dayStartHour: Int? = null
+    @SerialName("day_start_hour") val dayStartHour: Int? = null,
+    @SerialName("nav_tab_order") val navTabOrder: String? = null,
+    @SerialName("hidden_nav_tabs") val hiddenNavTabs: String? = null,
+    @SerialName("nav_task_badge") val navTaskBadge: Boolean? = null
 )
 
 @Serializable
