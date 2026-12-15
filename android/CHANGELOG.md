@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.38.1
+
+### Changed
+
+- La pantalla de **Ajustes** vuelve a tarjetas Material You con esquinas redondeadas, iconos en
+  contenedor circular tonal y chevron, manteniendo las cabeceras de sección de color de acento.
+
 ## 0.38.0
 
 ### Changed

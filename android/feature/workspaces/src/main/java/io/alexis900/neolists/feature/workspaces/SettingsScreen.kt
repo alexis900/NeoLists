@@ -2,16 +2,20 @@ package io.alexis900.neolists.feature.workspaces
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AdminPanelSettings
@@ -24,7 +28,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -283,7 +286,8 @@ private fun SettingsMenu(
     val session = state.session
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(vertical = 8.dp)
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             SettingsRow(
@@ -299,7 +303,6 @@ private fun SettingsMenu(
                 },
                 onClick = { onOpen(SettingsSection.ACCOUNT) }
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         item { SettingsSectionHeader(stringResource(R.string.settings_section_personalization)) }
         item {
@@ -315,7 +318,6 @@ private fun SettingsMenu(
                 ),
                 onClick = { onOpen(SettingsSection.PREFERENCES) }
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         item {
             SettingsRow(
@@ -324,7 +326,6 @@ private fun SettingsMenu(
                 subtitle = reminderRepeatLabel(reminderRepeatMinutes),
                 onClick = { onOpen(SettingsSection.REMINDERS) }
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         item {
             SettingsRow(
@@ -339,7 +340,6 @@ private fun SettingsMenu(
                 ),
                 onClick = { onOpen(SettingsSection.SECURITY) }
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         item { SettingsSectionHeader(stringResource(R.string.settings_section_system)) }
         item {
@@ -349,7 +349,6 @@ private fun SettingsMenu(
                 subtitle = stringResource(R.string.settings_admin_summary),
                 onClick = { onOpen(SettingsSection.ADMIN) }
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         item {
             SettingsRow(
@@ -358,7 +357,6 @@ private fun SettingsMenu(
                 subtitle = stringResource(R.string.settings_about_summary, appVersion),
                 onClick = { onOpen(SettingsSection.ABOUT) }
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
@@ -369,7 +367,7 @@ private fun SettingsSectionHeader(title: String) {
         text = title,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp)
+        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 0.dp)
     )
 }
 
@@ -380,29 +378,46 @@ private fun SettingsRow(
     subtitle: String,
     onClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(2.dp)
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(text = title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
