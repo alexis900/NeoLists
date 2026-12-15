@@ -57,6 +57,15 @@ class ValidationTest {
     }
 
     @Test
+    fun `only a neoList meta response is accepted as a server`() {
+        assertTrue(Validation.isValidServerMeta("neolist-server", "0.27.0", 100))
+        assertTrue(!Validation.isValidServerMeta("other-service", "1.0.0", 100))
+        assertTrue(!Validation.isValidServerMeta("neolist-server", "  ", 100))
+        assertTrue(!Validation.isValidServerMeta("neolist-server", "0.27.0", 0))
+        assertTrue(!Validation.isValidServerMeta("neolist-server", "0.27.0", 5000))
+    }
+
+    @Test
     fun `neoid issuer must be https and redirect must be loopback`() {
         assertEquals(
             "https://neoid.home.arpa",

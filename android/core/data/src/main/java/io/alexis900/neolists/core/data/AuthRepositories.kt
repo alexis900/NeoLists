@@ -123,8 +123,28 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
+    /** Probes `/v1/meta` and rejects hosts that are down or not NeoList. */
+    private suspend fun probeNeoListServer(baseUrl: String) {
+        val previous = sessionStore.getStoredSession()?.serverUrl ?: sessionStore.getServerUrl()
+        dynamicBaseUrl.setBaseUrl(baseUrl)
+        try {
+            val meta = withTimeout(15_000) { api.serverMeta() }
+            check(
+                Validation.isValidServerMeta(
+                    meta.service,
+                    meta.version,
+                    meta.maxSyncBatchSize
+                )
+            ) { "That server does not respond as NeoList" }
+        } catch (error: Throwable) {
+            dynamicBaseUrl.setBaseUrl(previous)
+            throw error
+        }
+    }
+
     override suspend fun setConfiguredServerUrl(raw: String): Result<String> = runCatching {
         val serverUrl = Validation.normalizeServerUrl(raw).getOrThrow()
+        probeNeoListServer(serverUrl)
         sessionStore.saveServerUrl(serverUrl)
         serverUrl
     }
@@ -214,7 +234,15 @@ class AuthRepositoryImpl @Inject constructor(
         runCatching {
             val baseUrl = Validation.normalizeServerUrl(serverUrl).getOrThrow()
             dynamicBaseUrl.setBaseUrl(baseUrl)
-            api.serverMeta().authProviders
+            val meta = withTimeout(15_000) { api.serverMeta() }
+            check(
+                Validation.isValidServerMeta(
+                    meta.service,
+                    meta.version,
+                    meta.maxSyncBatchSize
+                )
+            ) { "That server does not respond as NeoList" }
+            meta.authProviders
         }
 
     override suspend fun linkedAuthProviders(): Result<List<String>> = runCatching {
@@ -324,6 +352,9 @@ class AuthRepositoryImpl @Inject constructor(
         val baseUrl = Validation.normalizeServerUrl(raw).getOrThrow()
         val current = sessionStore.getStoredSession()
         if (current?.serverUrl == baseUrl) return@runCatching
+        // Validate the new host before touching the current session; public
+        // /v1/meta never receives the old tokens.
+        probeNeoListServer(baseUrl)
         // Revoke the old session when it is unlocked; never send its tokens to
         // the new host. The user signs in again on the new server.
         if (current != null) {

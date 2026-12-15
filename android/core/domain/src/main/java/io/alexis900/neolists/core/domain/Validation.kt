@@ -43,6 +43,12 @@ object Validation {
         return Result.success(normalized)
     }
 
+    /** Checks that `/v1/meta` really comes from a compatible NeoList server. */
+    fun isValidServerMeta(service: String, version: String, maxSyncBatchSize: Int): Boolean =
+        service == "neolist-server" &&
+            version.isNotBlank() &&
+            maxSyncBatchSize in 1..1000
+
     /** NeoID issuer must be an absolute HTTPS URL without credentials or query tricks. */
     fun normalizeNeoIdIssuer(raw: String): Result<String> {
         val trimmed = raw.trim()
