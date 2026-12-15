@@ -11,6 +11,9 @@
     <string name="tasks_delete_cd">Delete task</string>
     <string name="task_new">New task</string>
     <string name="task_title_label">What needs to get done?</string>
+    <string name="task_quick_title_placeholder">Task name</string>
+    <string name="task_location_placeholder">Add location</string>
+    <string name="task_attachment_placeholder">https://…</string>
     <string name="task_notes_label">Notes (optional)</string>
     <string name="task_add">Add task</string>
     <string name="task_due_label">Due date</string>

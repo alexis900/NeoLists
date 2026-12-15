@@ -11,10 +11,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,11 +30,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.GroupWork
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -44,6 +54,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +63,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.SwipeToDismissBox
@@ -76,11 +88,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -158,6 +172,72 @@ internal data class TaskEditDraft(
     val recurrence: TaskRecurrence?
 )
 
+private fun quickActionIcon(action: QuickAddAction): ImageVector = when (action) {
+    QuickAddAction.SPACE -> Icons.Rounded.GroupWork
+    QuickAddAction.ASSIGNEE -> Icons.Rounded.Person
+    QuickAddAction.PRIORITY -> Icons.Rounded.Flag
+    QuickAddAction.DATE -> Icons.Rounded.DateRange
+    QuickAddAction.REMINDER -> Icons.Rounded.Notifications
+    QuickAddAction.LABELS -> Icons.Rounded.FormatListBulleted
+    QuickAddAction.DEADLINE -> Icons.Rounded.TaskAlt
+    QuickAddAction.LOCATION -> Icons.Rounded.Place
+    QuickAddAction.ATTACHMENT -> Icons.Rounded.AttachFile
+}
+
+@Composable
+private fun quickFieldColors() = TextFieldDefaults.colors(
+    focusedContainerColor = Color.Transparent,
+    unfocusedContainerColor = Color.Transparent,
+    disabledContainerColor = Color.Transparent,
+    errorContainerColor = Color.Transparent,
+    focusedIndicatorColor = Color.Transparent,
+    unfocusedIndicatorColor = Color.Transparent,
+    disabledIndicatorColor = Color.Transparent,
+    errorIndicatorColor = Color.Transparent
+)
+
+@Composable
+private fun QuickActionCard(
+    icon: ImageVector,
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall
+                )
+            }
+            content()
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun QuickCreateTaskSheet(
@@ -192,38 +272,82 @@ internal fun QuickCreateTaskSheet(
     val locationValid = Validation.validateTaskLocation(locationName).isSuccess
     val attachmentValid = Validation.validateTaskAttachment(attachmentUrl).isSuccess
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 20.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                stringResource(R.string.task_new),
-                style = MaterialTheme.typography.titleMedium
-            )
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text(stringResource(R.string.task_title_label)) },
-                singleLine = true,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.task_new),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.tasks_close)
+                    )
+                }
+            }
+            Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text(stringResource(R.string.task_notes_label)) },
-                modifier = Modifier.fillMaxWidth()
-            )
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    TextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.task_quick_title_placeholder),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.titleMedium,
+                        colors = quickFieldColors(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    TextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.task_notes_label),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        colors = quickFieldColors(),
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
             enabledActions.forEach { action ->
                 when (action) {
-                    QuickAddAction.SPACE -> {
-                        Text(
-                            text = stringResource(R.string.task_space_label),
-                            style = MaterialTheme.typography.titleSmall
-                        )
+                    QuickAddAction.SPACE -> QuickActionCard(
+                        icon = quickActionIcon(action),
+                        title = stringResource(R.string.task_space_label)
+                    ) {
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -246,34 +370,36 @@ internal fun QuickCreateTaskSheet(
                     QuickAddAction.ASSIGNEE -> {
                         if (selectedWorkspace?.kind == WorkspaceKind.SHARED) {
                             val members = membersByWorkspace[selectedWsId].orEmpty()
-                            Text(
-                                text = stringResource(R.string.task_assignee_label),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            QuickActionCard(
+                                icon = quickActionIcon(action),
+                                title = stringResource(R.string.task_assignee_label)
                             ) {
-                                FilterChip(
-                                    selected = assignedToUserId == null,
-                                    onClick = { assignedToUserId = null },
-                                    label = { Text(stringResource(R.string.task_assignee_none)) }
-                                )
-                                members.forEach { member ->
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     FilterChip(
-                                        selected = assignedToUserId == member.userId,
-                                        onClick = { assignedToUserId = member.userId },
-                                        label = { Text(member.displayName) }
+                                        selected = assignedToUserId == null,
+                                        onClick = { assignedToUserId = null },
+                                        label = {
+                                            Text(stringResource(R.string.task_assignee_none))
+                                        }
                                     )
+                                    members.forEach { member ->
+                                        FilterChip(
+                                            selected = assignedToUserId == member.userId,
+                                            onClick = { assignedToUserId = member.userId },
+                                            label = { Text(member.displayName) }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                    QuickAddAction.PRIORITY -> {
-                        Text(
-                            text = stringResource(R.string.task_priority_label),
-                            style = MaterialTheme.typography.titleSmall
-                        )
+                    QuickAddAction.PRIORITY -> QuickActionCard(
+                        icon = quickActionIcon(action),
+                        title = stringResource(R.string.task_priority_label)
+                    ) {
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -292,11 +418,10 @@ internal fun QuickCreateTaskSheet(
                             }
                         }
                     }
-                    QuickAddAction.DATE -> {
-                        Text(
-                            text = stringResource(R.string.task_date_label),
-                            style = MaterialTheme.typography.titleSmall
-                        )
+                    QuickAddAction.DATE -> QuickActionCard(
+                        icon = quickActionIcon(action),
+                        title = stringResource(R.string.task_date_label)
+                    ) {
                         DueDateControls(
                             dueAtMillis = dueAtMillis,
                             defaultHour = defaultDueHour,
@@ -308,7 +433,8 @@ internal fun QuickCreateTaskSheet(
                         )
                         Text(
                             text = stringResource(R.string.recurrence_label),
-                            style = MaterialTheme.typography.titleSmall
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         RecurrenceSelectorRow(
                             selected = recurrence,
@@ -323,11 +449,10 @@ internal fun QuickCreateTaskSheet(
                             }
                         )
                     }
-                    QuickAddAction.REMINDER -> {
-                        Text(
-                            text = stringResource(R.string.task_reminder_label),
-                            style = MaterialTheme.typography.titleSmall
-                        )
+                    QuickAddAction.REMINDER -> QuickActionCard(
+                        icon = quickActionIcon(action),
+                        title = stringResource(R.string.task_reminder_label)
+                    ) {
                         DueDateControls(
                             dueAtMillis = reminderAtMillis,
                             defaultHour = defaultDueHour,
@@ -335,11 +460,10 @@ internal fun QuickCreateTaskSheet(
                             onDueChange = { reminderAtMillis = it }
                         )
                     }
-                    QuickAddAction.LABELS -> {
-                        Text(
-                            text = stringResource(R.string.task_labels_label),
-                            style = MaterialTheme.typography.titleSmall
-                        )
+                    QuickAddAction.LABELS -> QuickActionCard(
+                        icon = quickActionIcon(action),
+                        title = stringResource(R.string.task_labels_label)
+                    ) {
                         LabelSelectorRow(
                             labels = labelsForWorkspace,
                             selectedIds = selectedLabelIds,
@@ -352,11 +476,10 @@ internal fun QuickCreateTaskSheet(
                             }
                         )
                     }
-                    QuickAddAction.DEADLINE -> {
-                        Text(
-                            text = stringResource(R.string.task_deadline_label),
-                            style = MaterialTheme.typography.titleSmall
-                        )
+                    QuickAddAction.DEADLINE -> QuickActionCard(
+                        icon = quickActionIcon(action),
+                        title = stringResource(R.string.task_deadline_label)
+                    ) {
                         DueDateControls(
                             dueAtMillis = deadlineAtMillis,
                             defaultHour = defaultDueHour,
@@ -364,11 +487,16 @@ internal fun QuickCreateTaskSheet(
                             onDueChange = { deadlineAtMillis = it }
                         )
                     }
-                    QuickAddAction.LOCATION -> {
+                    QuickAddAction.LOCATION -> QuickActionCard(
+                        icon = quickActionIcon(action),
+                        title = stringResource(R.string.task_location_label)
+                    ) {
                         OutlinedTextField(
                             value = locationName,
                             onValueChange = { locationName = it },
-                            label = { Text(stringResource(R.string.task_location_label)) },
+                            placeholder = {
+                                Text(stringResource(R.string.task_location_placeholder))
+                            },
                             isError = !locationValid,
                             supportingText = if (!locationValid) {
                                 { Text(stringResource(R.string.task_location_error)) }
@@ -376,14 +504,20 @@ internal fun QuickCreateTaskSheet(
                                 null
                             },
                             singleLine = true,
+                            shape = MaterialTheme.shapes.large,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    QuickAddAction.ATTACHMENT -> {
+                    QuickAddAction.ATTACHMENT -> QuickActionCard(
+                        icon = quickActionIcon(action),
+                        title = stringResource(R.string.task_attachment_label)
+                    ) {
                         OutlinedTextField(
                             value = attachmentUrl,
                             onValueChange = { attachmentUrl = it },
-                            label = { Text(stringResource(R.string.task_attachment_label)) },
+                            placeholder = {
+                                Text(stringResource(R.string.task_attachment_placeholder))
+                            },
                             isError = attachmentUrl.isNotBlank() && !attachmentValid,
                             supportingText = if (attachmentUrl.isNotBlank() && !attachmentValid) {
                                 { Text(stringResource(R.string.task_attachment_error)) }
@@ -391,6 +525,7 @@ internal fun QuickCreateTaskSheet(
                                 null
                             },
                             singleLine = true,
+                            shape = MaterialTheme.shapes.large,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -416,9 +551,21 @@ internal fun QuickCreateTaskSheet(
                     )
                 },
                 enabled = title.isNotBlank() && locationValid && attachmentValid,
-                modifier = Modifier.fillMaxWidth()
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
             ) {
-                Text(stringResource(R.string.task_add))
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.task_add),
+                    style = MaterialTheme.typography.titleMedium
+                )
             }
             Spacer(Modifier.height(16.dp))
         }

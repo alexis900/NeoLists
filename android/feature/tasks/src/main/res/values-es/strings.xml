@@ -11,6 +11,9 @@
     <string name="tasks_delete_cd">Eliminar tarea</string>
     <string name="task_new">Nueva tarea</string>
     <string name="task_title_label">¿Qué hay que hacer?</string>
+    <string name="task_quick_title_placeholder">Nombre de la tarea</string>
+    <string name="task_location_placeholder">Añadir ubicación</string>
+    <string name="task_attachment_placeholder">https://…</string>
     <string name="task_notes_label">Notas (opcional)</string>
     <string name="task_add">Añadir tarea</string>
     <string name="task_due_label">Fecha de vencimiento</string>

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.45.0
+
+### Changed
+
+- **Rediseño de Tareas rápidas**: la hoja de nueva tarea usa el lenguaje Material You con cabecera y
+  cierre, tarjeta de título y notas sin bordes, cada acción activa en su propia tarjeta con icono y
+  botón «Añadir tarea» destacado. La vista previa de Ajustes → Añadir rápido refleja el nuevo diseño.
+
 ## 0.44.0
 
 ### Added
