@@ -222,6 +222,9 @@ class MainViewModel @Inject constructor(
     val dayStartHour: StateFlow<Int> = settingsRepository.dayStartHourFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
+    val trustUserCa: StateFlow<Boolean> = authRepository.trustUserCaFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     fun setDefaultDueHour(hour: Int) {
         viewModelScope.launch { settingsRepository.setDefaultDueHour(hour) }
     }
@@ -240,6 +243,10 @@ class MainViewModel @Inject constructor(
 
     fun setDayStartHour(hour: Int) {
         viewModelScope.launch { settingsRepository.setDayStartHour(hour) }
+    }
+
+    fun setTrustUserCa(enabled: Boolean) {
+        viewModelScope.launch { authRepository.setTrustUserCa(enabled) }
     }
 
     fun setWeekStart(value: WeekStart) {
@@ -493,6 +500,7 @@ private fun NeoListRoot(
     val textScale by viewModel.textScale.collectAsStateWithLifecycle()
     val relativeDates by viewModel.relativeDates.collectAsStateWithLifecycle()
     val dayStartHour by viewModel.dayStartHour.collectAsStateWithLifecycle()
+    val trustUserCa by viewModel.trustUserCa.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context as? FragmentActivity
     val biometricReady = remember(context) { biometricAvailable(context) }
@@ -617,6 +625,8 @@ private fun NeoListRoot(
                 onRelativeDatesChange = viewModel::setRelativeDates,
                 dayStartHour = dayStartHour,
                 onDayStartHourChange = viewModel::setDayStartHour,
+                trustUserCa = trustUserCa,
+                onTrustUserCaChange = viewModel::setTrustUserCa,
                 timeFormat = timeFormat,
                 onTimeFormatChange = viewModel::setTimeFormat,
                 dateFormat = dateFormat,
@@ -691,6 +701,8 @@ private fun HomeScaffold(
     onRelativeDatesChange: (Boolean) -> Unit,
     dayStartHour: Int,
     onDayStartHourChange: (Int) -> Unit,
+    trustUserCa: Boolean,
+    onTrustUserCaChange: (Boolean) -> Unit,
     timeFormat: TimeFormat,
     onTimeFormatChange: (TimeFormat) -> Unit,
     dateFormat: DateFormat,
@@ -814,6 +826,8 @@ private fun HomeScaffold(
                     onRelativeDatesChange = onRelativeDatesChange,
                     dayStartHour = dayStartHour,
                     onDayStartHourChange = onDayStartHourChange,
+                    trustUserCa = trustUserCa,
+                    onTrustUserCaChange = onTrustUserCaChange,
                     timeFormat = timeFormat,
                     onTimeFormatChange = onTimeFormatChange,
                     dateFormat = dateFormat,

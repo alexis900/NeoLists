@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.37.1
+
+### Fixed
+
+- El interruptor de **CAs instaladas por el usuario** también está en Ajustes → Cuenta, para poder
+  activarlo con una sesión ya iniciada tras actualizar desde una versión que confiaba en ellas por
+  defecto.
+
 ## 0.37.0
 
 ### Added

@@ -99,6 +99,8 @@ fun SettingsScreen(
     onRelativeDatesChange: (Boolean) -> Unit,
     dayStartHour: Int,
     onDayStartHourChange: (Int) -> Unit,
+    trustUserCa: Boolean,
+    onTrustUserCaChange: (Boolean) -> Unit,
     timeFormat: TimeFormat,
     onTimeFormatChange: (TimeFormat) -> Unit,
     dateFormat: DateFormat,
@@ -180,6 +182,8 @@ fun SettingsScreen(
             )
             SettingsSection.ACCOUNT -> AccountSection(
                 state = state,
+                trustUserCa = trustUserCa,
+                onTrustUserCaChange = onTrustUserCaChange,
                 onChangeServer = viewModel::changeServer,
                 onSignOut = viewModel::logout,
                 modifier = modifier
