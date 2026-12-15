@@ -57,11 +57,13 @@ import io.alexis900.neolists.core.network.SyncOperationInputDto
 import io.alexis900.neolists.core.network.SyncPushRequestDto
 import io.alexis900.neolists.core.network.TaskDto
 import io.alexis900.neolists.core.network.TaskListDto
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -126,7 +128,9 @@ class SyncEngine @Inject constructor(
      */
     /** Clears the local database while holding the sync lock so a running pull cannot repopulate it. */
     suspend fun clearLocalData() = syncMutex.withLock {
-        db.clearAllTables()
+        withContext(Dispatchers.IO) {
+            db.clearAllTables()
+        }
     }
 
     suspend fun resyncFromScratch(): Result<Unit> = syncMutex.withLock {

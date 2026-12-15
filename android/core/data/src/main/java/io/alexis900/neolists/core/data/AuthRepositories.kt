@@ -114,10 +114,13 @@ class AuthRepositoryImpl @Inject constructor(
     override val trustUserCaFlow: Flow<Boolean> = sessionStore.trustUserCaFlow
 
     override suspend fun setTrustUserCa(enabled: Boolean) {
-        sessionStore.setTrustUserCAs(enabled)
-        userCaTrust.setEnabled(enabled)
-        httpCache.clear()
-        okHttpClient.connectionPool.evictAll()
+        withContext(Dispatchers.IO) {
+            sessionStore.setTrustUserCAs(enabled)
+            userCaTrust.setEnabled(enabled)
+            httpCache.clear()
+            // Closing TLS sockets performs network I/O; never do it on the main thread.
+            runCatching { okHttpClient.connectionPool.evictAll() }
+        }
     }
 
     override suspend fun setConfiguredServerUrl(raw: String): Result<String> = runCatching {
@@ -349,8 +352,10 @@ class AuthRepositoryImpl @Inject constructor(
         sessionStore.clearSession()
         syncEngine.clearLocalData()
         clearIdentityCaches()
-        context.getSystemService(NotificationManager::class.java)?.cancelAll()
-        File(context.cacheDir, "exports").deleteRecursively()
+        withContext(Dispatchers.IO) {
+            context.getSystemService(NotificationManager::class.java)?.cancelAll()
+            File(context.cacheDir, "exports").deleteRecursively()
+        }
     }
 
     private suspend fun clearIdentityCaches() {
