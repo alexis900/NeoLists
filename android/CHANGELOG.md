@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.40.1
+
+### Added
+
+- Los elementos del **Menú de navegación** se pueden reordenar arrastrando el asa; el orden se
+  guarda localmente y se aplica a la barra inferior (Ajustes sigue fijo al final).
+
 ## 0.40.0
 
 ### Added

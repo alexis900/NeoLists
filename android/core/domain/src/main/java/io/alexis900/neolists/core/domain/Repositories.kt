@@ -118,6 +118,7 @@ interface SettingsRepository {
     val oledBlackFlow: Flow<Boolean>
     val hiddenNavTabsFlow: Flow<Set<String>>
     val navTaskBadgeFlow: Flow<Boolean>
+    val navTabOrderFlow: Flow<List<String>>
     val dayStartHourFlow: Flow<Int>
 
     suspend fun setDefaultDueHour(hour: Int)
@@ -136,6 +137,7 @@ interface SettingsRepository {
     suspend fun setHiddenNavTab(tab: String, hidden: Boolean)
     suspend fun setHiddenNavTabs(tabs: Set<String>)
     suspend fun setNavTaskBadge(enabled: Boolean)
+    suspend fun setNavTabOrder(order: List<String>)
     suspend fun setDayStartHour(hour: Int)
 
     /** Pulls the server preferences into the local cache. */

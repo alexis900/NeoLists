@@ -232,4 +232,5 @@
     <string name="settings_nav_tab_habits">Hábitos</string>
     <string name="settings_nav_tab_lists">Listas</string>
     <string name="settings_nav_tab_spaces">Espacios</string>
+    <string name="settings_nav_move">Mover elemento</string>
 </resources>
