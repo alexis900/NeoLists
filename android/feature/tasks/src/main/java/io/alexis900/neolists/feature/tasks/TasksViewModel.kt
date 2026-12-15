@@ -145,6 +145,7 @@ data class TasksUiState(
     val calendarTasks: List<Task> = emptyList(),
     val defaultDueHour: Int = 9,
     val weekStart: WeekStart = WeekStart.MONDAY,
+    val dayStartHour: Int = 0,
     val quickAddActions: List<QuickAddActionPreference> =
         io.alexis900.neolists.core.model.QuickAddConfig.defaults
 )
@@ -352,6 +353,7 @@ class TasksViewModel @Inject constructor(
             calendarTasks = calendarTasks,
             defaultDueHour = defaultDueHour,
             weekStart = weekStart,
+            dayStartHour = dayStartHour,
             quickAddActions = quickAddActions
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())

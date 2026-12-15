@@ -144,7 +144,8 @@ data class TaskEntity(
         deadlineAtMillis = deadlineAtMillis,
         reminderAtMillis = reminderAtMillis,
         locationName = locationName,
-        attachmentUrl = attachmentUrl
+        attachmentUrl = attachmentUrl,
+        createdAtMillis = createdAtMillis
     )
 }
 

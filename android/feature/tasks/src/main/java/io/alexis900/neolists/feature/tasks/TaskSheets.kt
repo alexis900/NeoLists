@@ -114,6 +114,7 @@ import io.alexis900.neolists.core.domain.TaskRepository
 import io.alexis900.neolists.core.domain.WorkspaceRepository
 import io.alexis900.neolists.core.model.Label
 import io.alexis900.neolists.core.model.LocalSyncState
+import io.alexis900.neolists.core.model.NaturalDates
 import io.alexis900.neolists.core.model.DueDateStatus
 import io.alexis900.neolists.core.model.DueDates
 import io.alexis900.neolists.core.model.SyncSummary
@@ -247,6 +248,7 @@ internal fun QuickCreateTaskSheet(
     quickAddActions: List<QuickAddActionPreference>,
     initialWorkspaceId: String,
     defaultDueHour: Int,
+    dayStartHour: Int = 0,
     onDismiss: () -> Unit,
     onCreate: (QuickTaskDraft) -> Unit
 ) {
@@ -262,6 +264,20 @@ internal fun QuickCreateTaskSheet(
     var attachmentUrl by remember { mutableStateOf("") }
     var recurrence by remember { mutableStateOf<TaskRecurrence?>(null) }
     var selectedLabelIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var naturalDateInput by remember { mutableStateOf("") }
+    val naturalDateParsed = remember(naturalDateInput, dayStartHour, defaultDueHour) {
+        if (naturalDateInput.isBlank()) {
+            null
+        } else {
+            NaturalDates.parse(
+                input = naturalDateInput,
+                nowMillis = System.currentTimeMillis(),
+                zone = java.time.ZoneId.systemDefault(),
+                dayStartHour = dayStartHour,
+                defaultHour = defaultDueHour
+            )
+        }
+    }
     val labelsForWorkspace = allLabels.filter { it.workspaceId == selectedWsId }
     val selectedWorkspace = workspaces.firstOrNull { it.id == selectedWsId }
     val enabledActions = remember(quickAddActions) {
@@ -422,6 +438,48 @@ internal fun QuickCreateTaskSheet(
                         icon = quickActionIcon(action),
                         title = stringResource(R.string.task_date_label)
                     ) {
+                        OutlinedTextField(
+                            value = naturalDateInput,
+                            onValueChange = { value ->
+                                naturalDateInput = value
+                                if (value.isNotBlank()) {
+                                    val parsed = NaturalDates.parse(
+                                        input = value,
+                                        nowMillis = System.currentTimeMillis(),
+                                        zone = java.time.ZoneId.systemDefault(),
+                                        dayStartHour = dayStartHour,
+                                        defaultHour = defaultDueHour
+                                    )
+                                    if (parsed != null) {
+                                        dueAtMillis = parsed.dueAtMillis
+                                        recurrence = parsed.recurrence
+                                    }
+                                }
+                            },
+                            label = {
+                                Text(stringResource(R.string.task_natural_date_label))
+                            },
+                            placeholder = {
+                                Text(stringResource(R.string.task_natural_date_hint))
+                            },
+                            isError = naturalDateInput.isNotBlank() && naturalDateParsed == null,
+                            supportingText = {
+                                when {
+                                    naturalDateInput.isBlank() -> Text(
+                                        stringResource(R.string.task_natural_date_hint)
+                                    )
+                                    naturalDateParsed == null -> Text(
+                                        stringResource(R.string.task_natural_date_error)
+                                    )
+                                    else -> Text(
+                                        stringResource(R.string.task_natural_date_ok)
+                                    )
+                                }
+                            },
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         DueDateControls(
                             dueAtMillis = dueAtMillis,
                             defaultHour = defaultDueHour,
@@ -429,6 +487,7 @@ internal fun QuickCreateTaskSheet(
                             onDueChange = {
                                 dueAtMillis = it
                                 if (it == null) recurrence = null
+                                naturalDateInput = ""
                             }
                         )
                         Text(

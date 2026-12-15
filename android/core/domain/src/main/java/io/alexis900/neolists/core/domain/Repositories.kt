@@ -198,6 +198,9 @@ interface TaskRepository {
     /** All subtasks (open and completed) for progress and detail. */
     fun observeSubtasks(workspaceId: String?): Flow<List<Task>>
 
+    /** Every live task for local statistics. */
+    fun observeAllTasks(): Flow<List<Task>>
+
     /** How many tasks were completed today, this week and this month. */
     fun observeCompletionSummary(): Flow<TaskCompletionSummary>
 

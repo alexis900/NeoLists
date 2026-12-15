@@ -532,6 +532,7 @@ fun TasksScreen(
             quickAddActions = state.quickAddActions,
             initialWorkspaceId = defaultWs,
             defaultDueHour = state.defaultDueHour,
+            dayStartHour = state.dayStartHour,
             onDismiss = { showCreateSheet = false },
             onCreate = { draft ->
                 if (draft.dueAtMillis != null || draft.reminderAtMillis != null) {
