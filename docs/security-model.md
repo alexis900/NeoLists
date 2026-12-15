@@ -116,7 +116,6 @@ PostgreSQL; protege la BD, no la aplicación). Ver riesgos residuales.
 
 | Riesgo | Mitigación / revisión |
 |---|---|
-| `chrono` marcado como no mantenido (RUSTSEC-2026-0543), sin versión segura | Sin CVE conocida; migración a `jiff`/`time` pendiente de un cambio dedicado |
 | `id_token` de NeoID en claro en `neoid_logout_tokens` | Requerido para logout upstream; proteger backups/BD; valorar cifrado con clave dedicada |
 | La app puede confiar en CAs de usuario si se activa el interruptor | Desactivado por defecto; necesario para la CA interna del homelab; usar solo en dispositivos propios |
 | Room sin cifrado adicional | FBE de Android + sandbox; SQLCipher como opción futura |

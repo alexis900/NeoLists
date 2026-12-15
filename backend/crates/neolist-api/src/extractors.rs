@@ -10,7 +10,7 @@ use crate::{error::ApiError, state::AppState};
 pub struct AuthUser {
     pub user_id: Uuid,
     pub device_id: Uuid,
-    pub expires_at: chrono::DateTime<chrono::Utc>,
+    pub expires_at: time::OffsetDateTime,
 }
 
 impl FromRequestParts<AppState> for AuthUser {
@@ -59,8 +59,8 @@ impl FromRequestParts<AppState> for AuthUser {
         Ok(Self {
             user_id: claims.sub,
             device_id: claims.did,
-            expires_at: chrono::DateTime::from_timestamp(claims.exp, 0)
-                .unwrap_or_else(chrono::Utc::now),
+            expires_at: time::OffsetDateTime::from_unix_timestamp(claims.exp)
+                .unwrap_or_else(|_| time::OffsetDateTime::now_utc()),
         })
     }
 }

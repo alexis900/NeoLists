@@ -44,6 +44,24 @@ where
     Ok(Some(Option::<T>::deserialize(deserializer)?))
 }
 
+fn deserialize_double_option_timestamp<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<time::OffsetDateTime>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::Deserialize;
+    let value = Option::<String>::deserialize(deserializer)?;
+    match value {
+        None => Ok(Some(None)),
+        Some(raw) => {
+            time::OffsetDateTime::parse(&raw, &time::format_description::well_known::Rfc3339)
+                .map(|timestamp| Some(Some(timestamp)))
+                .map_err(serde::de::Error::custom)
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct PushBatchResponse {
     pub results: Vec<SyncOpResult>,

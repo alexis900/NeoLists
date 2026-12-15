@@ -50,8 +50,8 @@
   `cargo test --workspace`, integración `18 passed` (incluye tests nuevos de logout/revocación,
   paginación con membresía revocada, rate limit con Bearer falso, admin cross-origin, purga aislada,
   desactivación de cuenta, dispositivo y métricas).
-- `cargo deny check advisories`: única alerta restante `chrono` no mantenido (RUSTSEC-2026-0543, sin
-  versión corregida).
+- `cargo deny check advisories`: sin avisos; `chrono` (RUSTSEC-2026-0543) se migró a `time` 0.3
+  manteniendo el contrato RFC 3339/ISO de la API.
 - Android: `gradle test :app:assembleDebug --rerun-tasks` (62 tests, 0 fallos) y
   `gradle :app:assembleRelease` con firma de release.
 - Panel admin servido por `neolist-server` bajo HTTPS/Caddy con cookie `Secure`; se verificó login,
@@ -60,8 +60,6 @@
 
 ## Riesgos residuales
 
-1. `chrono` no mantenido (RUSTSEC-2026-0543); sin CVE conocida, migración a `jiff`/`time` como
-   cambio dedicado.
 2. `id_token` de NeoID en `neoid_logout_tokens` en texto claro; requiere acceso controlado a
    PostgreSQL/backups o cifrado dedicado en una iteración futura.
 3. La app puede confiar en CAs de usuario si se activa el interruptor en la configuración del

@@ -1,8 +1,8 @@
-use chrono::{DateTime, Utc};
 use neolist_domain::{validate_label_name, Label, SyncOpResult, SyncOpType, SyncOperationInput};
 use serde::Deserialize;
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::results::{applied, conflict_resolved, rejected};
@@ -267,9 +267,9 @@ pub(crate) struct LabelRow {
     pub color_key: String,
     pub version: i64,
     pub server_seq: i64,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub deleted_at: Option<DateTime<Utc>>,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+    pub deleted_at: Option<OffsetDateTime>,
 }
 
 impl From<LabelRow> for Label {

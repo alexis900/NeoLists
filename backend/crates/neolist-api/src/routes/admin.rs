@@ -14,10 +14,10 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use chrono::{DateTime, Utc};
 use neolist_auth::generate_opaque_token;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{audit, error::ApiError, state::AppState};
@@ -385,10 +385,12 @@ pub struct UserRow {
     email: Option<String>,
     display_name: String,
     status: String,
-    created_at: DateTime<Utc>,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
     workspaces: i64,
     devices: i64,
-    last_seen_at: Option<DateTime<Utc>>,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    last_seen_at: Option<OffsetDateTime>,
     providers: String,
 }
 
@@ -502,7 +504,8 @@ pub struct WorkspaceRow {
     id: Uuid,
     kind: String,
     name: String,
-    created_at: DateTime<Utc>,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
     owner_name: Option<String>,
     owner_email: Option<String>,
     members: i64,
@@ -547,8 +550,10 @@ pub struct InvitationRow {
     workspace_name: String,
     invited_email: Option<String>,
     role: String,
-    expires_at: DateTime<Utc>,
-    created_at: DateTime<Utc>,
+    #[serde(with = "time::serde::rfc3339")]
+    expires_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
     invited_by_name: Option<String>,
 }
 
@@ -611,7 +616,8 @@ pub async fn revoke_invitation(
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct AuditRow {
     id: Uuid,
-    created_at: DateTime<Utc>,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
     actor_id: Option<Uuid>,
     actor_name: Option<String>,
     actor_email: Option<String>,

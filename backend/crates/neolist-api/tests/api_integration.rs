@@ -2313,7 +2313,7 @@ async fn habit_categories_and_completions_respect_the_author() {
         "{unknown}"
     );
 
-    let today = chrono::Utc::now().date_naive();
+    let today = time::OffsetDateTime::now_utc().date();
     let alex_entry = Uuid::now_v7();
     let sam_entry = Uuid::now_v7();
     for (device, token, entry, amount) in [
@@ -2532,7 +2532,7 @@ async fn habit_progress_adds_individual_and_collective_goals() {
         assert_eq!(body["results"][0]["status"], "applied", "{body}");
     }
 
-    let today = chrono::Utc::now().date_naive();
+    let today = time::OffsetDateTime::now_utc().date();
     for (device, token, habit_id, amount) in [
         (alex_dev, &alex_tok, walk, 3),
         (sam_dev, &sam_tok, walk, 2),
@@ -2623,7 +2623,7 @@ async fn habit_progress_adds_individual_and_collective_goals() {
     let _ = lone_dev;
 
     // A reversed period is a validation error.
-    let yesterday = today - chrono::Duration::days(1);
+    let yesterday = today - time::Duration::days(1);
     let (status, _) = json_req(
         &app,
         Method::GET,
@@ -2751,9 +2751,9 @@ async fn habit_state_past_records_and_category_deletion() {
     }
 
     // Yesterday and the oldest allowed day are accepted; one day more is not.
-    let today = chrono::Utc::now().date_naive();
+    let today = time::OffsetDateTime::now_utc().date();
     for (days_ago, expected) in [("1", "applied"), ("31", "applied"), ("32", "rejected")] {
-        let date = today - chrono::Duration::days(days_ago.parse::<i64>().unwrap());
+        let date = today - time::Duration::days(days_ago.parse::<i64>().unwrap());
         let (status, body) = json_req(
             &app,
             Method::POST,
@@ -2806,15 +2806,15 @@ async fn habit_state_past_records_and_category_deletion() {
         .map(|completion| completion["completed_on"].as_str().unwrap().to_string())
         .collect();
     assert!(
-        stored_dates.contains(&(today - chrono::Duration::days(1)).to_string()),
+        stored_dates.contains(&(today - time::Duration::days(1)).to_string()),
         "{pull}"
     );
     assert!(
-        stored_dates.contains(&(today - chrono::Duration::days(31)).to_string()),
+        stored_dates.contains(&(today - time::Duration::days(31)).to_string()),
         "{pull}"
     );
     assert!(
-        !stored_dates.contains(&(today - chrono::Duration::days(32)).to_string()),
+        !stored_dates.contains(&(today - time::Duration::days(32)).to_string()),
         "{pull}"
     );
 

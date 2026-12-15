@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use neolist_domain::{
     validate_workspace_name, SyncOpResult, SyncOpType, SyncOperationInput, Workspace,
     WorkspaceKind, WorkspaceRole,
@@ -6,6 +5,7 @@ use neolist_domain::{
 use serde::Deserialize;
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::results::{applied, conflict_resolved, rejected};
@@ -36,7 +36,7 @@ pub(super) async fn apply_workspace_op(
 
     let current = sqlx::query_as::<
         _,
-        (Uuid, String, String, String, Uuid, i64, i64, DateTime<Utc>, DateTime<Utc>, Option<DateTime<Utc>>),
+        (Uuid, String, String, String, Uuid, i64, i64, OffsetDateTime, OffsetDateTime, Option<OffsetDateTime>),
     >(
         r#"
         SELECT id, kind, name, icon_key, owner_user_id, version, server_seq, created_at, updated_at, deleted_at

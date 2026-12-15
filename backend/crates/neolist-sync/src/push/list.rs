@@ -1,10 +1,10 @@
-use chrono::{DateTime, Utc};
 use neolist_domain::{
     validate_list_title, ListKind, SyncOpResult, SyncOpType, SyncOperationInput, TaskList,
 };
 use serde::Deserialize;
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::results::{applied, conflict_resolved, rejected};
@@ -14,8 +14,11 @@ struct ListPayload {
     title: Option<String>,
     kind: Option<String>,
     color_key: Option<String>,
-    #[serde(default, deserialize_with = "super::deserialize_double_option")]
-    archived_at: Option<Option<DateTime<Utc>>>,
+    #[serde(
+        default,
+        deserialize_with = "super::deserialize_double_option_timestamp"
+    )]
+    archived_at: Option<Option<OffsetDateTime>>,
 }
 
 fn validate_color_key(value: &str) -> Result<String, &'static str> {
@@ -246,7 +249,7 @@ async fn fetch_updated_list(
     title: &str,
     kind: &str,
     color_key: &str,
-    archived_at: Option<DateTime<Utc>>,
+    archived_at: Option<OffsetDateTime>,
 ) -> Result<TaskList, sqlx::Error> {
     let row = sqlx::query_as::<_, ListRow>(
         r#"
@@ -284,12 +287,12 @@ pub(crate) struct ListRow {
     pub title: String,
     pub kind: String,
     pub color_key: String,
-    pub archived_at: Option<DateTime<Utc>>,
+    pub archived_at: Option<OffsetDateTime>,
     pub version: i64,
     pub server_seq: i64,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub deleted_at: Option<DateTime<Utc>>,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+    pub deleted_at: Option<OffsetDateTime>,
 }
 
 impl From<ListRow> for TaskList {

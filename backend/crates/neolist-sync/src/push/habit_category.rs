@@ -1,7 +1,7 @@
-use chrono::{DateTime, Utc};
 use neolist_domain::{HabitCategory, SyncOpResult, SyncOpType, SyncOperationInput};
 use serde::Deserialize;
 use sqlx::{Postgres, Transaction};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::results::{applied, rejected};
@@ -190,9 +190,9 @@ pub(crate) struct CategoryRow {
     pub owner_user_id: Uuid,
     pub name: String,
     pub color_key: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub deleted_at: Option<DateTime<Utc>>,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+    pub deleted_at: Option<OffsetDateTime>,
     pub server_seq: i64,
 }
 

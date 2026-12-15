@@ -4,13 +4,13 @@ use argon2::{
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
     Argon2,
 };
-use chrono::{Duration, Utc};
 use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use neolist_domain::DomainError;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 pub mod neoid;
@@ -180,14 +180,14 @@ impl JwtService {
     }
 
     pub fn issue_access_token(&self, user_id: Uuid, device_id: Uuid) -> Result<String, AuthError> {
-        let now = Utc::now();
+        let now = OffsetDateTime::now_utc();
         let exp = now + Duration::seconds(self.ttl_seconds);
         let claims = AccessClaims {
             sub: user_id,
             did: device_id,
             iss: self.issuer.clone(),
-            iat: now.timestamp(),
-            exp: exp.timestamp(),
+            iat: now.unix_timestamp(),
+            exp: exp.unix_timestamp(),
         };
         encode(&Header::new(Algorithm::HS256), &claims, &self.encoding)
             .map_err(|e| AuthError::Crypto(e.to_string()))

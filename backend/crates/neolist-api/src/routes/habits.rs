@@ -2,9 +2,9 @@ use axum::{
     extract::{Query, State},
     Json,
 };
-use chrono::NaiveDate;
 use neolist_persistence::workspace_repo::get_active_membership;
 use serde::{Deserialize, Serialize};
+use time::Date;
 use uuid::Uuid;
 
 use crate::error::ApiError;
@@ -17,8 +17,8 @@ const MAX_RANGE_DAYS: i64 = 366;
 #[derive(Debug, Deserialize)]
 pub struct ProgressQuery {
     pub workspace_id: Uuid,
-    pub from: NaiveDate,
-    pub to: NaiveDate,
+    pub from: Date,
+    pub to: Date,
 }
 
 #[derive(Debug, Serialize)]
@@ -48,8 +48,8 @@ pub struct HabitProgress {
 
 #[derive(Debug, Serialize)]
 pub struct ProgressResponse {
-    pub from: NaiveDate,
-    pub to: NaiveDate,
+    pub from: Date,
+    pub to: Date,
     pub habits: Vec<HabitProgress>,
 }
 
@@ -94,7 +94,7 @@ pub async fn get_habits_progress(
     if to < from {
         return Err(ApiError::validation("to must not be before from"));
     }
-    if (to - from).num_days() > MAX_RANGE_DAYS {
+    if (to - from).whole_days() > MAX_RANGE_DAYS {
         return Err(ApiError::validation("the period is too long"));
     }
 

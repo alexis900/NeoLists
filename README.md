@@ -3,7 +3,7 @@
 **Listas y tareas compartidas, offline-first, para el día a día de una pareja o un hogar.** App
 Android nativa (Kotlin + Compose Material 3) con backend Rust propio y autohospedable.
 
-- **Backend:** `0.28.0` · Rust + Axum + SQLx + PostgreSQL.
+- **Backend:** `0.29.0` · Rust + Axum + SQLx + PostgreSQL.
 - **Android:** `0.41.0` (versionCode 75) · Kotlin + Compose + Room + Hilt.
 - **Estado:** M0–M4 completos (MVP offline-first, colaboración, NeoID opcional y endurecimiento),
   con Habit Tracker; ver [docs/roadmap.md](docs/roadmap.md).
