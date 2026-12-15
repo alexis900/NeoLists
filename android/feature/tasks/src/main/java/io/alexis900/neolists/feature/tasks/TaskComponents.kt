@@ -373,7 +373,8 @@ private fun DueDateLabel(dueAtMillis: Long) {
             .toLocalTime()
             .format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
     }
-    val (text, emphasize) = when (status) {
+    val shownStatus = if (formats.relativeDates) status else DueDateStatus.LATER
+    val (text, emphasize) = when (shownStatus) {
         DueDateStatus.OVERDUE -> stringResource(R.string.task_due_overdue, dateText) to true
         DueDateStatus.TODAY -> stringResource(R.string.task_due_today) to true
         DueDateStatus.TOMORROW -> stringResource(R.string.task_due_tomorrow) to false

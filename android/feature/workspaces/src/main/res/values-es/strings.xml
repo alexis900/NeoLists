@@ -191,4 +191,10 @@
     <string name="settings_resync_button">Resincronizar desde cero</string>
     <string name="settings_resync_body">Vacía la copia local y lo descarga todo de nuevo. Los cambios pendientes se suben primero.</string>
     <string name="settings_resync_confirm">Resincronizar</string>
+    <string name="settings_text_size">Tamaño de texto</string>
+    <string name="settings_text_size_small">Pequeño</string>
+    <string name="settings_text_size_normal">Normal</string>
+    <string name="settings_text_size_large">Grande</string>
+    <string name="settings_relative_dates">Fechas relativas</string>
+    <string name="settings_relative_dates_summary">Muestra Hoy, Ayer y Mañana en lugar de la fecha</string>
 </resources>

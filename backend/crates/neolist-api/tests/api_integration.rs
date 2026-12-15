@@ -457,6 +457,7 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert_eq!(prefs["date_format"], "dmy");
     assert_eq!(prefs["language"], "system");
     assert_eq!(prefs["accent_color"], "coral");
+    assert_eq!(prefs["relative_dates"], true);
 
     let (s, prefs) = json_req(
         &app,
@@ -476,7 +477,8 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
             "time_format": "12h",
             "date_format": "mdy",
             "language": "es",
-            "accent_color": "blue"
+            "accent_color": "blue",
+            "relative_dates": false
         })),
     )
     .await;
@@ -493,6 +495,7 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert_eq!(prefs["date_format"], "mdy");
     assert_eq!(prefs["language"], "es");
     assert_eq!(prefs["accent_color"], "blue");
+    assert_eq!(prefs["relative_dates"], false);
 
     let (s, _) = json_req(
         &app,

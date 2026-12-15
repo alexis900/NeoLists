@@ -211,12 +211,26 @@ class MainViewModel @Inject constructor(
     val wifiOnlySync: StateFlow<Boolean> = settingsRepository.wifiOnlySyncFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val textScale: StateFlow<String> = settingsRepository.textScaleFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "normal")
+
+    val relativeDates: StateFlow<Boolean> = preferencesRepository.relativeDatesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     fun setDefaultDueHour(hour: Int) {
         viewModelScope.launch { settingsRepository.setDefaultDueHour(hour) }
     }
 
     fun setWifiOnlySync(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setWifiOnlySync(enabled) }
+    }
+
+    fun setTextScale(scale: String) {
+        viewModelScope.launch { settingsRepository.setTextScale(scale) }
+    }
+
+    fun setRelativeDates(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setRelativeDates(enabled) }
     }
 
     fun setWeekStart(value: WeekStart) {
@@ -351,6 +365,8 @@ class MainActivity : AppCompatActivity() {
             val viewModel: MainViewModel = hiltViewModel()
             val theme by viewModel.theme.collectAsStateWithLifecycle()
             val accent by viewModel.accentColor.collectAsStateWithLifecycle()
+            val textScale by viewModel.textScale.collectAsStateWithLifecycle()
+            val relativeDates by viewModel.relativeDates.collectAsStateWithLifecycle()
             val timeFormat by viewModel.timeFormat.collectAsStateWithLifecycle()
             val dateFormat by viewModel.dateFormat.collectAsStateWithLifecycle()
             val language by viewModel.language.collectAsStateWithLifecycle()
@@ -370,9 +386,9 @@ class MainActivity : AppCompatActivity() {
                 else -> isSystemInDarkTheme()
             }
             CompositionLocalProvider(
-                LocalUserFormats provides UserFormats(timeFormat, dateFormat)
+                LocalUserFormats provides UserFormats(timeFormat, dateFormat, relativeDates)
             ) {
-                NeoListTheme(darkTheme = darkTheme, accent = accent) {
+                NeoListTheme(darkTheme = darkTheme, accent = accent, textScale = textScale) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background
@@ -456,6 +472,8 @@ private fun NeoListRoot(
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val accent by viewModel.accentColor.collectAsStateWithLifecycle()
     val wifiOnlySync by viewModel.wifiOnlySync.collectAsStateWithLifecycle()
+    val textScale by viewModel.textScale.collectAsStateWithLifecycle()
+    val relativeDates by viewModel.relativeDates.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context as? FragmentActivity
     val biometricReady = remember(context) { biometricAvailable(context) }
@@ -570,6 +588,10 @@ private fun NeoListRoot(
                 onNotificationVibrationChange = viewModel::setNotificationVibration,
                 wifiOnlySync = wifiOnlySync,
                 onWifiOnlySyncChange = viewModel::setWifiOnlySync,
+                textScale = textScale,
+                onTextScaleChange = viewModel::setTextScale,
+                relativeDates = relativeDates,
+                onRelativeDatesChange = viewModel::setRelativeDates,
                 timeFormat = timeFormat,
                 onTimeFormatChange = viewModel::setTimeFormat,
                 dateFormat = dateFormat,
@@ -638,6 +660,10 @@ private fun HomeScaffold(
     onNotificationVibrationChange: (Boolean) -> Unit,
     wifiOnlySync: Boolean,
     onWifiOnlySyncChange: (Boolean) -> Unit,
+    textScale: String,
+    onTextScaleChange: (String) -> Unit,
+    relativeDates: Boolean,
+    onRelativeDatesChange: (Boolean) -> Unit,
     timeFormat: TimeFormat,
     onTimeFormatChange: (TimeFormat) -> Unit,
     dateFormat: DateFormat,
@@ -755,6 +781,10 @@ private fun HomeScaffold(
                     onNotificationVibrationChange = onNotificationVibrationChange,
                     wifiOnlySync = wifiOnlySync,
                     onWifiOnlySyncChange = onWifiOnlySyncChange,
+                    textScale = textScale,
+                    onTextScaleChange = onTextScaleChange,
+                    relativeDates = relativeDates,
+                    onRelativeDatesChange = onRelativeDatesChange,
                     timeFormat = timeFormat,
                     onTimeFormatChange = onTimeFormatChange,
                     dateFormat = dateFormat,

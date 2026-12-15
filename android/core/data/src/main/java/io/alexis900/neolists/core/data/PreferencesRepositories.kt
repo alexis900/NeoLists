@@ -99,6 +99,8 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override val accentColorFlow: Flow<String> = sessionStore.accentColorFlow
 
+    override val relativeDatesFlow: Flow<Boolean> = sessionStore.relativeDatesFlow
+
     override suspend fun setTheme(theme: String): Result<Unit> = runCatching {
         sessionStore.setTheme(theme)
         api.updatePreferences(
@@ -110,7 +112,23 @@ class PreferencesRepositoryImpl @Inject constructor(
     override suspend fun setAccentColor(accent: String): Result<Unit> = runCatching {
         sessionStore.setAccentColor(accent)
         api.updatePreferences(
-            UpdatePreferencesRequestDto(sessionStore.getTheme(), accentColor = accent)
+            UpdatePreferencesRequestDto(
+                sessionStore.getTheme(),
+                accentColor = accent,
+                relativeDates = sessionStore.getRelativeDates()
+            )
+        )
+        Unit
+    }
+
+    override suspend fun setRelativeDates(enabled: Boolean): Result<Unit> = runCatching {
+        sessionStore.setRelativeDates(enabled)
+        api.updatePreferences(
+            UpdatePreferencesRequestDto(
+                sessionStore.getTheme(),
+                accentColor = sessionStore.getAccentColor(),
+                relativeDates = enabled
+            )
         )
         Unit
     }
@@ -119,6 +137,7 @@ class PreferencesRepositoryImpl @Inject constructor(
         val remote = api.preferences()
         sessionStore.setTheme(remote.theme)
         sessionStore.setAccentColor(remote.accentColor)
+        sessionStore.setRelativeDates(remote.relativeDates)
         Unit
     }
 }

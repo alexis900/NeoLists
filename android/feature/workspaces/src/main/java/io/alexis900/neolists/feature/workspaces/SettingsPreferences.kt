@@ -71,6 +71,10 @@ internal fun PreferencesSection(
     onLanguageChange: (AppLanguage) -> Unit,
     wifiOnlySync: Boolean,
     onWifiOnlySyncChange: (Boolean) -> Unit,
+    textScale: String,
+    onTextScaleChange: (String) -> Unit,
+    relativeDates: Boolean,
+    onRelativeDatesChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showHourMenu by remember { mutableStateOf(false) }
@@ -108,6 +112,45 @@ internal fun PreferencesSection(
                             }
                         }
                     }
+                }
+                Text(
+                    text = stringResource(R.string.settings_text_size),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "small" to R.string.settings_text_size_small,
+                        "normal" to R.string.settings_text_size_normal,
+                        "large" to R.string.settings_text_size_large
+                    ).forEach { (value, label) ->
+                        if (textScale == value) {
+                            Button(onClick = { onTextScaleChange(value) }) {
+                                Text(stringResource(label))
+                            }
+                        } else {
+                            OutlinedButton(onClick = { onTextScaleChange(value) }) {
+                                Text(stringResource(label))
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_relative_dates),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_relative_dates_summary),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = relativeDates, onCheckedChange = onRelativeDatesChange)
                 }
                 Text(
                     text = stringResource(R.string.settings_sync_section),

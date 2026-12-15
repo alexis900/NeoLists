@@ -191,4 +191,10 @@
     <string name="settings_resync_button">Resync from scratch</string>
     <string name="settings_resync_body">Clears the local copy and downloads everything again. Pending changes are uploaded first.</string>
     <string name="settings_resync_confirm">Resync</string>
+    <string name="settings_text_size">Text size</string>
+    <string name="settings_text_size_small">Small</string>
+    <string name="settings_text_size_normal">Normal</string>
+    <string name="settings_text_size_large">Large</string>
+    <string name="settings_relative_dates">Relative dates</string>
+    <string name="settings_relative_dates_summary">Show Today, Yesterday and Tomorrow instead of the date</string>
 </resources>
