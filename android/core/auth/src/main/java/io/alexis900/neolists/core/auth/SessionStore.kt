@@ -88,6 +88,7 @@ class SessionStore @Inject constructor(
     private val keyTextScale = stringPreferencesKey("text_scale_v1")
     private val keyRelativeDates = booleanPreferencesKey("relative_dates_v1")
     private val keyDayStartHour = intPreferencesKey("day_start_hour_v1")
+    private val keyTrustUserCas = booleanPreferencesKey("trust_user_cas_v1")
 
     /** Session decrypted after BiometricPrompt.CryptoObject in this process. */
     private val unlockedSession = MutableStateFlow<StoredSession?>(null)
@@ -308,6 +309,18 @@ class SessionStore @Inject constructor(
 
     suspend fun setRelativeDates(enabled: Boolean) {
         context.authDataStore.edit { prefs -> prefs[keyRelativeDates] = enabled }
+    }
+
+    /** Device-local: trust CAs installed by the user (internal CA / self-hosted). */
+    val trustUserCaFlow: Flow<Boolean> = context.authDataStore.data.map { prefs ->
+        prefs[keyTrustUserCas] ?: false
+    }
+
+    suspend fun getTrustUserCAs(): Boolean =
+        context.authDataStore.data.first()[keyTrustUserCas] ?: false
+
+    suspend fun setTrustUserCAs(enabled: Boolean) {
+        context.authDataStore.edit { prefs -> prefs[keyTrustUserCas] = enabled }
     }
 
     /** Syncable preference: hour at which the logical day starts (0 = midnight). */

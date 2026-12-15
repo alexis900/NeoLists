@@ -64,8 +64,8 @@
    cambio dedicado.
 2. `id_token` de NeoID en `neoid_logout_tokens` en texto claro; requiere acceso controlado a
    PostgreSQL/backups o cifrado dedicado en una iteración futura.
-3. La build Android de release confía en CAs de usuario por decisión explícita para la CA interna
-   del homelab; no hay pinning porque el servidor es configurable. Usar solo en dispositivos propios.
+3. La app puede confiar en CAs de usuario si se activa el interruptor en la configuración del
+   servidor/login (desactivado por defecto); no hay pinning porque el servidor es configurable.
 4. Room depende del cifrado de fichero de Android (FBE); SQLCipher queda como opción futura.
 5. Logout desde la pantalla de bloqueo biométrico sin sesión descifrada borra los tokens y datos
    locales, pero no puede revocar el refresh upstream; caduca por TTL.

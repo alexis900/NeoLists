@@ -175,13 +175,15 @@ object NetworkModule {
         dynamicBaseUrl: DynamicBaseUrlInterceptor,
         authInterceptor: AuthHeaderInterceptor,
         authenticator: TokenAuthenticator,
-        cache: Cache
+        cache: Cache,
+        userCaTrust: UserCaTrust
     ): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .cache(cache)
+            .sslSocketFactory(userCaTrust.socketFactory, userCaTrust.trustManager)
             .addInterceptor(authInterceptor)
             .addInterceptor(dynamicBaseUrl)
             .authenticator(authenticator)

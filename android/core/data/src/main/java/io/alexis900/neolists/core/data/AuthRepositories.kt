@@ -66,6 +66,7 @@ import io.alexis900.neolists.core.network.NeoIdExchangeRequestDto
 import io.alexis900.neolists.core.network.NeoListApi
 import io.alexis900.neolists.core.network.RegisterRequestDto
 import io.alexis900.neolists.core.network.UpdatePreferencesRequestDto
+import io.alexis900.neolists.core.network.UserCaTrust
 import io.alexis900.neolists.core.network.WorkspaceSummaryDto
 import io.alexis900.neolists.core.sync.SyncEngine
 import io.alexis900.neolists.core.sync.SyncScheduler
@@ -101,6 +102,8 @@ class AuthRepositoryImpl @Inject constructor(
     private val dynamicBaseUrl: DynamicBaseUrlInterceptor,
     private val avatarClient: AvatarClient,
     private val httpCache: HttpCache,
+    private val userCaTrust: UserCaTrust,
+    private val okHttpClient: okhttp3.OkHttpClient,
     @ApplicationContext private val context: Context,
     private val db: NeoListDatabase,
     private val syncEngine: SyncEngine,
@@ -108,6 +111,14 @@ class AuthRepositoryImpl @Inject constructor(
 ) : AuthRepository {
     override val sessionFlow: Flow<UserSession?> = sessionStore.sessionFlow
     override val configuredServerUrlFlow: Flow<String?> = sessionStore.serverUrlFlow
+    override val trustUserCaFlow: Flow<Boolean> = sessionStore.trustUserCaFlow
+
+    override suspend fun setTrustUserCa(enabled: Boolean) {
+        sessionStore.setTrustUserCAs(enabled)
+        userCaTrust.setEnabled(enabled)
+        httpCache.clear()
+        okHttpClient.connectionPool.evictAll()
+    }
 
     override suspend fun setConfiguredServerUrl(raw: String): Result<String> = runCatching {
         val serverUrl = Validation.normalizeServerUrl(raw).getOrThrow()

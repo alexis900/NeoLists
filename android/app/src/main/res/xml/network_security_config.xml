@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Release configuration: HTTPS only.
-     Self-hosted deployments usually use an internal CA, so user-installed
-     certificates are trusted too; the platform store is always included. Debug
-     builds override this file to also allow plain HTTP on a local network. -->
+     User-installed CAs (internal CA / self-hosted) are opted in at runtime from
+     the server setup screen, which switches OkHttp's TrustManager. Debug builds
+     override this file to also allow plain HTTP on a local network. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
-            <certificates src="user" />
         </trust-anchors>
     </base-config>
 </network-security-config>
