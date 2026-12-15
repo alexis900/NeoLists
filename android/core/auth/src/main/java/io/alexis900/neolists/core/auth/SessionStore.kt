@@ -89,6 +89,7 @@ class SessionStore @Inject constructor(
     private val keyRelativeDates = booleanPreferencesKey("relative_dates_v1")
     private val keyDayStartHour = intPreferencesKey("day_start_hour_v1")
     private val keyTrustUserCas = booleanPreferencesKey("trust_user_cas_v1")
+    private val keyOledBlack = booleanPreferencesKey("oled_black_v1")
 
     /** Session decrypted after BiometricPrompt.CryptoObject in this process. */
     private val unlockedSession = MutableStateFlow<StoredSession?>(null)
@@ -287,6 +288,18 @@ class SessionStore @Inject constructor(
 
     suspend fun setWifiOnlySync(enabled: Boolean) {
         context.authDataStore.edit { prefs -> prefs[keyWifiOnlySync] = enabled }
+    }
+
+    /** Device-local pure black background when using the dark theme. */
+    val oledBlackFlow: Flow<Boolean> = context.authDataStore.data.map { prefs ->
+        prefs[keyOledBlack] ?: false
+    }
+
+    suspend fun getOledBlack(): Boolean =
+        context.authDataStore.data.first()[keyOledBlack] ?: false
+
+    suspend fun setOledBlack(enabled: Boolean) {
+        context.authDataStore.edit { prefs -> prefs[keyOledBlack] = enabled }
     }
 
     /** Device-local text size: small, normal or large. */

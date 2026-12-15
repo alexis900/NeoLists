@@ -124,12 +124,33 @@ private fun lightScheme(accent: NeoAccentOption): ColorScheme = NeoLightBase.cop
     onPrimaryContainer = Color(0xFF202020)
 )
 
-private fun darkScheme(accent: NeoAccentOption): ColorScheme = NeoDarkBase.copy(
-    primary = accent.dark,
-    onPrimary = Color(0xFF1E1E1E),
-    primaryContainer = accent.darkContainer,
-    onPrimaryContainer = Color(0xFFEEEEEE)
+private fun applyOled(base: ColorScheme): ColorScheme = base.copy(
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFF2F2F2),
+    surface = Color(0xFF0A0A0A),
+    onSurface = Color(0xFFF2F2F2),
+    surfaceVariant = Color(0xFF121212),
+    onSurfaceVariant = Color(0xFFB0B0B0),
+    outline = Color(0xFF6A6A6A),
+    outlineVariant = Color(0xFF262626),
+    secondaryContainer = Color(0xFF1C1C1C),
+    onSecondaryContainer = Color(0xFFE6E6E6),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF070707),
+    surfaceContainer = Color(0xFF0A0A0A),
+    surfaceContainerHigh = Color(0xFF0F0F0F),
+    surfaceContainerHighest = Color(0xFF151515)
 )
+
+private fun darkScheme(accent: NeoAccentOption, oledBlack: Boolean): ColorScheme {
+    val scheme = NeoDarkBase.copy(
+        primary = accent.dark,
+        onPrimary = Color(0xFF1E1E1E),
+        primaryContainer = accent.darkContainer,
+        onPrimaryContainer = Color(0xFFEEEEEE)
+    )
+    return if (oledBlack) applyOled(scheme) else scheme
+}
 
 private val NeoShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
@@ -144,6 +165,7 @@ fun NeoListTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     accent: String = "coral",
     textScale: String = "normal",
+    oledBlack: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val wantsSystem = accent.equals(NeoAccents.SYSTEM, ignoreCase = true)
@@ -152,9 +174,14 @@ fun NeoListTheme(
     val colorScheme = when {
         useDynamic -> {
             val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (darkTheme) {
+                val dynamic = dynamicDarkColorScheme(context)
+                if (oledBlack) applyOled(dynamic) else dynamic
+            } else {
+                dynamicLightColorScheme(context)
+            }
         }
-        darkTheme -> darkScheme(accentOption)
+        darkTheme -> darkScheme(accentOption, oledBlack)
         else -> lightScheme(accentOption)
     }
 
