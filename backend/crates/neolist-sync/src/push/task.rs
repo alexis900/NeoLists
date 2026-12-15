@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use neolist_domain::{
     validate_task_notes, validate_task_title, SyncOpResult, SyncOpType, SyncOperationInput, Task,
     TaskPriority, TaskStatus,
@@ -6,6 +5,7 @@ use neolist_domain::{
 use serde::Deserialize;
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::results::{applied, conflict_resolved, rejected};
@@ -16,8 +16,11 @@ struct TaskPayload {
     notes: Option<String>,
     status: Option<String>,
     priority: Option<String>,
-    #[serde(default, deserialize_with = "super::deserialize_double_option")]
-    due_at: Option<Option<DateTime<Utc>>>,
+    #[serde(
+        default,
+        deserialize_with = "super::deserialize_double_option_timestamp"
+    )]
+    due_at: Option<Option<OffsetDateTime>>,
     #[serde(default, deserialize_with = "super::deserialize_double_option")]
     assigned_to_user_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "super::deserialize_double_option")]
@@ -109,7 +112,7 @@ pub(super) async fn apply_task_op(
                 }
             }
             let (completed_at, completed_by) = if status == TaskStatus::Completed {
-                (Some(Utc::now()), Some(user_id))
+                (Some(OffsetDateTime::now_utc()), Some(user_id))
             } else {
                 (None, None)
             };
@@ -264,7 +267,9 @@ pub(super) async fn apply_task_op(
             }
             let (completed_at, completed_by) = if new_status == "completed" {
                 (
-                    current.completed_at.or_else(|| Some(Utc::now())),
+                    current
+                        .completed_at
+                        .or_else(|| Some(OffsetDateTime::now_utc())),
                     current.completed_by_user_id.or(Some(user_id)),
                 )
             } else {
@@ -558,8 +563,8 @@ async fn fetch_updated_task(
     notes: &str,
     status: &str,
     priority: &str,
-    due_at: Option<DateTime<Utc>>,
-    completed_at: Option<DateTime<Utc>>,
+    due_at: Option<OffsetDateTime>,
+    completed_at: Option<OffsetDateTime>,
     completed_by: Option<Uuid>,
     parent_task_id: Option<Uuid>,
     recurrence: Option<&str>,
@@ -621,15 +626,15 @@ pub(crate) struct TaskRow {
     pub notes: String,
     pub status: String,
     pub priority: String,
-    pub due_at: Option<DateTime<Utc>>,
-    pub completed_at: Option<DateTime<Utc>>,
+    pub due_at: Option<OffsetDateTime>,
+    pub completed_at: Option<OffsetDateTime>,
     pub completed_by_user_id: Option<Uuid>,
     pub position: f64,
     pub version: i64,
     pub server_seq: i64,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub deleted_at: Option<DateTime<Utc>>,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+    pub deleted_at: Option<OffsetDateTime>,
 }
 
 impl From<TaskRow> for Task {

@@ -1,7 +1,7 @@
-use chrono::{DateTime, Duration, Utc};
 use neolist_domain::{UserProfile, WorkspaceKind, WorkspaceRole};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, Transaction};
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::PersistenceError;
@@ -38,9 +38,12 @@ pub struct DeviceInfo {
     pub name: String,
     pub platform: String,
     pub app_version: String,
-    pub last_seen_at: DateTime<Utc>,
-    pub revoked_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub last_seen_at: OffsetDateTime,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub revoked_at: Option<OffsetDateTime>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
 }
 
 pub async fn register_local_user(
@@ -60,7 +63,7 @@ pub async fn register_local_user(
     let member_id = Uuid::now_v7();
     let session_id = Uuid::now_v7();
     let family_id = Uuid::now_v7();
-    let expires_at = Utc::now() + Duration::days(refresh_ttl_days);
+    let expires_at = OffsetDateTime::now_utc() + Duration::days(refresh_ttl_days);
 
     let insert_user = sqlx::query(
         r#"
@@ -283,7 +286,7 @@ pub async fn login_oidc_user(
 
     let session_id = Uuid::now_v7();
     let family_id = Uuid::now_v7();
-    let expires_at = Utc::now() + Duration::days(refresh_ttl_days);
+    let expires_at = OffsetDateTime::now_utc() + Duration::days(refresh_ttl_days);
     sqlx::query(
         r#"
         INSERT INTO refresh_sessions (id, user_id, device_id, family_id, token_hash, expires_at)
@@ -372,7 +375,7 @@ pub async fn create_login_session(
 
     let session_id = Uuid::now_v7();
     let family_id = Uuid::now_v7();
-    let expires_at = Utc::now() + Duration::days(refresh_ttl_days);
+    let expires_at = OffsetDateTime::now_utc() + Duration::days(refresh_ttl_days);
 
     sqlx::query(
         r#"
@@ -409,10 +412,10 @@ pub async fn rotate_refresh_session(
             Uuid,
             Uuid,
             Uuid,
-            DateTime<Utc>,
-            Option<DateTime<Utc>>,
-            Option<DateTime<Utc>>,
-            Option<DateTime<Utc>>,
+            OffsetDateTime,
+            Option<OffsetDateTime>,
+            Option<OffsetDateTime>,
+            Option<OffsetDateTime>,
         ),
     >(
         r#"
@@ -462,7 +465,7 @@ pub async fn rotate_refresh_session(
         return Err(PersistenceError::TokenReuseDetected);
     }
 
-    if expires_at <= Utc::now() {
+    if expires_at <= OffsetDateTime::now_utc() {
         return Err(PersistenceError::InvalidRefreshToken);
     }
 
@@ -472,7 +475,7 @@ pub async fn rotate_refresh_session(
         .await?;
 
     let new_session_id = Uuid::now_v7();
-    let new_expires_at = Utc::now() + Duration::days(refresh_ttl_days);
+    let new_expires_at = OffsetDateTime::now_utc() + Duration::days(refresh_ttl_days);
     sqlx::query(
         r#"
         INSERT INTO refresh_sessions (id, user_id, device_id, family_id, token_hash, expires_at)

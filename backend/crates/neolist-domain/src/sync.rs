@@ -1,6 +1,6 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
@@ -66,7 +66,8 @@ pub struct SyncOperationInput {
     pub entity_id: Uuid,
     pub op_type: SyncOpType,
     pub base_version: Option<i64>,
-    pub client_timestamp: Option<DateTime<Utc>>,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub client_timestamp: Option<OffsetDateTime>,
     pub payload: Value,
 }
 

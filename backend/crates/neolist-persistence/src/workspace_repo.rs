@@ -1,9 +1,9 @@
-use chrono::{DateTime, Duration, Utc};
 use neolist_domain::{
     validate_workspace_name, DomainError, WorkspaceKind, WorkspaceMember, WorkspaceRole,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::PersistenceError;
@@ -18,8 +18,10 @@ pub struct WorkspaceSummary {
     pub my_role: WorkspaceRole,
     pub version: i64,
     pub server_seq: i64,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub updated_at: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -27,7 +29,8 @@ pub struct CreatedInvitation {
     pub invitation_id: Uuid,
     pub workspace_id: Uuid,
     pub role: WorkspaceRole,
-    pub expires_at: DateTime<Utc>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub expires_at: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -36,8 +39,10 @@ pub struct PendingInvitation {
     pub workspace_id: Uuid,
     pub invited_email: Option<String>,
     pub role: WorkspaceRole,
-    pub expires_at: DateTime<Utc>,
-    pub created_at: DateTime<Utc>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub expires_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
 }
 
 pub async fn list_user_workspaces(
@@ -55,8 +60,8 @@ pub async fn list_user_workspaces(
             String,
             i64,
             i64,
-            DateTime<Utc>,
-            DateTime<Utc>,
+            OffsetDateTime,
+            OffsetDateTime,
         ),
     >(
         r#"
@@ -122,7 +127,7 @@ pub async fn create_shared_workspace(
     let mut tx = pool.begin().await?;
 
     let (version, server_seq, created_at, updated_at) =
-        sqlx::query_as::<_, (i64, i64, DateTime<Utc>, DateTime<Utc>)>(
+        sqlx::query_as::<_, (i64, i64, OffsetDateTime, OffsetDateTime)>(
             r#"
         INSERT INTO workspaces (id, kind, name, icon_key, owner_user_id)
         VALUES ($1, 'shared', $2, $3, $4)
@@ -252,11 +257,11 @@ pub async fn list_workspace_members(
             bool,
             String,
             String,
-            DateTime<Utc>,
+            OffsetDateTime,
             i64,
             i64,
-            DateTime<Utc>,
-            Option<DateTime<Utc>>,
+            OffsetDateTime,
+            Option<OffsetDateTime>,
         ),
     >(
         r#"
@@ -337,7 +342,7 @@ pub async fn create_invitation(
 
     let invitation_id = Uuid::now_v7();
     let clamped_ttl = ttl_hours.clamp(1, 24 * 14);
-    let expires_at = Utc::now() + Duration::hours(clamped_ttl);
+    let expires_at = OffsetDateTime::now_utc() + Duration::hours(clamped_ttl);
 
     sqlx::query(
         r#"
@@ -379,7 +384,7 @@ pub async fn accept_invitation(
             Option<String>,
             String,
             String,
-            DateTime<Utc>,
+            OffsetDateTime,
             String,
         ),
     >(
@@ -400,7 +405,7 @@ pub async fn accept_invitation(
         return Err(PersistenceError::InvalidInvitation);
     };
 
-    if status != "pending" || expires_at <= Utc::now() {
+    if status != "pending" || expires_at <= OffsetDateTime::now_utc() {
         return Err(PersistenceError::InvalidInvitation);
     }
 
@@ -601,8 +606,8 @@ pub async fn update_workspace(
             Uuid,
             i64,
             i64,
-            DateTime<Utc>,
-            DateTime<Utc>,
+            OffsetDateTime,
+            OffsetDateTime,
         ),
     >(
         r#"
@@ -674,8 +679,8 @@ pub async fn list_pending_invitations(
             Uuid,
             Option<String>,
             String,
-            DateTime<Utc>,
-            DateTime<Utc>,
+            OffsetDateTime,
+            OffsetDateTime,
         ),
     >(
         r#"
@@ -804,8 +809,8 @@ pub async fn transfer_workspace_ownership(
             Uuid,
             i64,
             i64,
-            DateTime<Utc>,
-            DateTime<Utc>,
+            OffsetDateTime,
+            OffsetDateTime,
         ),
     >(
         r#"

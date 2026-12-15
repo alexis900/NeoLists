@@ -1,5 +1,5 @@
-use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 /// A habit owned by a user (personal) or by a workspace (shared).
@@ -23,16 +23,19 @@ pub struct Habit {
     pub days_of_week: Option<Vec<i16>>,
     pub times_per_period: Option<i32>,
     pub interval_days: Option<i32>,
-    pub starts_on: NaiveDate,
-    pub ends_on: Option<NaiveDate>,
+    pub starts_on: Date,
+    pub ends_on: Option<Date>,
     pub status: String,
     /// `shared` is visible to the whole workspace, `private` only to its owner.
     pub visibility: String,
     pub version: i64,
     pub server_seq: i64,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub deleted_at: Option<DateTime<Utc>>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub updated_at: OffsetDateTime,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub deleted_at: Option<OffsetDateTime>,
 }
 
 /// One immutable progress event. The period total is the sum of live rows.
@@ -42,13 +45,16 @@ pub struct HabitCompletion {
     pub habit_id: Uuid,
     pub workspace_id: Option<Uuid>,
     pub user_id: Uuid,
-    pub completed_on: NaiveDate,
+    pub completed_on: Date,
     pub timezone: String,
     pub amount: i32,
     pub note: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub deleted_at: Option<DateTime<Utc>>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub updated_at: OffsetDateTime,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub deleted_at: Option<OffsetDateTime>,
     pub server_seq: i64,
 }
 
@@ -60,9 +66,12 @@ pub struct HabitCategory {
     pub owner_user_id: Uuid,
     pub name: String,
     pub color_key: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub deleted_at: Option<DateTime<Utc>>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub updated_at: OffsetDateTime,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub deleted_at: Option<OffsetDateTime>,
     pub server_seq: i64,
 }
 
@@ -76,7 +85,9 @@ pub struct HabitReminder {
     /// ISO weekdays (1 = Monday); empty means every day.
     pub days: Vec<i16>,
     pub enabled: bool,
-    pub updated_at: DateTime<Utc>,
-    pub deleted_at: Option<DateTime<Utc>>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub updated_at: OffsetDateTime,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub deleted_at: Option<OffsetDateTime>,
     pub server_seq: i64,
 }

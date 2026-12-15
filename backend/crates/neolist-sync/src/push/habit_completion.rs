@@ -1,7 +1,7 @@
-use chrono::{DateTime, Duration as ChronoDuration, NaiveDate, Utc};
 use neolist_domain::{HabitCompletion, SyncOpResult, SyncOpType, SyncOperationInput};
 use serde::Deserialize;
 use sqlx::{Postgres, Transaction};
+use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::results::{applied, rejected};
@@ -13,16 +13,16 @@ const MAX_NOTE: usize = 280;
 #[derive(Debug, Deserialize)]
 struct CompletionPayload {
     habit_id: Option<Uuid>,
-    completed_on: Option<NaiveDate>,
+    completed_on: Option<Date>,
     timezone: Option<String>,
     amount: Option<i32>,
     note: Option<String>,
 }
 
-fn validate_completed_on(completed_on: NaiveDate, today: NaiveDate) -> Result<(), &'static str> {
+fn validate_completed_on(completed_on: Date, today: Date) -> Result<(), &'static str> {
     // The client sends its local date, which can be a day ahead of UTC.
-    if completed_on > today + ChronoDuration::days(1)
-        || completed_on < today - ChronoDuration::days(MAX_BACKFILL_DAYS)
+    if completed_on > today + Duration::days(1)
+        || completed_on < today - Duration::days(MAX_BACKFILL_DAYS)
     {
         return Err("completed_on must be within the last month");
     }
@@ -92,7 +92,7 @@ pub(super) async fn apply_habit_completion_op(
                 ));
             }
 
-            let today = Utc::now().date_naive();
+            let today = OffsetDateTime::now_utc().date();
             if let Err(message) = validate_completed_on(completed_on, today) {
                 return Ok(rejected(
                     op.operation_id,
@@ -186,7 +186,9 @@ pub(super) async fn apply_habit_completion_op(
                 return Ok(rejected(op.operation_id, "VALIDATION_ERROR", message));
             }
             if let Some(completed_on) = payload.completed_on {
-                if let Err(message) = validate_completed_on(completed_on, Utc::now().date_naive()) {
+                if let Err(message) =
+                    validate_completed_on(completed_on, OffsetDateTime::now_utc().date())
+                {
                     return Ok(rejected(
                         op.operation_id,
                         "ENTRY_DATE_OUT_OF_RANGE",
@@ -281,13 +283,13 @@ pub(crate) struct CompletionRow {
     pub habit_id: Uuid,
     pub workspace_id: Option<Uuid>,
     pub user_id: Uuid,
-    pub completed_on: NaiveDate,
+    pub completed_on: Date,
     pub timezone: String,
     pub amount: i32,
     pub note: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub deleted_at: Option<DateTime<Utc>>,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+    pub deleted_at: Option<OffsetDateTime>,
     pub server_seq: i64,
 }
 

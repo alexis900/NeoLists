@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 axum.workspace = true
-chrono.workspace = true
+time.workspace = true
 neolist-auth = { path = "../neolist-auth" }
 neolist-domain = { path = "../neolist-domain" }
 neolist-persistence = { path = "../neolist-persistence" }

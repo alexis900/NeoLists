@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 argon2.workspace = true
-chrono.workspace = true
+time.workspace = true
 hex.workspace = true
 jsonwebtoken.workspace = true
 neolist-domain = { path = "../neolist-domain" }

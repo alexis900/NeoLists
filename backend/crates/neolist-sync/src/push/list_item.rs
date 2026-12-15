@@ -1,10 +1,10 @@
-use chrono::{DateTime, Utc};
 use neolist_domain::{
     validate_list_item_label, ListItem, SyncOpResult, SyncOpType, SyncOperationInput,
 };
 use serde::Deserialize;
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::results::{applied, conflict_resolved, rejected};
@@ -78,7 +78,7 @@ pub(super) async fn apply_list_item_op(
             };
             let is_checked = payload.is_checked.unwrap_or(false);
             let (checked_at, checked_by) = if is_checked {
-                (Some(Utc::now()), Some(user_id))
+                (Some(OffsetDateTime::now_utc()), Some(user_id))
             } else {
                 (None, None)
             };
@@ -195,7 +195,9 @@ pub(super) async fn apply_list_item_op(
             }
             let (checked_at, checked_by) = if new_checked {
                 (
-                    current.checked_at.or_else(|| Some(Utc::now())),
+                    current
+                        .checked_at
+                        .or_else(|| Some(OffsetDateTime::now_utc())),
                     current.checked_by_user_id.or(Some(user_id)),
                 )
             } else {
@@ -324,7 +326,7 @@ async fn fetch_updated_list_item(
     quantity_text: Option<&str>,
     category: Option<&str>,
     is_checked: bool,
-    checked_at: Option<DateTime<Utc>>,
+    checked_at: Option<OffsetDateTime>,
     checked_by: Option<Uuid>,
     position: f64,
 ) -> Result<ListItem, sqlx::Error> {
@@ -373,14 +375,14 @@ pub(crate) struct ListItemRow {
     pub quantity_text: Option<String>,
     pub category: Option<String>,
     pub is_checked: bool,
-    pub checked_at: Option<DateTime<Utc>>,
+    pub checked_at: Option<OffsetDateTime>,
     pub checked_by_user_id: Option<Uuid>,
     pub position: f64,
     pub version: i64,
     pub server_seq: i64,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub deleted_at: Option<DateTime<Utc>>,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+    pub deleted_at: Option<OffsetDateTime>,
 }
 
 impl From<ListItemRow> for ListItem {

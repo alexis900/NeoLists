@@ -1,7 +1,7 @@
-use chrono::{DateTime, NaiveDate, Utc};
 use neolist_domain::{Habit, SyncOpResult, SyncOpType, SyncOperationInput};
 use serde::Deserialize;
 use sqlx::{Postgres, Transaction};
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::results::{applied, rejected};
@@ -20,8 +20,8 @@ struct HabitPayload {
     days_of_week: Option<Vec<i16>>,
     times_per_period: Option<i32>,
     interval_days: Option<i32>,
-    starts_on: Option<NaiveDate>,
-    ends_on: Option<NaiveDate>,
+    starts_on: Option<Date>,
+    ends_on: Option<Date>,
     status: Option<String>,
     visibility: Option<String>,
     category_id: Option<Uuid>,
@@ -157,7 +157,9 @@ pub(super) async fn apply_habit_op(
                     "name is required for a habit",
                 ));
             };
-            let starts_on = payload.starts_on.unwrap_or_else(|| Utc::now().date_naive());
+            let starts_on = payload
+                .starts_on
+                .unwrap_or_else(|| OffsetDateTime::now_utc().date());
             let inserted = sqlx::query_as::<_, (i64, i64)>(
                 r#"
                 INSERT INTO habits (
@@ -388,15 +390,15 @@ pub(crate) struct HabitRow {
     pub days_of_week: Option<Vec<i16>>,
     pub times_per_period: Option<i32>,
     pub interval_days: Option<i32>,
-    pub starts_on: NaiveDate,
-    pub ends_on: Option<NaiveDate>,
+    pub starts_on: Date,
+    pub ends_on: Option<Date>,
     pub status: String,
     pub visibility: String,
     pub version: i64,
     pub server_seq: i64,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub deleted_at: Option<DateTime<Utc>>,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+    pub deleted_at: Option<OffsetDateTime>,
 }
 
 impl From<HabitRow> for Habit {

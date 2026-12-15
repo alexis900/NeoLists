@@ -4,7 +4,6 @@ use axum::{
     response::Response,
     Json,
 };
-use chrono::{DateTime, Utc};
 use neolist_auth::{generate_opaque_token, sha256_hex};
 use neolist_domain::{normalize_email, WorkspaceMember, WorkspaceRole};
 use neolist_persistence::workspace_repo::{
@@ -14,6 +13,7 @@ use neolist_persistence::workspace_repo::{
     PendingInvitation, WorkspaceSummary,
 };
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{audit, avatars::proxy_avatar, error::ApiError, extractors::AuthUser, state::AppState};
@@ -79,7 +79,8 @@ pub struct CreateInvitationResponse {
     pub workspace_id: Uuid,
     pub role: WorkspaceRole,
     pub invite_code: String,
-    pub expires_at: DateTime<Utc>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub expires_at: OffsetDateTime,
 }
 
 #[derive(Debug, Deserialize)]
@@ -293,7 +294,7 @@ pub async fn create_workspace_invitation(
         .fetch_optional(&state.pool)
         .await?;
         if let Some((workspace_name, inviter_name)) = names {
-            let expires = created.expires_at.format("%Y-%m-%d").to_string();
+            let expires = created.expires_at.date().to_string();
             if let Err(error) = gateway
                 .send_workspace_invitation(
                     &email,

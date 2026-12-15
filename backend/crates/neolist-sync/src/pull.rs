@@ -1,9 +1,9 @@
-use chrono::{DateTime, Utc};
 use neolist_domain::{
     HabitReminder, Label, SyncChanges, SyncPullResponse, Workspace, WorkspaceKind, WorkspaceMember,
     WorkspaceRole,
 };
 use sqlx::PgPool;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::push::{LabelRow, ListItemRow, ListRow, TaskRow};
@@ -151,9 +151,9 @@ pub async fn pull_deltas(
             Uuid,
             i64,
             i64,
-            DateTime<Utc>,
-            DateTime<Utc>,
-            Option<DateTime<Utc>>,
+            OffsetDateTime,
+            OffsetDateTime,
+            Option<OffsetDateTime>,
         ),
     >(
         r#"
@@ -211,11 +211,11 @@ pub async fn pull_deltas(
             bool,
             String,
             String,
-            DateTime<Utc>,
+            OffsetDateTime,
             i64,
             i64,
-            DateTime<Utc>,
-            Option<DateTime<Utc>>,
+            OffsetDateTime,
+            Option<OffsetDateTime>,
         ),
     >(
         r#"
@@ -395,8 +395,8 @@ pub async fn pull_deltas(
             i16,
             Option<Vec<i16>>,
             bool,
-            DateTime<Utc>,
-            Option<DateTime<Utc>>,
+            OffsetDateTime,
+            Option<OffsetDateTime>,
             i64,
         ),
     >(

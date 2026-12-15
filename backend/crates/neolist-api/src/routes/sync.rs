@@ -107,10 +107,10 @@ pub async fn events(
     let pool = state.pool.clone();
     let user_id = auth.user_id;
     let device_id = auth.device_id;
-    let remaining = (auth.expires_at - chrono::Utc::now())
-        .to_std()
-        .unwrap_or_default()
-        .min(Duration::from_secs(15 * 60));
+    let remaining_secs = (auth.expires_at - time::OffsetDateTime::now_utc())
+        .whole_seconds()
+        .clamp(0, 15 * 60) as u64;
+    let remaining = Duration::from_secs(remaining_secs);
     let deadline = Instant::now() + remaining;
     let ticks =
         IntervalStream::new(tokio::time::interval(Duration::from_secs(30))).map(|_| Err(()));
