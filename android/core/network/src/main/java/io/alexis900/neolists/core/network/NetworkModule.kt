@@ -65,7 +65,8 @@ class DynamicBaseUrlInterceptor @Inject constructor() : Interceptor {
 @Singleton
 class AuthHeaderInterceptor @Inject constructor(
     private val sessionStore: SessionStore,
-    private val dynamicBaseUrl: DynamicBaseUrlInterceptor
+    private val dynamicBaseUrl: DynamicBaseUrlInterceptor,
+    private val userCaTrust: UserCaTrust
 ) : Interceptor {
     private fun isPublicPath(path: String): Boolean =
         path.endsWith("/v1/auth/login") ||
@@ -78,6 +79,9 @@ class AuthHeaderInterceptor @Inject constructor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val req = chain.request()
         val path = req.url.encodedPath
+        // Apply the persisted user-CA preference on every request (including
+        // public ones) so an app restart/update does not leave it at false.
+        userCaTrust.setEnabled(runBlocking { sessionStore.getTrustUserCAs() })
         if (isPublicPath(path)) {
             // Public calls (server discovery, login, OIDC) must not inherit the
             // previous session's URL or credentials.
