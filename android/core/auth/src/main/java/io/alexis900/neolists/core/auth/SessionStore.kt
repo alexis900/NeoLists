@@ -87,6 +87,7 @@ class SessionStore @Inject constructor(
     private val keyWifiOnlySync = booleanPreferencesKey("wifi_only_sync_v1")
     private val keyTextScale = stringPreferencesKey("text_scale_v1")
     private val keyRelativeDates = booleanPreferencesKey("relative_dates_v1")
+    private val keyDayStartHour = intPreferencesKey("day_start_hour_v1")
 
     /** Session decrypted after BiometricPrompt.CryptoObject in this process. */
     private val unlockedSession = MutableStateFlow<StoredSession?>(null)
@@ -307,6 +308,20 @@ class SessionStore @Inject constructor(
 
     suspend fun setRelativeDates(enabled: Boolean) {
         context.authDataStore.edit { prefs -> prefs[keyRelativeDates] = enabled }
+    }
+
+    /** Syncable preference: hour at which the logical day starts (0 = midnight). */
+    val dayStartHourFlow: Flow<Int> = context.authDataStore.data.map { prefs ->
+        (prefs[keyDayStartHour] ?: 0).coerceIn(0, 23)
+    }
+
+    suspend fun getDayStartHour(): Int =
+        (context.authDataStore.data.first()[keyDayStartHour] ?: 0).coerceIn(0, 23)
+
+    suspend fun setDayStartHour(hour: Int) {
+        context.authDataStore.edit { prefs ->
+            prefs[keyDayStartHour] = hour.coerceIn(0, 23)
+        }
     }
 
     suspend fun getNotificationSound(): Boolean =

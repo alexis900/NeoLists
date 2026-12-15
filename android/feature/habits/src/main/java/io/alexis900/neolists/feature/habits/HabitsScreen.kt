@@ -245,6 +245,7 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
         HabitRecordDialog(
             habit = habit,
             todayAmount = state.habits.firstOrNull { it.habit.id == habit.id }?.myToday ?: 0,
+            initialDate = state.today,
             onDismiss = { recording = null },
             onRecord = { amount, date, note ->
                 viewModel.record(habit, amount, date, note)

@@ -96,6 +96,8 @@ fun SettingsScreen(
     onTextScaleChange: (String) -> Unit,
     relativeDates: Boolean,
     onRelativeDatesChange: (Boolean) -> Unit,
+    dayStartHour: Int,
+    onDayStartHourChange: (Int) -> Unit,
     timeFormat: TimeFormat,
     onTimeFormatChange: (TimeFormat) -> Unit,
     dateFormat: DateFormat,
@@ -197,6 +199,8 @@ fun SettingsScreen(
                 onTextScaleChange = onTextScaleChange,
                 relativeDates = relativeDates,
                 onRelativeDatesChange = onRelativeDatesChange,
+                dayStartHour = dayStartHour,
+                onDayStartHourChange = onDayStartHourChange,
                 modifier = modifier
             )
             SettingsSection.REMINDERS -> RemindersSection(

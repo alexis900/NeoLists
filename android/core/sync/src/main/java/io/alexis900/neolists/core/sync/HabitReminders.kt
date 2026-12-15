@@ -20,12 +20,13 @@ import io.alexis900.neolists.core.auth.SessionStore
 import io.alexis900.neolists.core.database.HabitReminderEntity
 import io.alexis900.neolists.core.database.HabitTrackerDao
 import io.alexis900.neolists.core.database.decodeDaysOfWeek
+import io.alexis900.neolists.core.model.DayBoundary
 import io.alexis900.neolists.core.model.GoalScope
 import io.alexis900.neolists.core.model.HabitReminderSchedule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZonedDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -118,7 +119,10 @@ class HabitReminderReceiver : BroadcastReceiver() {
                     return@launch
                 }
                 val domain = habit.toDomain()
-                val today = LocalDate.now().toString()
+                val today = DayBoundary.today(
+                    LocalDateTime.now(),
+                    sessionStore.getDayStartHour()
+                ).toString()
                 // A personal goal only cares about its owner; a shared one about the whole space.
                 val progressUser = if (domain.goalScope == GoalScope.INDIVIDUAL) userId else null
                 val amountToday = habitDao.amountForDay(habitId, today, progressUser)

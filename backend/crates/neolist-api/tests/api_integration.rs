@@ -458,6 +458,7 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert_eq!(prefs["language"], "system");
     assert_eq!(prefs["accent_color"], "coral");
     assert_eq!(prefs["relative_dates"], true);
+    assert_eq!(prefs["day_start_hour"], 0);
 
     let (s, prefs) = json_req(
         &app,
@@ -478,7 +479,8 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
             "date_format": "mdy",
             "language": "es",
             "accent_color": "blue",
-            "relative_dates": false
+            "relative_dates": false,
+            "day_start_hour": 4
         })),
     )
     .await;
@@ -496,6 +498,7 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert_eq!(prefs["language"], "es");
     assert_eq!(prefs["accent_color"], "blue");
     assert_eq!(prefs["relative_dates"], false);
+    assert_eq!(prefs["day_start_hour"], 4);
 
     let (s, _) = json_req(
         &app,
@@ -534,6 +537,16 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
         "/v1/preferences",
         Some(&alex_tok),
         Some(json!({ "theme": "dark", "accent_color": "neon" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let (s, _) = json_req(
+        &app,
+        Method::PUT,
+        "/v1/preferences",
+        Some(&alex_tok),
+        Some(json!({ "theme": "dark", "day_start_hour": 24 })),
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);

@@ -339,7 +339,7 @@ periodo no puede pasar de un año.
 - `PUT /v1/preferences`: `theme` obligatorio (`system | light | dark`), resto opcional;
   `default_due_hour` 0..23, `week_start` (`monday | sunday`), `default_task_view`
   (`today | all | calendar`), `accent_color` (`system | coral | emerald | blue | indigo | violet | amber | rose | teal`),
-  `relative_dates` (booleano, `true` por defecto).
+  `relative_dates` (booleano, `true` por defecto), `day_start_hour` (0–23, `0` por defecto).
 
 ## Salud y metadatos
 

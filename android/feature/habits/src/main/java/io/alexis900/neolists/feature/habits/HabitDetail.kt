@@ -254,6 +254,7 @@ fun HabitDetail(
                     record = record,
                     author = state.memberNames[record.userId],
                     mine = record.userId == myUserId,
+                    today = state.today,
                     onEdit = { editingCompletion = record },
                     onDelete = { onDeleteCompletion(record.id) }
                 )
@@ -265,6 +266,7 @@ fun HabitDetail(
         HabitRecordDialog(
             habit = state.habit,
             todayAmount = 0,
+            initialDate = state.today,
             onDismiss = { recording = false },
             onRecord = { amount, date, note ->
                 onRecord(amount, date, note)
@@ -582,6 +584,7 @@ private fun RecordRow(
     record: HabitCompletion,
     author: String?,
     mine: Boolean,
+    today: LocalDate,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -592,7 +595,7 @@ private fun RecordRow(
         Column(modifier = Modifier.weight(1f)) {
             val formats = LocalUserFormats.current
             val relative = if (formats.relativeDates) {
-                RelativeDates.day(record.completedOn, LocalDate.now())
+                RelativeDates.day(record.completedOn, today)
             } else {
                 null
             }

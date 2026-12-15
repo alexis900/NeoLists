@@ -31,6 +31,7 @@ pub struct PreferencesResponse {
     pub language: String,
     pub accent_color: String,
     pub relative_dates: bool,
+    pub day_start_hour: i32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -62,6 +63,8 @@ pub struct UpdatePreferencesRequest {
     pub accent_color: Option<String>,
     #[serde(default)]
     pub relative_dates: Option<bool>,
+    #[serde(default)]
+    pub day_start_hour: Option<i32>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -80,6 +83,7 @@ struct PreferencesRow {
     language: String,
     accent_color: String,
     relative_dates: bool,
+    day_start_hour: i32,
 }
 
 fn defaults() -> PreferencesRow {
@@ -98,6 +102,7 @@ fn defaults() -> PreferencesRow {
         language: DEFAULT_LANGUAGE.to_owned(),
         accent_color: DEFAULT_ACCENT.to_owned(),
         relative_dates: true,
+        day_start_hour: 0,
     }
 }
 
@@ -173,7 +178,7 @@ pub async fn get_preferences(
         "SELECT theme, default_due_hour, week_start, default_task_view,
                 quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
                 notification_sound, notification_vibration,
-                time_format, date_format, language, accent_color, relative_dates
+                time_format, date_format, language, accent_color, relative_dates, day_start_hour
          FROM user_preferences WHERE user_id = $1",
     )
     .bind(auth.user_id)
@@ -195,6 +200,7 @@ pub async fn get_preferences(
         language: row.language,
         accent_color: row.accent_color,
         relative_dates: row.relative_dates,
+        day_start_hour: row.day_start_hour,
     }))
 }
 
@@ -240,13 +246,17 @@ pub async fn update_preferences(
         Some(value) => Some(validate_accent(value)?),
         None => None,
     };
+    let day_start_hour = match request.day_start_hour {
+        Some(hour) => Some(validate_hour(hour, "day_start_hour")?),
+        None => None,
+    };
 
     let row: PreferencesRow = sqlx::query_as(
         "INSERT INTO user_preferences (
             user_id, theme, default_due_hour, week_start, default_task_view,
             quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
             notification_sound, notification_vibration,
-            time_format, date_format, language, accent_color, relative_dates
+            time_format, date_format, language, accent_color, relative_dates, day_start_hour
          )
          VALUES ($1, $2, COALESCE($3::integer, 9), COALESCE($4::text, 'monday'),
                  COALESCE($5::text, 'all'), COALESCE($6::boolean, false),
@@ -254,7 +264,7 @@ pub async fn update_preferences(
                  COALESCE($9::boolean, true), COALESCE($10::boolean, true),
                  COALESCE($11::text, '24h'), COALESCE($12::text, 'dmy'),
                  COALESCE($13::text, 'system'), COALESCE($14::text, 'coral'),
-                 COALESCE($15::boolean, true))
+                 COALESCE($15::boolean, true), COALESCE($16::integer, 0))
          ON CONFLICT (user_id) DO UPDATE
             SET theme = EXCLUDED.theme,
                 default_due_hour = COALESCE($3::integer, user_preferences.default_due_hour),
@@ -270,11 +280,13 @@ pub async fn update_preferences(
                 language = COALESCE($13::text, user_preferences.language),
                 accent_color = COALESCE($14::text, user_preferences.accent_color),
                 relative_dates = COALESCE($15::boolean, user_preferences.relative_dates),
+                day_start_hour = COALESCE($16::integer, user_preferences.day_start_hour),
                 updated_at = now()
          RETURNING theme, default_due_hour, week_start, default_task_view,
                    quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
                    notification_sound, notification_vibration,
-                   time_format, date_format, language, accent_color, relative_dates",
+                   time_format, date_format, language, accent_color, relative_dates,
+                   day_start_hour",
     )
     .bind(auth.user_id)
     .bind(theme)
@@ -291,6 +303,7 @@ pub async fn update_preferences(
     .bind(language)
     .bind(accent_color)
     .bind(request.relative_dates)
+    .bind(day_start_hour)
     .fetch_one(&state.pool)
     .await?;
 
@@ -309,5 +322,6 @@ pub async fn update_preferences(
         language: row.language,
         accent_color: row.accent_color,
         relative_dates: row.relative_dates,
+        day_start_hour: row.day_start_hour,
     }))
 }

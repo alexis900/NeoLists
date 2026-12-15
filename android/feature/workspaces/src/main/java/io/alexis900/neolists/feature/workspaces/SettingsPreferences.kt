@@ -75,9 +75,12 @@ internal fun PreferencesSection(
     onTextScaleChange: (String) -> Unit,
     relativeDates: Boolean,
     onRelativeDatesChange: (Boolean) -> Unit,
+    dayStartHour: Int,
+    onDayStartHourChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showHourMenu by remember { mutableStateOf(false) }
+    var showDayStartMenu by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -241,6 +244,29 @@ internal fun PreferencesSection(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Text(
+                    text = stringResource(R.string.settings_day_start),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Box {
+                    OutlinedButton(onClick = { showDayStartMenu = true }) {
+                        Text("%02d:00".format(dayStartHour))
+                    }
+                    DropdownMenu(
+                        expanded = showDayStartMenu,
+                        onDismissRequest = { showDayStartMenu = false }
+                    ) {
+                        (0..23).forEach { hour ->
+                            DropdownMenuItem(
+                                text = { Text("%02d:00".format(hour)) },
+                                onClick = {
+                                    onDayStartHourChange(hour)
+                                    showDayStartMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = stringResource(R.string.settings_default_due_hour),
                     style = MaterialTheme.typography.titleSmall

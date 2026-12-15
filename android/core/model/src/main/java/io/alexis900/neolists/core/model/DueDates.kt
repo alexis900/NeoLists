@@ -16,10 +16,12 @@ object DueDates {
     fun status(
         dueAtMillis: Long,
         nowMillis: Long,
-        zone: ZoneId = ZoneId.systemDefault()
+        zone: ZoneId = ZoneId.systemDefault(),
+        dayStartHour: Int = 0
     ): DueDateStatus {
         val dueDate = Instant.ofEpochMilli(dueAtMillis).atZone(zone).toLocalDate()
-        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+        val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
+        val today = DayBoundary.today(now.toLocalDateTime(), dayStartHour)
         return when {
             dueDate.isBefore(today) -> DueDateStatus.OVERDUE
             dueDate == today -> DueDateStatus.TODAY

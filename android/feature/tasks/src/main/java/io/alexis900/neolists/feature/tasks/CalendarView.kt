@@ -27,6 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import io.alexis900.neolists.core.designsystem.LocalUserFormats
+import io.alexis900.neolists.core.model.DayBoundary
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -142,7 +144,10 @@ internal fun CalendarView(
                     val inMonth = date.year == month.year && date.month == month.month
                     val count = tasksByDay[date].orEmpty().size
                     val selected = date == selectedDay
-                    val today = date == LocalDate.now()
+                    val today = date == DayBoundary.today(
+                        java.time.LocalDateTime.now(),
+                        LocalUserFormats.current.dayStartHour
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)

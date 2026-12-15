@@ -217,6 +217,9 @@ class MainViewModel @Inject constructor(
     val relativeDates: StateFlow<Boolean> = preferencesRepository.relativeDatesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val dayStartHour: StateFlow<Int> = settingsRepository.dayStartHourFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     fun setDefaultDueHour(hour: Int) {
         viewModelScope.launch { settingsRepository.setDefaultDueHour(hour) }
     }
@@ -231,6 +234,10 @@ class MainViewModel @Inject constructor(
 
     fun setRelativeDates(enabled: Boolean) {
         viewModelScope.launch { preferencesRepository.setRelativeDates(enabled) }
+    }
+
+    fun setDayStartHour(hour: Int) {
+        viewModelScope.launch { settingsRepository.setDayStartHour(hour) }
     }
 
     fun setWeekStart(value: WeekStart) {
@@ -367,6 +374,7 @@ class MainActivity : AppCompatActivity() {
             val accent by viewModel.accentColor.collectAsStateWithLifecycle()
             val textScale by viewModel.textScale.collectAsStateWithLifecycle()
             val relativeDates by viewModel.relativeDates.collectAsStateWithLifecycle()
+            val dayStartHour by viewModel.dayStartHour.collectAsStateWithLifecycle()
             val timeFormat by viewModel.timeFormat.collectAsStateWithLifecycle()
             val dateFormat by viewModel.dateFormat.collectAsStateWithLifecycle()
             val language by viewModel.language.collectAsStateWithLifecycle()
@@ -386,7 +394,7 @@ class MainActivity : AppCompatActivity() {
                 else -> isSystemInDarkTheme()
             }
             CompositionLocalProvider(
-                LocalUserFormats provides UserFormats(timeFormat, dateFormat, relativeDates)
+                LocalUserFormats provides UserFormats(timeFormat, dateFormat, relativeDates, dayStartHour)
             ) {
                 NeoListTheme(darkTheme = darkTheme, accent = accent, textScale = textScale) {
                     Surface(
@@ -474,6 +482,7 @@ private fun NeoListRoot(
     val wifiOnlySync by viewModel.wifiOnlySync.collectAsStateWithLifecycle()
     val textScale by viewModel.textScale.collectAsStateWithLifecycle()
     val relativeDates by viewModel.relativeDates.collectAsStateWithLifecycle()
+    val dayStartHour by viewModel.dayStartHour.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context as? FragmentActivity
     val biometricReady = remember(context) { biometricAvailable(context) }
@@ -592,6 +601,8 @@ private fun NeoListRoot(
                 onTextScaleChange = viewModel::setTextScale,
                 relativeDates = relativeDates,
                 onRelativeDatesChange = viewModel::setRelativeDates,
+                dayStartHour = dayStartHour,
+                onDayStartHourChange = viewModel::setDayStartHour,
                 timeFormat = timeFormat,
                 onTimeFormatChange = viewModel::setTimeFormat,
                 dateFormat = dateFormat,
@@ -664,6 +675,8 @@ private fun HomeScaffold(
     onTextScaleChange: (String) -> Unit,
     relativeDates: Boolean,
     onRelativeDatesChange: (Boolean) -> Unit,
+    dayStartHour: Int,
+    onDayStartHourChange: (Int) -> Unit,
     timeFormat: TimeFormat,
     onTimeFormatChange: (TimeFormat) -> Unit,
     dateFormat: DateFormat,
@@ -785,6 +798,8 @@ private fun HomeScaffold(
                     onTextScaleChange = onTextScaleChange,
                     relativeDates = relativeDates,
                     onRelativeDatesChange = onRelativeDatesChange,
+                    dayStartHour = dayStartHour,
+                    onDayStartHourChange = onDayStartHourChange,
                     timeFormat = timeFormat,
                     onTimeFormatChange = onTimeFormatChange,
                     dateFormat = dateFormat,

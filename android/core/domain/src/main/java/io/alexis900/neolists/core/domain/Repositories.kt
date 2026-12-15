@@ -86,6 +86,8 @@ interface PreferencesRepository {
 
     suspend fun setRelativeDates(enabled: Boolean): Result<Unit>
 
+    suspend fun setDayStartHour(hour: Int): Result<Unit>
+
     /** Pulls the account preferences from the server. */
     suspend fun refresh(): Result<Unit>
 }
@@ -105,6 +107,7 @@ interface SettingsRepository {
     val languageFlow: Flow<AppLanguage>
     val wifiOnlySyncFlow: Flow<Boolean>
     val textScaleFlow: Flow<String>
+    val dayStartHourFlow: Flow<Int>
 
     suspend fun setDefaultDueHour(hour: Int)
     suspend fun setWeekStart(value: WeekStart)
@@ -118,6 +121,7 @@ interface SettingsRepository {
     suspend fun setLanguage(value: AppLanguage)
     suspend fun setWifiOnlySync(enabled: Boolean)
     suspend fun setTextScale(scale: String)
+    suspend fun setDayStartHour(hour: Int)
 
     /** Pulls the server preferences into the local cache. */
     suspend fun refresh(): Result<Unit>

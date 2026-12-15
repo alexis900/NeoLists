@@ -39,13 +39,14 @@ import java.util.Locale
 internal fun HabitRecordDialog(
     habit: Habit,
     todayAmount: Int,
+    initialDate: LocalDate = LocalDate.now(),
     onDismiss: () -> Unit,
     onRecord: (amount: Int, completedOn: LocalDate, note: String?) -> Unit
 ) {
     val quitHabit = habit.kind == HabitKind.QUIT
     var amount by remember { mutableStateOf(if (todayAmount > 0) todayAmount.toString() else "1") }
     var note by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(LocalDate.now()) }
+    var date by remember { mutableStateOf(initialDate) }
     var pickingDate by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -66,7 +67,7 @@ internal fun HabitRecordDialog(
                     }
                     Text(
                         stringResource(
-                            if (date == LocalDate.now()) R.string.habits_today else R.string.habits_date
+                            if (date == initialDate) R.string.habits_today else R.string.habits_date
                         ),
                         style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                         color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
@@ -120,6 +121,7 @@ internal fun HabitRecordDialog(
     )
 
     if (pickingDate) {
+        // The server validates against the physical date, not the logical day.
         val today = LocalDate.now()
         val picker = rememberDatePickerState(
             initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
