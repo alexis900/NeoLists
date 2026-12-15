@@ -220,4 +220,16 @@
     <string name="settings_section_system">Sistema</string>
     <string name="settings_oled_title">OLED black</string>
     <string name="settings_oled_body">Pure black background with the dark theme to save battery on OLED screens.</string>
+    <string name="settings_navigation">Navigation menu</string>
+    <string name="settings_navigation_summary">Task counter and visible tabs</string>
+    <string name="settings_nav_badge_title">Show task counter</string>
+    <string name="settings_nav_badge_body">Visible in the navigation menu</string>
+    <string name="settings_nav_items">Menu items</string>
+    <string name="settings_nav_hide_all">Hide all</string>
+    <string name="settings_nav_show_all">Show all</string>
+    <string name="settings_nav_note">Settings always stays visible in the navigation bar. Disabled items are hidden from the bar.</string>
+    <string name="settings_nav_tab_tasks">Inbox</string>
+    <string name="settings_nav_tab_habits">Habits</string>
+    <string name="settings_nav_tab_lists">Lists</string>
+    <string name="settings_nav_tab_spaces">Spaces</string>
 </resources>

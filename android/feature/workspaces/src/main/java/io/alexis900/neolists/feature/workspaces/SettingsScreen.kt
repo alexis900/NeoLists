@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
@@ -57,6 +58,7 @@ import io.alexis900.neolists.core.model.WeekStart
 internal enum class SettingsSection(@StringRes val titleRes: Int) {
     ACCOUNT(R.string.settings_account),
     PREFERENCES(R.string.settings_preferences),
+    NAVIGATION(R.string.settings_navigation),
     REMINDERS(R.string.settings_reminders),
     SECURITY(R.string.settings_security),
     ABOUT(R.string.settings_about),
@@ -107,6 +109,11 @@ fun SettingsScreen(
     onTextScaleChange: (String) -> Unit,
     oledBlack: Boolean,
     onOledBlackChange: (Boolean) -> Unit,
+    hiddenNavTabs: Set<String>,
+    onNavTabHiddenChange: (String, Boolean) -> Unit,
+    onAllNavTabsHiddenChange: (Boolean) -> Unit,
+    navTaskBadge: Boolean,
+    onNavTaskBadgeChange: (Boolean) -> Unit,
     relativeDates: Boolean,
     onRelativeDatesChange: (Boolean) -> Unit,
     dayStartHour: Int,
@@ -229,6 +236,14 @@ fun SettingsScreen(
                 onDayStartHourChange = onDayStartHourChange,
                 modifier = modifier
             )
+            SettingsSection.NAVIGATION -> NavigationSection(
+                hiddenNavTabs = hiddenNavTabs,
+                onNavTabHiddenChange = onNavTabHiddenChange,
+                onAllNavTabsHiddenChange = onAllNavTabsHiddenChange,
+                navTaskBadge = navTaskBadge,
+                onNavTaskBadgeChange = onNavTaskBadgeChange,
+                modifier = modifier
+            )
             SettingsSection.REMINDERS -> RemindersSection(
                 reminderRepeatMinutes = reminderRepeatMinutes,
                 onReminderRepeatChange = onReminderRepeatChange,
@@ -321,6 +336,14 @@ private fun SettingsMenu(
                     defaultTaskViewLabel(defaultTaskView)
                 ),
                 onClick = { onOpen(SettingsSection.PREFERENCES) }
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Rounded.Menu,
+                title = stringResource(R.string.settings_navigation),
+                subtitle = stringResource(R.string.settings_navigation_summary),
+                onClick = { onOpen(SettingsSection.NAVIGATION) }
             )
         }
         item {

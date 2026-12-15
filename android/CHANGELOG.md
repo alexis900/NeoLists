@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.40.0
+
+### Added
+
+- **Menú de navegación personalizable** en Ajustes: contador de tareas visible en la pestaña Buzón
+  (badge), activar/ocultar pestañas Hábitos, Listas y Espacios, y acción Mostrar/Ocultar todos.
+  Ajustes permanece siempre visible. Estilo Material You con tarjetas y controles tonales.
+
 ## 0.39.1
 
 ### Fixed

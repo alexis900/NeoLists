@@ -116,6 +116,8 @@ interface SettingsRepository {
     val wifiOnlySyncFlow: Flow<Boolean>
     val textScaleFlow: Flow<String>
     val oledBlackFlow: Flow<Boolean>
+    val hiddenNavTabsFlow: Flow<Set<String>>
+    val navTaskBadgeFlow: Flow<Boolean>
     val dayStartHourFlow: Flow<Int>
 
     suspend fun setDefaultDueHour(hour: Int)
@@ -131,6 +133,9 @@ interface SettingsRepository {
     suspend fun setWifiOnlySync(enabled: Boolean)
     suspend fun setTextScale(scale: String)
     suspend fun setOledBlack(enabled: Boolean)
+    suspend fun setHiddenNavTab(tab: String, hidden: Boolean)
+    suspend fun setHiddenNavTabs(tabs: Set<String>)
+    suspend fun setNavTaskBadge(enabled: Boolean)
     suspend fun setDayStartHour(hour: Int)
 
     /** Pulls the server preferences into the local cache. */
