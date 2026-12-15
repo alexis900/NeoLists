@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.46.0
+
+### Added
+
+- **Estadísticas** en Ajustes: tareas completadas por periodo (semana, mes, trimestre), espacio y
+  prioridad, tendencia frente al periodo anterior, tiempo medio de finalización y gráfica de
+  actividad diaria; además, adherencia y rachas de hábitos por hábito y mejor día de la semana.
+  Todo se calcula localmente respetando la zona horaria y el inicio del día configurado.
+- **Fechas en lenguaje natural** al añadir una tarea rápida: «mañana 18:00», «el lunes»,
+  «cada viernes», «todos los días 8h», «25/12 10:00», etc., con repetición automática.
+- **Ajustes → Ayuda** con guía rápida y ayuda de fechas en lenguaje natural, añadir rápido,
+  estadísticas y sincronización.
+
 ## 0.45.0
 
 ### Changed

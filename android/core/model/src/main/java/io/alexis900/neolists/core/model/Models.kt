@@ -150,7 +150,8 @@ data class Task(
     val deadlineAtMillis: Long? = null,
     val reminderAtMillis: Long? = null,
     val locationName: String? = null,
-    val attachmentUrl: String? = null
+    val attachmentUrl: String? = null,
+    val createdAtMillis: Long = 0L
 )
 
 /** A workspace-scoped tag that can be attached to tasks. */

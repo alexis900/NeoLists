@@ -102,6 +102,15 @@ interface TaskDao {
         """
         SELECT * FROM tasks
         WHERE deletedAtMillis IS NULL
+        ORDER BY createdAtMillis ASC
+        """
+    )
+    fun observeAllTasks(): Flow<List<TaskEntity>>
+
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE deletedAtMillis IS NULL
           AND status = 'completed'
           AND completedAtMillis IS NOT NULL
           AND parentTaskId IS NULL

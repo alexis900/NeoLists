@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +65,8 @@ internal enum class SettingsSection(@StringRes val titleRes: Int) {
     QUICK_ADD(R.string.settings_quick_add_title),
     REMINDERS(R.string.settings_reminders),
     SECURITY(R.string.settings_security),
+    STATISTICS(R.string.settings_statistics),
+    HELP(R.string.settings_help),
     ABOUT(R.string.settings_about),
     ADMIN(R.string.settings_admin)
 }
@@ -290,6 +293,8 @@ fun SettingsScreen(
                 onLockNow = onLockNow,
                 modifier = modifier
             )
+            SettingsSection.STATISTICS -> StatisticsSection(modifier = modifier)
+            SettingsSection.HELP -> HelpSection(modifier = modifier)
             SettingsSection.ADMIN -> AdminSection(
                 workspaces = state.workspaces,
                 onPurge = viewModel::purge,
@@ -378,6 +383,14 @@ private fun SettingsMenu(
         }
         item {
             SettingsRow(
+                icon = Icons.Rounded.TaskAlt,
+                title = stringResource(R.string.settings_statistics),
+                subtitle = stringResource(R.string.settings_statistics_summary),
+                onClick = { onOpen(SettingsSection.STATISTICS) }
+            )
+        }
+        item {
+            SettingsRow(
                 icon = Icons.Rounded.Notifications,
                 title = stringResource(R.string.settings_reminders),
                 subtitle = reminderRepeatLabel(reminderRepeatMinutes),
@@ -405,6 +418,14 @@ private fun SettingsMenu(
                 title = stringResource(R.string.settings_admin),
                 subtitle = stringResource(R.string.settings_admin_summary),
                 onClick = { onOpen(SettingsSection.ADMIN) }
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Rounded.Info,
+                title = stringResource(R.string.settings_help),
+                subtitle = stringResource(R.string.settings_help_summary),
+                onClick = { onOpen(SettingsSection.HELP) }
             )
         }
         item {

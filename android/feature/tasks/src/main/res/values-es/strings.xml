@@ -16,6 +16,10 @@
     <string name="task_attachment_placeholder">https://…</string>
     <string name="task_notes_label">Notas (opcional)</string>
     <string name="task_add">Añadir tarea</string>
+    <string name="task_natural_date_label">Fecha en lenguaje natural</string>
+    <string name="task_natural_date_hint">Ej.: mañana 18:00, el lunes, cada viernes</string>
+    <string name="task_natural_date_error">No se reconoce la fecha</string>
+    <string name="task_natural_date_ok">Fecha reconocida</string>
     <string name="task_due_label">Fecha de vencimiento</string>
     <string name="task_date_label">Fecha y hora</string>
     <string name="task_reminder_label">Recordatorio</string>

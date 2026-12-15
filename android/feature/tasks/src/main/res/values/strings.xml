@@ -16,6 +16,10 @@
     <string name="task_attachment_placeholder">https://…</string>
     <string name="task_notes_label">Notes (optional)</string>
     <string name="task_add">Add task</string>
+    <string name="task_natural_date_label">Natural language date</string>
+    <string name="task_natural_date_hint">E.g. tomorrow 18:00, Monday, every Friday</string>
+    <string name="task_natural_date_error">Date not recognized</string>
+    <string name="task_natural_date_ok">Date recognized</string>
     <string name="task_due_label">Due date</string>
     <string name="task_date_label">Date &amp; time</string>
     <string name="task_reminder_label">Reminder</string>
