@@ -85,6 +85,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import io.alexis900.neolists.core.designsystem.components.NeoEmptyState
 
 data class WorkspacesUiState(
     val session: UserSession? = null,
@@ -521,6 +522,16 @@ fun WorkspacesScreen(
                             }
                         }
                     }
+                }
+            }
+
+            if (state.workspaces.isEmpty()) {
+                item {
+                    NeoEmptyState(
+                        title = stringResource(R.string.spaces_empty_title),
+                        body = stringResource(R.string.spaces_empty_body),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 

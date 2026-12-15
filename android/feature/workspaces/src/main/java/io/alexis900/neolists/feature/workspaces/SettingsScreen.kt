@@ -14,10 +14,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -273,14 +280,14 @@ private fun SettingsMenu(
     onOpen: (SettingsSection) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val session = state.session
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(vertical = 8.dp)
     ) {
         item {
-            val session = state.session
             SettingsRow(
+                icon = Icons.Rounded.Person,
                 title = stringResource(R.string.settings_account),
                 subtitle = if (session != null) {
                     listOfNotNull(
@@ -292,9 +299,12 @@ private fun SettingsMenu(
                 },
                 onClick = { onOpen(SettingsSection.ACCOUNT) }
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
+        item { SettingsSectionHeader(stringResource(R.string.settings_section_personalization)) }
         item {
             SettingsRow(
+                icon = Icons.Rounded.Palette,
                 title = stringResource(R.string.settings_preferences),
                 subtitle = stringResource(
                     R.string.settings_preferences_summary,
@@ -305,16 +315,20 @@ private fun SettingsMenu(
                 ),
                 onClick = { onOpen(SettingsSection.PREFERENCES) }
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         item {
             SettingsRow(
+                icon = Icons.Rounded.Notifications,
                 title = stringResource(R.string.settings_reminders),
                 subtitle = reminderRepeatLabel(reminderRepeatMinutes),
                 onClick = { onOpen(SettingsSection.REMINDERS) }
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         item {
             SettingsRow(
+                icon = Icons.Rounded.Lock,
                 title = stringResource(R.string.settings_security),
                 subtitle = stringResource(
                     if (biometricEnabled) {
@@ -325,49 +339,70 @@ private fun SettingsMenu(
                 ),
                 onClick = { onOpen(SettingsSection.SECURITY) }
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
+        item { SettingsSectionHeader(stringResource(R.string.settings_section_system)) }
         item {
             SettingsRow(
+                icon = Icons.Rounded.AdminPanelSettings,
                 title = stringResource(R.string.settings_admin),
                 subtitle = stringResource(R.string.settings_admin_summary),
                 onClick = { onOpen(SettingsSection.ADMIN) }
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         item {
             SettingsRow(
+                icon = Icons.Rounded.Info,
                 title = stringResource(R.string.settings_about),
                 subtitle = stringResource(R.string.settings_about_summary, appVersion),
                 onClick = { onOpen(SettingsSection.ABOUT) }
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
 
 @Composable
-private fun SettingsRow(title: String, subtitle: String, onClick: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+private fun SettingsSectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp)
+    )
+}
+
+@Composable
+private fun SettingsRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(2.dp)
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

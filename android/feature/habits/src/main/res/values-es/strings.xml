@@ -97,4 +97,7 @@
     <string name="habits_relative_today">Hoy</string>
     <string name="habits_relative_tomorrow">Mañana</string>
     <string name="habits_relative_yesterday">Ayer</string>
+    <string name="habits_empty_title">Todavía no hay hábitos</string>
+    <string name="habits_empty_body">Crea tu primer hábito con el botón + y empieza a construir tu rutina.</string>
+    <string name="habits_today_empty_body">Añade un hábito o cambia a Todos para ver el resto.</string>
 </resources>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_title">Ajustes</string>
+    <string name="settings_title">Configuración</string>
     <string name="settings_profile">Perfil</string>
     <string name="settings_security">Seguridad</string>
     <string name="settings_app">Aplicación</string>
@@ -122,9 +122,9 @@
     <string name="settings_week_start">La semana empieza en</string>
     <string name="settings_week_start_monday">Lunes</string>
     <string name="settings_week_start_sunday">Domingo</string>
+    <string name="settings_default_view_all">Buzón</string>
     <string name="settings_default_view">Vista inicial</string>
     <string name="settings_default_view_today">Hoy</string>
-    <string name="settings_default_view_all">Todas</string>
     <string name="settings_default_view_calendar">Calendario</string>
 
     <string name="settings_account">Cuenta</string>
@@ -214,4 +214,8 @@
     <string name="settings_admin_failed">No se pudieron borrar tus datos</string>
     <string name="settings_trust_user_ca">Aceptar CAs instaladas por el usuario</string>
     <string name="settings_trust_user_ca_body">Permite la CA interna de un servidor local (homelab). Desactívalo si el servidor usa un certificado público.</string>
+    <string name="spaces_empty_title">Todavía no hay espacios</string>
+    <string name="spaces_empty_body">Crea un espacio compartido o únete con un código.</string>
+    <string name="settings_section_personalization">Personalización</string>
+    <string name="settings_section_system">Sistema</string>
 </resources>

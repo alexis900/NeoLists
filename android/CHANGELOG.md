@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.38.0
+
+### Changed
+
+- **Tareas como Buzón**: nueva vista inicial **Buzón** con las tareas abiertas, título propio y FAB
+  grande redondeado; el resto de vistas (Hoy, Próximas, Todas, Calendario) siguen disponibles.
+- **Estados vacíos** con ilustración, título y subtítulo en Tareas, Hábitos, Listas y Espacios,
+  siguiendo la referencia de diseño.
+- La vista inicial *Todas* pasa a mostrarse como *Buzón* en Preferencias.
+
 ## 0.37.4
 
 ### Changed
