@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.37.0
+
+### Added
+
+- Interruptor **Aceptar CAs instaladas por el usuario** en la configuración del servidor y en la
+  pantalla de inicio de sesión: por defecto solo se confían los certificados del sistema; al
+  activarlo se acepta también la CA interna del homelab. El cambio se aplica al instante (reinicia
+  las conexiones TLS) y es local al dispositivo.
+
 ## 0.36.0
 
 ### Security

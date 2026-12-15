@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,8 +50,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.alexis900.neolists.core.domain.AuthRepository
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -71,6 +74,13 @@ class AuthViewModel @Inject constructor(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+
+    val trustUserCa: StateFlow<Boolean> = authRepository.trustUserCaFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setTrustUserCa(enabled: Boolean) {
+        viewModelScope.launch { authRepository.setTrustUserCa(enabled) }
+    }
 
     fun submit(
         isRegister: Boolean,
@@ -135,13 +145,14 @@ fun AuthScreen(
     viewModel: AuthViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val trustUserCa by viewModel.trustUserCa.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var isRegister by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
-    LaunchedEffect(serverUrl) {
+    LaunchedEffect(serverUrl, trustUserCa) {
         viewModel.checkLoginOptions(serverUrl)
     }
 
@@ -205,6 +216,27 @@ fun AuthScreen(
                 }
                 TextButton(onClick = onChangeServer) { Text(stringResource(R.string.auth_change)) }
             }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.setup_trust_user_ca),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    text = stringResource(R.string.setup_trust_user_ca_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = trustUserCa, onCheckedChange = viewModel::setTrustUserCa)
         }
         Spacer(Modifier.height(12.dp))
 

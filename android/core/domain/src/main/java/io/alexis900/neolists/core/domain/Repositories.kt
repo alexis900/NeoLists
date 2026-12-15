@@ -37,6 +37,11 @@ interface AuthRepository {
     /** Last server URL chosen on the setup screen, or null on first launch. */
     val configuredServerUrlFlow: Flow<String?>
 
+    /** Device-local: trust user-installed CA certificates for the server TLS connection. */
+    val trustUserCaFlow: Flow<Boolean>
+
+    suspend fun setTrustUserCa(enabled: Boolean)
+
     suspend fun setConfiguredServerUrl(raw: String): Result<String>
 
     suspend fun register(

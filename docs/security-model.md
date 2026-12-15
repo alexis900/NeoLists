@@ -103,8 +103,9 @@ PostgreSQL; protege la BD, no la aplicación). Ver riesgos residuales.
    contenido de la sesión bloqueada/cerrada y usan versión pública genérica en la pantalla de
    bloqueo. El widget exige permiso de sistema `BIND_APPWIDGET` para sus broadcasts.
 5. **Transporte:** HTTPS obligatorio en release (`usesCleartextTraffic="false"`, `network_security_config`
-   sin cleartext); HTTP solo en debug para LAN. La release confía en CAs instaladas por el usuario
-   para aceptar la CA interna del homelab (decisión explícita del propietario para uso local).
+   sin cleartext); HTTP solo en debug para LAN. Por defecto solo se confía en el almacén del sistema;
+   la opción **Aceptar CAs instaladas por el usuario** (configuración del servidor / login) activa un
+   `TrustManager` que incluye la CA interna del homelab y reinicia las conexiones TLS al cambiarla.
    Sin pinning dinámico porque el servidor es configurable.
 6. **Restauración de backups:** lectura limitada a 5 MiB, validación de esquema, UUIDs, longitudes,
    enums y fechas antes de escribir; filas huérfanas se omiten. Exportaciones se escriben en
@@ -116,7 +117,7 @@ PostgreSQL; protege la BD, no la aplicación). Ver riesgos residuales.
 |---|---|
 | `chrono` marcado como no mantenido (RUSTSEC-2026-0543), sin versión segura | Sin CVE conocida; migración a `jiff`/`time` pendiente de un cambio dedicado |
 | `id_token` de NeoID en claro en `neoid_logout_tokens` | Requerido para logout upstream; proteger backups/BD; valorar cifrado con clave dedicada |
-| La release Android confía en CAs de usuario | Necesario para la CA interna del homelab; decisión explícita; usar solo en dispositivos propios |
+| La app puede confiar en CAs de usuario si se activa el interruptor | Desactivado por defecto; necesario para la CA interna del homelab; usar solo en dispositivos propios |
 | Room sin cifrado adicional | FBE de Android + sandbox; SQLCipher como opción futura |
 | Logout desde pantalla de bloqueo biométrico sin sesión descifrada | Borra tokens/datos locales; el refresh de servidor caduca por TTL si no se pudo revocar |
 | Sesión SSE abierta | Se corta al caducar el access token (máx. 15 min) y revalida cuenta/dispositivo/membresía en cada evento |
