@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.33.0
+
+### Changed
+
+- Los selectores de **inicio del día** y **hora por defecto** ya no son desplegables: abren un modal
+  Material 3 con las 24 horas en punto como chips, con la actual marcada.
+
 ## 0.32.1
 
 ### Fixed

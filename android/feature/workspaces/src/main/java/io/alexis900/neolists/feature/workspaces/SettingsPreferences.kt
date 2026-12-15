@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import io.alexis900.neolists.core.designsystem.components.NeoHourPickerDialog
 import io.alexis900.neolists.core.designsystem.theme.NeoAccents
 import io.alexis900.neolists.core.model.AppLanguage
 import io.alexis900.neolists.core.model.DateFormat
@@ -79,8 +80,8 @@ internal fun PreferencesSection(
     onDayStartHourChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showHourMenu by remember { mutableStateOf(false) }
-    var showDayStartMenu by remember { mutableStateOf(false) }
+    var showHourDialog by remember { mutableStateOf(false) }
+    var showDayStartDialog by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -248,47 +249,15 @@ internal fun PreferencesSection(
                     text = stringResource(R.string.settings_day_start),
                     style = MaterialTheme.typography.titleSmall
                 )
-                Box {
-                    OutlinedButton(onClick = { showDayStartMenu = true }) {
-                        Text("%02d:00".format(dayStartHour))
-                    }
-                    DropdownMenu(
-                        expanded = showDayStartMenu,
-                        onDismissRequest = { showDayStartMenu = false }
-                    ) {
-                        (0..23).forEach { hour ->
-                            DropdownMenuItem(
-                                text = { Text("%02d:00".format(hour)) },
-                                onClick = {
-                                    onDayStartHourChange(hour)
-                                    showDayStartMenu = false
-                                }
-                            )
-                        }
-                    }
+                OutlinedButton(onClick = { showDayStartDialog = true }) {
+                    Text("%02d:00".format(dayStartHour))
                 }
                 Text(
                     text = stringResource(R.string.settings_default_due_hour),
                     style = MaterialTheme.typography.titleSmall
                 )
-                Box {
-                    OutlinedButton(onClick = { showHourMenu = true }) {
-                        Text("%02d:00".format(defaultDueHour))
-                    }
-                    DropdownMenu(
-                        expanded = showHourMenu,
-                        onDismissRequest = { showHourMenu = false }
-                    ) {
-                        (0..23).forEach { hour ->
-                            DropdownMenuItem(
-                                text = { Text("%02d:00".format(hour)) },
-                                onClick = {
-                                    onDefaultDueHourChange(hour)
-                                    showHourMenu = false
-                                }
-                            )
-                        }
-                    }
+                OutlinedButton(onClick = { showHourDialog = true }) {
+                    Text("%02d:00".format(defaultDueHour))
                 }
                 Text(
                     text = stringResource(R.string.settings_week_start),
@@ -394,6 +363,32 @@ internal fun PreferencesSection(
                 }
             }
         }
+    }
+
+    if (showDayStartDialog) {
+        NeoHourPickerDialog(
+            title = stringResource(R.string.settings_day_start),
+            initialHour = dayStartHour,
+            dismissLabel = stringResource(R.string.spaces_cancel),
+            onDismiss = { showDayStartDialog = false },
+            onConfirm = { hour ->
+                onDayStartHourChange(hour)
+                showDayStartDialog = false
+            }
+        )
+    }
+
+    if (showHourDialog) {
+        NeoHourPickerDialog(
+            title = stringResource(R.string.settings_default_due_hour),
+            initialHour = defaultDueHour,
+            dismissLabel = stringResource(R.string.spaces_cancel),
+            onDismiss = { showHourDialog = false },
+            onConfirm = { hour ->
+                onDefaultDueHourChange(hour)
+                showHourDialog = false
+            }
+        )
     }
 }
 
@@ -566,6 +561,7 @@ internal fun RemindersSection(
             }
         }
     }
+
 }
 
 @Composable
