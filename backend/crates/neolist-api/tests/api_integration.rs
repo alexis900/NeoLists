@@ -478,6 +478,7 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert_eq!(prefs["nav_tab_order"], "tasks,habits,lists,spaces");
     assert_eq!(prefs["hidden_nav_tabs"], "");
     assert_eq!(prefs["nav_task_badge"], true);
+    assert_eq!(prefs["fab_position"], "right");
 
     let (s, prefs) = json_req(
         &app,
@@ -502,7 +503,8 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
             "day_start_hour": 4,
             "nav_tab_order": "spaces,lists,habits,tasks",
             "hidden_nav_tabs": "lists,tasks",
-            "nav_task_badge": false
+            "nav_task_badge": false,
+            "fab_position": "center"
         })),
     )
     .await;
@@ -524,6 +526,7 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert_eq!(prefs["nav_tab_order"], "spaces,lists,habits,tasks");
     assert_eq!(prefs["hidden_nav_tabs"], "tasks,lists");
     assert_eq!(prefs["nav_task_badge"], false);
+    assert_eq!(prefs["fab_position"], "center");
 
     let (s, _) = json_req(
         &app,
@@ -606,12 +609,23 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 
+    let (s, _) = json_req(
+        &app,
+        Method::PUT,
+        "/v1/preferences",
+        Some(&alex_tok),
+        Some(json!({ "theme": "dark", "fab_position": "top" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
     let (s, sam_prefs) = json_req(&app, Method::GET, "/v1/preferences", Some(&sam_tok), None).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(sam_prefs["theme"], "system");
     assert_eq!(sam_prefs["nav_tab_order"], "tasks,habits,lists,spaces");
     assert_eq!(sam_prefs["hidden_nav_tabs"], "");
     assert_eq!(sam_prefs["nav_task_badge"], true);
+    assert_eq!(sam_prefs["fab_position"], "right");
 
     let (s, _) = json_req(
         &app,

@@ -9,13 +9,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.GroupWork
 import androidx.compose.material.icons.rounded.Repeat
@@ -26,6 +29,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -58,6 +65,9 @@ internal fun NavigationSection(
     onNavTaskBadgeChange: (Boolean) -> Unit,
     navTabOrder: List<String>,
     onNavTabOrderChange: (List<String>) -> Unit,
+    fabPosition: String,
+    onFabPositionChange: (String) -> Unit,
+    onResetNavigation: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val options = listOf(
@@ -119,6 +129,61 @@ internal fun NavigationSection(
                         checked = navTaskBadge,
                         onCheckedChange = onNavTaskBadgeChange
                     )
+                }
+            }
+        }
+        item {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_nav_fab_title),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_nav_fab_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        listOf(
+                            "left" to R.string.settings_nav_fab_left,
+                            "center" to R.string.settings_nav_fab_center,
+                            "right" to R.string.settings_nav_fab_right
+                        ).forEachIndexed { index, (value, labelRes) ->
+                            SegmentedButton(
+                                selected = fabPosition == value,
+                                onClick = { onFabPositionChange(value) },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = 3)
+                            ) { Text(stringResource(labelRes)) }
+                        }
+                    }
                 }
             }
         }
@@ -244,6 +309,25 @@ internal fun NavigationSection(
                         )
                     }
                 }
+            }
+        }
+        item {
+            OutlinedButton(
+                onClick = onResetNavigation,
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Restore,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(R.string.settings_nav_reset),
+                    modifier = Modifier.padding(start = 8.dp)
+                )
             }
         }
         item {

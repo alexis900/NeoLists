@@ -73,6 +73,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import io.alexis900.neolists.core.designsystem.components.NeoEmptyState
+import io.alexis900.neolists.core.designsystem.components.neoFabPosition
 
 data class ListsUiState(
     val workspaces: List<Workspace> = emptyList(),
@@ -170,6 +171,7 @@ class ListsViewModel @Inject constructor(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListsScreen(
+    fabPosition: String = "right",
     viewModel: ListsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -193,6 +195,7 @@ fun ListsScreen(
     val wsMap = remember(state.workspaces) { state.workspaces.associateBy { it.id } }
 
     Scaffold(
+        floatingActionButtonPosition = neoFabPosition(fabPosition),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.lists_title)) },

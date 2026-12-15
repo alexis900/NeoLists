@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,12 @@ import io.alexis900.neolists.core.designsystem.R
 import io.alexis900.neolists.core.model.SyncSummary
 import io.alexis900.neolists.core.model.Workspace
 import io.alexis900.neolists.core.model.WorkspaceKind
+
+fun neoFabPosition(wire: String): FabPosition = when (wire) {
+    "left" -> FabPosition.Start
+    "center" -> FabPosition.Center
+    else -> FabPosition.End
+}
 
 @Composable
 fun SyncStatusPill(

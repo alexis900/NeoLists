@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.42.0
+
+### Added
+
+- **Ubicación del botón +** (izquierda, centro o derecha) y **Restaurar valores predeterminados**
+  en Ajustes → Menú de navegación. La posición se aplica a los botones flotantes de Buzón, Hábitos y
+  Listas y se sincroniza por usuario (`fab_position`).
+
 ## 0.41.0
 
 ### Changed

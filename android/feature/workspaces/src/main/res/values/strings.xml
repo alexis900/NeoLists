@@ -233,4 +233,10 @@
     <string name="settings_nav_tab_lists">Lists</string>
     <string name="settings_nav_tab_spaces">Spaces</string>
     <string name="settings_nav_move">Move item</string>
+    <string name="settings_nav_fab_title">Add button position</string>
+    <string name="settings_nav_fab_body">Choose where the add button appears on screens with actions.</string>
+    <string name="settings_nav_fab_left">Left</string>
+    <string name="settings_nav_fab_center">Center</string>
+    <string name="settings_nav_fab_right">Right</string>
+    <string name="settings_nav_reset">Restore defaults</string>
 </resources>
