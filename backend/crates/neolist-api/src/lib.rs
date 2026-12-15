@@ -124,10 +124,33 @@ pub fn build_router(state: AppState) -> Router {
         .route("/sync/events", get(routes::sync::events))
         .route("/sync/pull", get(routes::sync::pull));
 
+    let admin = Router::new()
+        .route("/admin", get(routes::admin::page_redirect))
+        .route("/admin/", get(routes::admin::page))
+        .route("/admin/app.js", get(routes::admin::script))
+        .route("/admin/style.css", get(routes::admin::style))
+        .route("/admin/api/login", post(routes::admin::login))
+        .route("/admin/api/logout", post(routes::admin::logout))
+        .route("/admin/api/stats", get(routes::admin::stats))
+        .route("/admin/api/users", get(routes::admin::users))
+        .route(
+            "/admin/api/users/{user_id}/status",
+            post(routes::admin::set_user_status),
+        )
+        .route("/admin/api/workspaces", get(routes::admin::workspaces))
+        .route("/admin/api/invitations", get(routes::admin::invitations))
+        .route(
+            "/admin/api/invitations/{invitation_id}/revoke",
+            post(routes::admin::revoke_invitation),
+        )
+        .route("/admin/api/audit", get(routes::admin::audit))
+        .route("/admin/api/purge", post(routes::admin::purge));
+
     Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .route("/metrics", get(metrics::serve))
+        .merge(admin)
         .nest("/v1", v1)
         .layer(RequestBodyLimitLayer::new(1024 * 1024))
         .layer(axum::middleware::from_fn_with_state(
@@ -167,6 +190,7 @@ mod tests {
                 refresh_token_ttl_days: 30,
                 max_sync_batch_size: 100,
                 metrics_token: None,
+                admin_token: None,
             },
             neoid: neoid.map(Arc::new),
             mail_gateway: None,
@@ -174,6 +198,7 @@ mod tests {
             rate_limiter: crate::rate_limit::RateLimiter::default(),
             metrics: crate::metrics::Metrics::default(),
             sync_events: tokio::sync::broadcast::channel(4).0,
+            admin_sessions: crate::state::AdminSessions::default(),
         }
     }
 

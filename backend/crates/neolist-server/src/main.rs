@@ -20,6 +20,7 @@ struct FileConfig {
     auth: Option<AuthSection>,
     neoid: Option<NeoIdSection>,
     mail: Option<MailSection>,
+    admin: Option<AdminSection>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -52,6 +53,11 @@ struct NeoIdSection {
     redirect_uri: Option<String>,
     scopes: Option<String>,
     insecure_tls: Option<bool>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct AdminSection {
+    token: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -273,6 +279,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
+    let admin_token = env::var("NEOLIST_ADMIN_TOKEN")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            file_cfg
+                .admin
+                .as_ref()
+                .and_then(|a| a.token.clone())
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        })
+        .or_else(|| {
+            env::var("NEOLIST_ADMIN_TOKEN_FILE")
+                .ok()
+                .and_then(|path| fs::read_to_string(path.trim()).ok())
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        });
+
     let pool = PgPoolOptions::new()
         .max_connections(max_connections)
         .connect(&database_url)
@@ -290,6 +316,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             refresh_token_ttl_days: refresh_ttl,
             max_sync_batch_size,
             metrics_token,
+            admin_token,
         },
         neoid,
         mail_gateway,
@@ -297,6 +324,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         rate_limiter: neolist_api::rate_limit::RateLimiter::default(),
         metrics: neolist_api::metrics::Metrics::default(),
         sync_events: tokio::sync::broadcast::channel(256).0,
+        admin_sessions: neolist_api::state::AdminSessions::default(),
     };
 
     let compaction_pool = state.pool.clone();

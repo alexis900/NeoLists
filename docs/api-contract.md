@@ -342,6 +342,24 @@ periodo no puede pasar de un año.
   (`today | all | calendar`), `accent_color` (`system | coral | emerald | blue | indigo | violet | amber | rose | teal`),
   `relative_dates` (booleano, `true` por defecto), `day_start_hour` (0–23, `0` por defecto).
 
+## Administración web
+
+Servidas por el mismo binario bajo `/admin`. Requieren `NEOLIST_ADMIN_TOKEN` (env o `[admin] token`);
+sin él responden `404`. Tras `POST /admin/api/login` con `{"token":"..."}` se emite una cookie de
+sesión `neolist_admin` (`HttpOnly`, `SameSite=Strict`, 12 h), que el resto de rutas exige. El login
+comparte el límite de intentos de `/v1/auth/login`.
+
+| Ruta | Efecto |
+|---|---|
+| `GET /admin` | Panel web (redirige a `/admin/` para funcionar bajo subpath) |
+| `POST /admin/api/login` · `POST /admin/api/logout` | Abrir o cerrar sesión de administración |
+| `GET /admin/api/stats` | Contadores de la instancia (usuarios, espacios, tareas, hábitos, dispositivos, BD) |
+| `GET /admin/api/users?q=` · `POST /admin/api/users/{id}/status` | Listado y activar/desactivar cuentas; desactivar revoca dispositivos y sesiones |
+| `GET /admin/api/workspaces` | Espacios activos con propietario y contadores |
+| `GET /admin/api/invitations` · `POST /admin/api/invitations/{id}/revoke` | Invitaciones pendientes y revocación |
+| `GET /admin/api/audit` | Últimos 150 eventos de auditoría |
+| `POST /admin/api/purge` | `{ "user_id", "workspace_id", "entity": "tasks"\|"habits"\|"lists" }`; soft delete solo de lo creado por ese usuario, auditado como `admin.profile_purged` |
+
 ## Salud y metadatos
 
 | Ruta | Contenido |

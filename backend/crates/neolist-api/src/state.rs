@@ -1,4 +1,7 @@
+use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::Mutex;
+use std::time::Instant;
 
 use neolist_auth::{JwtService, LocalPasswordProvider, NeoIdClient};
 use sqlx::PgPool;
@@ -50,6 +53,8 @@ pub struct ApiConfig {
     pub max_sync_batch_size: usize,
     /// Bearer token that `/metrics` requires; scraper-only deployments leave it empty.
     pub metrics_token: Option<String>,
+    /// Shared secret that unlocks the web admin panel; disabled when unset.
+    pub admin_token: Option<String>,
 }
 
 #[derive(Clone)]
@@ -68,6 +73,50 @@ pub struct AppState {
     pub metrics: crate::metrics::Metrics,
     /// Notifies connected clients that a workspace changed.
     pub sync_events: tokio::sync::broadcast::Sender<SyncEvent>,
+    /// Short-lived admin web sessions kept in memory.
+    pub admin_sessions: AdminSessions,
+}
+
+/// In-memory admin sessions; a restart signs every browser out.
+#[derive(Clone, Default)]
+pub struct AdminSessions {
+    sessions: Arc<Mutex<HashMap<String, Instant>>>,
+}
+
+impl AdminSessions {
+    pub fn issue(&self, token: String, expires_at: Instant) {
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let now = Instant::now();
+        sessions.retain(|_, expiry| *expiry > now);
+        sessions.insert(token, expires_at);
+    }
+
+    pub fn valid(&self, token: &str) -> bool {
+        let now = Instant::now();
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match sessions.get(token) {
+            Some(expiry) if *expiry > now => true,
+            Some(_) => {
+                sessions.remove(token);
+                false
+            }
+            None => false,
+        }
+    }
+
+    pub fn revoke(&self, token: &str) {
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        sessions.remove(token);
+    }
 }
 
 #[derive(Debug, Clone)]

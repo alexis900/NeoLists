@@ -4,7 +4,7 @@
 
 | Elemento | Valor |
 |---|---|
-| Backend | `0.25.0`, binario `neolist-server` |
+| Backend | `0.26.0`, binario `neolist-server` |
 | Base de datos | PostgreSQL 16+; migraciones embebidas y aplicadas al arrancar |
 | Proxy | Caddy global del homelab; TLS con CA interna |
 | Host | `neolist.home.arpa` (fallback `https://10.0.1.10/neolist`) |
@@ -28,10 +28,13 @@ Requisitos: Docker con Compose (PostgreSQL 16 lo levanta el propio compose) y un
    NEOLIST_NEODID_SCOPES=openid profile email
    NEOLIST_CA_CERT_FILE=/run/secrets/homelab_ca
    NEOLIST_CA_CERT_PATH=/home/amartinper/cert_generator/myCA/ca.crt
+   NEOLIST_ADMIN_TOKEN=<32+ bytes aleatorios>   # habilita /admin
    ```
 
-   Genera el secreto con `openssl rand -base64 48`. El servidor **no arranca** sin él: un secreto
-   por defecto permitiría forjar tokens.
+   Genera los secretos con `openssl rand -base64 48` y `openssl rand -hex 32`. El servidor **no
+   arranca** sin el JWT; sin `NEOLIST_ADMIN_TOKEN` el panel `/admin` responde `404`. El panel se
+   sirve en `/admin` (por ejemplo `https://10.0.1.10/neolist/admin`) y usa una cookie de sesión
+   `HttpOnly`/`SameSite=Strict` de 12 horas; el token se valida en `/admin/api/login`.
 
 2. Arrancar; las migraciones se aplican solas al inicio:
 
@@ -78,6 +81,7 @@ Variables de operación:
 | Variable | Por defecto | Efecto |
 |---|---|---|
 | `NEOLIST_TOMBSTONE_RETENTION_DAYS` | 90 | Días que se conservan los borrados antes de compactar |
+| `NEOLIST_ADMIN_TOKEN` (o `_FILE`) | vacío | Secreto del panel web `/admin`; vacío lo desactiva |
 | `NEOLIST_COMPACTION_INTERVAL_HOURS` | 6 | Frecuencia del barrido de tombstones |
 | `NEOLIST_ALLOW_INSECURE_JWT_SECRET` | — | Acepta el secreto de desarrollo; solo para pruebas locales |
 

@@ -26,6 +26,10 @@ async fn lock_database() -> tokio::sync::MutexGuard<'static, ()> {
 }
 
 async fn setup_app_with_mode(auth_mode: AuthMode) -> Option<Router> {
+    setup_app_with_admin(auth_mode, None).await
+}
+
+async fn setup_app_with_admin(auth_mode: AuthMode, admin_token: Option<&str>) -> Option<Router> {
     let _ = tracing_subscriber::fmt()
         .with_env_filter("neolist_api=debug,neolist_sync=debug,sqlx=info")
         .try_init();
@@ -71,6 +75,7 @@ async fn setup_app_with_mode(auth_mode: AuthMode) -> Option<Router> {
             refresh_token_ttl_days: 30,
             max_sync_batch_size: 100,
             metrics_token: None,
+            admin_token: admin_token.map(str::to_string),
         },
         neoid: None,
         mail_gateway: None,
@@ -78,6 +83,7 @@ async fn setup_app_with_mode(auth_mode: AuthMode) -> Option<Router> {
         rate_limiter: neolist_api::rate_limit::RateLimiter::default(),
         metrics: neolist_api::metrics::Metrics::default(),
         sync_events: tokio::sync::broadcast::channel(16).0,
+        admin_sessions: neolist_api::state::AdminSessions::default(),
     };
 
     Some(build_router(state))
@@ -3563,6 +3569,299 @@ async fn purge_only_touches_the_callers_own_data() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+async fn cookie_req(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    cookie: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value, axum::http::HeaderMap) {
+    let mut builder = Request::builder().method(method).uri(uri);
+    if let Some(value) = cookie {
+        builder = builder.header(header::COOKIE, value);
+    }
+    let req = match body {
+        Some(val) => builder
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(val.to_string()))
+            .unwrap(),
+        None => builder.body(Body::empty()).unwrap(),
+    };
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let headers = resp.headers().clone();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let parsed = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+    };
+    (status, parsed, headers)
+}
+
+#[tokio::test]
+async fn admin_panel_requires_token_and_manages_profiles() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app_with_admin(AuthMode::Both, Some("admin-secret-token")).await else {
+        return;
+    };
+
+    let (_alex_id, alex_dev, alex_tok, _) =
+        register_user(&app, "admin-a@example.test", "Admin A").await;
+    let (sam_id, sam_dev, sam_tok, _) =
+        register_user(&app, "admin-b@example.test", "Admin B").await;
+
+    // Panel assets load, but APIs reject missing or wrong credentials.
+    let (status, _, _) = cookie_req(&app, Method::GET, "/admin", None, None).await;
+    assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
+    let (status, _, _) = cookie_req(&app, Method::GET, "/admin/", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = cookie_req(&app, Method::GET, "/admin/api/stats", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, _, _) = cookie_req(
+        &app,
+        Method::POST,
+        "/admin/api/login",
+        None,
+        Some(json!({ "token": "wrong-token" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, _, headers) = cookie_req(
+        &app,
+        Method::POST,
+        "/admin/api/login",
+        None,
+        Some(json!({ "token": "admin-secret-token" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let cookie = headers
+        .get(header::SET_COOKIE)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+    assert!(cookie.starts_with("neolist_admin=adm_"));
+
+    // Overview counts include both accounts.
+    let (status, stats, _) =
+        cookie_req(&app, Method::GET, "/admin/api/stats", Some(&cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "stats: {stats}");
+    assert_eq!(stats["users"], 2, "{stats}");
+    assert_eq!(stats["active_users"], 2, "{stats}");
+
+    // Users list and disable: disabling revokes devices and blocks login.
+    let (status, users, _) = cookie_req(
+        &app,
+        Method::GET,
+        "/admin/api/users?q=admin-b",
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "users: {users}");
+    assert_eq!(users["users"].as_array().unwrap().len(), 1, "{users}");
+    assert_eq!(users["users"][0]["id"], json!(sam_id.to_string()));
+
+    let (status, changed, _) = cookie_req(
+        &app,
+        Method::POST,
+        &format!("/admin/api/users/{sam_id}/status"),
+        Some(&cookie),
+        Some(json!({ "status": "disabled" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "status: {changed}");
+    let (status, login) = json_req(
+        &app,
+        Method::POST,
+        "/v1/auth/login",
+        None,
+        Some(json!({
+            "email": "admin-b@example.test",
+            "password": "super-secret-password",
+            "device": { "id": Uuid::now_v7(), "name": "Phone", "platform": "android" }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "disabled login: {login}");
+
+    let (status, _, _) = cookie_req(
+        &app,
+        Method::POST,
+        &format!("/admin/api/users/{sam_id}/status"),
+        Some(&cookie),
+        Some(json!({ "status": "active" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Pending invitations can be listed and revoked.
+    let (status, shared) = json_req(
+        &app,
+        Method::POST,
+        "/v1/workspaces",
+        Some(&alex_tok),
+        Some(json!({ "name": "Hogar admin", "icon_key": "home" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "workspace: {shared}");
+    let workspace_id = Uuid::parse_str(shared["id"].as_str().unwrap()).unwrap();
+    add_workspace_member(workspace_id, sam_id).await;
+
+    let (status, created) = json_req(
+        &app,
+        Method::POST,
+        &format!("/v1/workspaces/{workspace_id}/invitations"),
+        Some(&alex_tok),
+        Some(json!({ "invited_email": "friend@example.test", "role": "member" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "invitation: {created}");
+    let invitation_id = created["invitation_id"].as_str().unwrap();
+
+    let (status, invitations, _) = cookie_req(
+        &app,
+        Method::GET,
+        "/admin/api/invitations",
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "invitations: {invitations}");
+    assert_eq!(
+        invitations["invitations"].as_array().unwrap().len(),
+        1,
+        "{invitations}"
+    );
+
+    let (status, revoked, _) = cookie_req(
+        &app,
+        Method::POST,
+        &format!("/admin/api/invitations/{invitation_id}/revoke"),
+        Some(&cookie),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "revoke: {revoked}");
+    let (_, invitations, _) = cookie_req(
+        &app,
+        Method::GET,
+        "/admin/api/invitations",
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert!(
+        invitations["invitations"].as_array().unwrap().is_empty(),
+        "{invitations}"
+    );
+
+    // Admin purge deletes only the selected user's own tasks.
+    let alex_task = Uuid::now_v7();
+    let sam_task = Uuid::now_v7();
+    for (device, token, task_id, title) in [
+        (alex_dev, &alex_tok, alex_task, "Tarea Alex"),
+        (sam_dev, &sam_tok, sam_task, "Tarea Sam"),
+    ] {
+        let (status, body) = json_req(
+            &app,
+            Method::POST,
+            "/v1/sync/push",
+            Some(token),
+            Some(json!({
+                "device_id": device,
+                "operations": [{
+                    "operation_id": Uuid::now_v7(),
+                    "workspace_id": workspace_id,
+                    "entity_type": "task",
+                    "entity_id": task_id,
+                    "op_type": "create",
+                    "base_version": 0,
+                    "payload": { "title": title }
+                }]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "task: {body}");
+        assert_eq!(body["results"][0]["status"], "applied", "{body}");
+    }
+
+    let (status, purged, _) = cookie_req(
+        &app,
+        Method::POST,
+        "/admin/api/purge",
+        Some(&cookie),
+        Some(json!({
+            "user_id": sam_id,
+            "workspace_id": workspace_id,
+            "entity": "tasks"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "purge: {purged}");
+    assert_eq!(purged["deleted"], 1, "{purged}");
+
+    let (_, pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    let tasks = pull["changes"]["tasks"].as_array().unwrap();
+    assert!(
+        !tasks
+            .iter()
+            .find(|t| t["id"] == json!(sam_task.to_string()))
+            .unwrap()["deleted_at"]
+            .is_null(),
+        "{pull}"
+    );
+    assert!(
+        tasks
+            .iter()
+            .find(|t| t["id"] == json!(alex_task.to_string()))
+            .unwrap()["deleted_at"]
+            .is_null(),
+        "{pull}"
+    );
+
+    // Audit trail records the admin actions.
+    let (status, audit, _) =
+        cookie_req(&app, Method::GET, "/admin/api/audit", Some(&cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "audit: {audit}");
+    let actions: Vec<&str> = audit["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|event| event["action"].as_str())
+        .collect();
+    assert!(actions.contains(&"admin.login"), "{actions:?}");
+    assert!(actions.contains(&"admin.profile_purged"), "{actions:?}");
+
+    // Logging out invalidates the session.
+    let (status, _, _) = cookie_req(
+        &app,
+        Method::POST,
+        "/admin/api/logout",
+        Some(&cookie),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) =
+        cookie_req(&app, Method::GET, "/admin/api/stats", Some(&cookie), None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
 async fn add_workspace_member(workspace_id: Uuid, user_id: Uuid) {
