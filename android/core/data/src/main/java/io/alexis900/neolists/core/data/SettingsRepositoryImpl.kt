@@ -135,7 +135,10 @@ class SettingsRepositoryImpl @Inject constructor(
                     notificationVibration = sessionStore.getNotificationVibration(),
                     timeFormat = sessionStore.getTimeFormat(),
                     dateFormat = sessionStore.getDateFormat(),
-                    language = sessionStore.getLanguage()
+                    language = sessionStore.getLanguage(),
+                    accentColor = sessionStore.getAccentColor(),
+                    relativeDates = sessionStore.getRelativeDates(),
+                    dayStartHour = sessionStore.getDayStartHour()
                 )
             )
         }
