@@ -44,6 +44,7 @@ class SettingsRepositoryImpl @Inject constructor(
     override val oledBlackFlow: Flow<Boolean> = sessionStore.oledBlackFlow
     override val hiddenNavTabsFlow: Flow<Set<String>> = sessionStore.hiddenNavTabsFlow
     override val navTaskBadgeFlow: Flow<Boolean> = sessionStore.navTaskBadgeFlow
+    override val navTabOrderFlow: Flow<List<String>> = sessionStore.navTabOrderFlow
     override val dayStartHourFlow: Flow<Int> = sessionStore.dayStartHourFlow
 
     override suspend fun setDefaultDueHour(hour: Int) {
@@ -113,6 +114,10 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setNavTaskBadge(enabled: Boolean) {
         sessionStore.setNavTaskBadge(enabled)
+    }
+
+    override suspend fun setNavTabOrder(order: List<String>) {
+        sessionStore.setNavTabOrder(order)
     }
 
     override suspend fun setDayStartHour(hour: Int) {

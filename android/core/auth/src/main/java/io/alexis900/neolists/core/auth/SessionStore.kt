@@ -92,6 +92,7 @@ class SessionStore @Inject constructor(
     private val keyOledBlack = booleanPreferencesKey("oled_black_v1")
     private val keyHiddenNavTabs = stringPreferencesKey("hidden_nav_tabs_v1")
     private val keyNavTaskBadge = booleanPreferencesKey("nav_task_badge_v1")
+    private val keyNavTabOrder = stringPreferencesKey("nav_tab_order_v1")
 
     /** Session decrypted after BiometricPrompt.CryptoObject in this process. */
     private val unlockedSession = MutableStateFlow<StoredSession?>(null)
@@ -322,6 +323,22 @@ class SessionStore @Inject constructor(
 
     val navTaskBadgeFlow: Flow<Boolean> = context.authDataStore.data.map { prefs ->
         prefs[keyNavTaskBadge] ?: true
+    }
+
+    /** Device-local order of the optional bottom navigation tabs. */
+    val navTabOrderFlow: Flow<List<String>> = context.authDataStore.data.map { prefs ->
+        normalizeNavOrder(prefs[keyNavTabOrder])
+    }
+
+    suspend fun setNavTabOrder(order: List<String>) {
+        context.authDataStore.edit { prefs ->
+            prefs[keyNavTabOrder] = normalizeNavOrder(order.joinToString(",")).joinToString(",")
+        }
+    }
+
+    private fun normalizeNavOrder(raw: String?): List<String> {
+        val parsed = raw?.split(',')?.filter { it in NAV_TABS }?.distinct().orEmpty()
+        return parsed + NAV_TAB_DEFAULT_ORDER.filterNot { it in parsed }
     }
 
     suspend fun getNavTaskBadge(): Boolean =
@@ -600,6 +617,7 @@ class SessionStore @Inject constructor(
 
         private val AAD = "neolist-session-v1".toByteArray(Charsets.UTF_8)
         private val NAV_TABS = setOf("tasks", "habits", "lists", "spaces")
+        private val NAV_TAB_DEFAULT_ORDER = listOf("tasks", "habits", "lists", "spaces")
     }
 }
 

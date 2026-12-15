@@ -232,6 +232,13 @@ class MainViewModel @Inject constructor(
     val navTaskBadge: StateFlow<Boolean> = settingsRepository.navTaskBadgeFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val navTabOrder: StateFlow<List<String>> = settingsRepository.navTabOrderFlow
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            listOf("tasks", "habits", "lists", "spaces")
+        )
+
     val openTaskCount: StateFlow<Int> = taskRepository.observeOpenTasks(null)
         .map { tasks -> tasks.count { it.status == TaskStatus.OPEN && it.parentTaskId == null } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -275,6 +282,10 @@ class MainViewModel @Inject constructor(
 
     fun setNavTaskBadge(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setNavTaskBadge(enabled) }
+    }
+
+    fun setNavTabOrder(order: List<String>) {
+        viewModelScope.launch { settingsRepository.setNavTabOrder(order) }
     }
 
     fun setRelativeDates(enabled: Boolean) {
@@ -547,6 +558,7 @@ private fun NeoListRoot(
     val oledBlack by viewModel.oledBlack.collectAsStateWithLifecycle()
     val hiddenNavTabs by viewModel.hiddenNavTabs.collectAsStateWithLifecycle()
     val navTaskBadge by viewModel.navTaskBadge.collectAsStateWithLifecycle()
+    val navTabOrder by viewModel.navTabOrder.collectAsStateWithLifecycle()
     val openTaskCount by viewModel.openTaskCount.collectAsStateWithLifecycle()
     val relativeDates by viewModel.relativeDates.collectAsStateWithLifecycle()
     val dayStartHour by viewModel.dayStartHour.collectAsStateWithLifecycle()
@@ -678,6 +690,8 @@ private fun NeoListRoot(
                 onAllNavTabsHiddenChange = viewModel::setAllNavTabsHidden,
                 navTaskBadge = navTaskBadge,
                 onNavTaskBadgeChange = viewModel::setNavTaskBadge,
+                navTabOrder = navTabOrder,
+                onNavTabOrderChange = viewModel::setNavTabOrder,
                 openTaskCount = openTaskCount,
                 relativeDates = relativeDates,
                 onRelativeDatesChange = viewModel::setRelativeDates,
@@ -774,6 +788,8 @@ private fun HomeScaffold(
     onAllNavTabsHiddenChange: (Boolean) -> Unit,
     navTaskBadge: Boolean,
     onNavTaskBadgeChange: (Boolean) -> Unit,
+    navTabOrder: List<String>,
+    onNavTabOrderChange: (List<String>) -> Unit,
     openTaskCount: Int,
     relativeDates: Boolean,
     onRelativeDatesChange: (Boolean) -> Unit,
@@ -796,7 +812,14 @@ private fun HomeScaffold(
     onLockNow: () -> Unit,
 ) {
     var selectedTabKey by rememberSaveable { mutableStateOf(HomeTab.TASKS.key) }
-    val visibleTabs = HomeTab.entries.filter {
+    val orderedTabs = navTabOrder.mapNotNull { key ->
+        HomeTab.entries.firstOrNull { it.key == key && it != HomeTab.SETTINGS }
+    }.let { present ->
+        present + HomeTab.entries.filter {
+            it != HomeTab.SETTINGS && present.none { tab -> tab.key == it.key }
+        }
+    } + HomeTab.SETTINGS
+    val visibleTabs = orderedTabs.filter {
         it == HomeTab.SETTINGS || it.key !in hiddenNavTabs
     }
     val selectedTab = visibleTabs.firstOrNull { it.key == selectedTabKey } ?: visibleTabs.first()
@@ -888,6 +911,8 @@ private fun HomeScaffold(
                     onAllNavTabsHiddenChange = onAllNavTabsHiddenChange,
                     navTaskBadge = navTaskBadge,
                     onNavTaskBadgeChange = onNavTaskBadgeChange,
+                    navTabOrder = navTabOrder,
+                    onNavTabOrderChange = onNavTabOrderChange,
                     relativeDates = relativeDates,
                     onRelativeDatesChange = onRelativeDatesChange,
                     dayStartHour = dayStartHour,

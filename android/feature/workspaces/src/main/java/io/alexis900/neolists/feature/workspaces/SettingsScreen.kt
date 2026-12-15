@@ -114,6 +114,8 @@ fun SettingsScreen(
     onAllNavTabsHiddenChange: (Boolean) -> Unit,
     navTaskBadge: Boolean,
     onNavTaskBadgeChange: (Boolean) -> Unit,
+    navTabOrder: List<String>,
+    onNavTabOrderChange: (List<String>) -> Unit,
     relativeDates: Boolean,
     onRelativeDatesChange: (Boolean) -> Unit,
     dayStartHour: Int,
@@ -242,6 +244,8 @@ fun SettingsScreen(
                 onAllNavTabsHiddenChange = onAllNavTabsHiddenChange,
                 navTaskBadge = navTaskBadge,
                 onNavTaskBadgeChange = onNavTaskBadgeChange,
+                navTabOrder = navTabOrder,
+                onNavTabOrderChange = onNavTabOrderChange,
                 modifier = modifier
             )
             SettingsSection.REMINDERS -> RemindersSection(
