@@ -119,7 +119,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
 
-enum class TaskView { TODAY, UPCOMING, ALL, CALENDAR }
+enum class TaskView { INBOX, TODAY, UPCOMING, ALL, CALENDAR }
 
 enum class TaskStatusFilter { OPEN, COMPLETED, ALL }
 
@@ -131,7 +131,7 @@ data class TasksUiState(
     val deletedTasks: List<Task> = emptyList(),
     val statusFilter: TaskStatusFilter = TaskStatusFilter.OPEN,
     val syncSummary: SyncSummary = SyncSummary.Synced,
-    val view: TaskView = TaskView.ALL,
+    val view: TaskView = TaskView.INBOX,
     val searchQuery: String = "",
     val priorityFilter: TaskPriority? = null,
     val labels: List<Label> = emptyList(),
@@ -158,7 +158,7 @@ class TasksViewModel @Inject constructor(
 ) : ViewModel() {
     private val selectedWorkspaceId = MutableStateFlow<String?>(null)
     private val statusFilter = MutableStateFlow(TaskStatusFilter.OPEN)
-    private val view = MutableStateFlow(TaskView.ALL)
+    private val view = MutableStateFlow(TaskView.INBOX)
     private val searchQuery = MutableStateFlow("")
     private val priorityFilter = MutableStateFlow<TaskPriority?>(null)
     private val labelFilter = MutableStateFlow<String?>(null)
@@ -292,6 +292,7 @@ class TasksViewModel @Inject constructor(
             .filter { it.parentTaskId != null }
             .groupBy { it.parentTaskId!! }
         val byView = when (currentView) {
+            TaskView.INBOX -> openTopLevel
             TaskView.TODAY -> openTopLevel
                 .filter { task ->
                     val due = task.dueAtMillis
@@ -491,6 +492,6 @@ class TasksViewModel @Inject constructor(
 
 private fun DefaultTaskView.toTaskView(): TaskView = when (this) {
     DefaultTaskView.TODAY -> TaskView.TODAY
-    DefaultTaskView.ALL -> TaskView.ALL
+    DefaultTaskView.ALL -> TaskView.INBOX
     DefaultTaskView.CALENDAR -> TaskView.CALENDAR
 }

@@ -95,4 +95,13 @@
     <string name="tasks_restore">Restaurar</string>
     <string name="tasks_deleted_on">Eliminada el %1$s</string>
     <string name="tasks_close">Cerrar</string>
+    <string name="tasks_title_inbox">Buzón</string>
+    <string name="tasks_view_inbox">Buzón</string>
+    <string name="tasks_inbox_empty_title">Captura ahora, planifica después</string>
+    <string name="tasks_inbox_empty_body">El Buzón es el lugar ideal para añadir tus tareas de forma rápida. Libera tu mente ahora, organiza después.</string>
+    <string name="tasks_empty_today_body">No tienes tareas pendientes para hoy. Disfruta del descanso o añade algo nuevo.</string>
+    <string name="tasks_empty_upcoming_body">Las tareas con fecha futura aparecerán aquí.</string>
+    <string name="tasks_empty_search_body">Prueba con otro término o limpia los filtros.</string>
+    <string name="tasks_empty_completed_body">Las tareas completadas y archivadas aparecerán aquí.</string>
+    <string name="tasks_empty_all_title">Todo al día</string>
 </resources>

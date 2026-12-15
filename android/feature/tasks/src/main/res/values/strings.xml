@@ -95,4 +95,13 @@
     <string name="tasks_restore">Restore</string>
     <string name="tasks_deleted_on">Deleted %1$s</string>
     <string name="tasks_close">Close</string>
+    <string name="tasks_title_inbox">Inbox</string>
+    <string name="tasks_view_inbox">Inbox</string>
+    <string name="tasks_inbox_empty_title">Capture now, plan later</string>
+    <string name="tasks_inbox_empty_body">The Inbox is the ideal place to quickly add tasks. Free your mind now, organize later.</string>
+    <string name="tasks_empty_today_body">You have no tasks due today. Enjoy the break or add something new.</string>
+    <string name="tasks_empty_upcoming_body">Tasks with a future date will show up here.</string>
+    <string name="tasks_empty_search_body">Try another search or clear the filters.</string>
+    <string name="tasks_empty_completed_body">Completed and archived tasks will appear here.</string>
+    <string name="tasks_empty_all_title">All clear</string>
 </resources>

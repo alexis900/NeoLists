@@ -122,9 +122,9 @@
     <string name="settings_week_start">Week starts on</string>
     <string name="settings_week_start_monday">Monday</string>
     <string name="settings_week_start_sunday">Sunday</string>
+    <string name="settings_default_view_all">Inbox</string>
     <string name="settings_default_view">Initial view</string>
     <string name="settings_default_view_today">Today</string>
-    <string name="settings_default_view_all">All</string>
     <string name="settings_default_view_calendar">Calendar</string>
 
     <string name="settings_account">Account</string>
@@ -214,4 +214,8 @@
     <string name="settings_admin_failed">Could not delete your data</string>
     <string name="settings_trust_user_ca">Trust user-installed CAs</string>
     <string name="settings_trust_user_ca_body">Allows the internal CA of a self-hosted server (homelab). Turn it off if the server uses a public certificate.</string>
+    <string name="spaces_empty_title">No spaces yet</string>
+    <string name="spaces_empty_body">Create a shared space or join with a code.</string>
+    <string name="settings_section_personalization">Personalización</string>
+    <string name="settings_section_system">Sistema</string>
 </resources>

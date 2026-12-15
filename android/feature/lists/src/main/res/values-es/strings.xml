@@ -18,4 +18,6 @@
     <string name="list_name">Nombre de la lista</string>
     <string name="list_create">Crear</string>
     <string name="list_cancel">Cancelar</string>
+    <string name="lists_empty_title">Aún no hay listas</string>
+    <string name="lists_empty_body">Crea una lista de la compra o del hogar para organizar lo cotidiano.</string>
 </resources>

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -71,6 +72,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import io.alexis900.neolists.core.designsystem.components.NeoEmptyState
 
 data class ListsUiState(
     val workspaces: List<Workspace> = emptyList(),
@@ -225,11 +227,15 @@ fun ListsScreen(
                 onSelectWorkspace = viewModel::selectWorkspace
             )
             if (state.lists.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = stringResource(R.string.lists_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    NeoEmptyState(
+                        title = stringResource(R.string.lists_empty_title),
+                        body = stringResource(R.string.lists_empty_body)
                     )
                 }
             } else {

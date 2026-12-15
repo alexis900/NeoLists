@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DateRange
@@ -75,6 +76,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -83,6 +85,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.alexis900.neolists.core.designsystem.components.NeoEmptyState
 import io.alexis900.neolists.core.designsystem.components.SpaceKindBadge
 import io.alexis900.neolists.core.designsystem.components.SyncStatusPill
 import io.alexis900.neolists.core.designsystem.components.WorkspaceSwitcherRow
@@ -119,6 +122,7 @@ import javax.inject.Inject
 
 @Composable
 private fun taskViewLabel(view: TaskView): String = when (view) {
+    TaskView.INBOX -> stringResource(R.string.tasks_view_inbox)
     TaskView.TODAY -> stringResource(R.string.tasks_view_today)
     TaskView.UPCOMING -> stringResource(R.string.tasks_view_upcoming)
     TaskView.ALL -> stringResource(R.string.tasks_view_all)
@@ -174,8 +178,14 @@ fun TasksScreen(
 
     val wsMap = remember(state.workspaces) { state.workspaces.associateBy { it.id } }
     val canReorder = state.selectedWorkspaceId != null &&
-        state.view == TaskView.ALL &&
+        (state.view == TaskView.INBOX || state.view == TaskView.ALL) &&
         state.statusFilter == TaskStatusFilter.OPEN &&
+        state.searchQuery.isBlank() &&
+        state.priorityFilter == null &&
+        state.labelFilter == null
+
+    val cleanInboxEmpty = state.view == TaskView.INBOX &&
+        state.tasks.isEmpty() &&
         state.searchQuery.isBlank() &&
         state.priorityFilter == null &&
         state.labelFilter == null
@@ -183,7 +193,19 @@ fun TasksScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.tasks_title)) },
+                title = {
+                    Text(
+                        text = stringResource(
+                            if (state.view == TaskView.INBOX) {
+                                R.string.tasks_title_inbox
+                            } else {
+                                R.string.tasks_title
+                            }
+                        ),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
                 actions = {
                     IconButton(onClick = { showLabelManager = true }) {
                         Icon(
@@ -207,10 +229,15 @@ fun TasksScreen(
         },
         floatingActionButton = {
             if (state.workspaces.isNotEmpty()) {
-                FloatingActionButton(onClick = { showCreateSheet = true }) {
+                FloatingActionButton(
+                    onClick = { showCreateSheet = true },
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.size(62.dp)
+                ) {
                     Icon(
                         Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.tasks_new_task_cd)
+                        contentDescription = stringResource(R.string.tasks_new_task_cd),
+                        modifier = Modifier.size(30.dp)
                     )
                 }
             }
@@ -313,7 +340,7 @@ fun TasksScreen(
                 }
                 }
             }
-            if (state.view != TaskView.CALENDAR) {
+            if (state.view != TaskView.CALENDAR && !cleanInboxEmpty) {
                 TextField(
                     value = state.searchQuery,
                     onValueChange = viewModel::setSearchQuery,
@@ -342,11 +369,13 @@ fun TasksScreen(
                     )
                 )
             }
-            WorkspaceSwitcherRow(
-                workspaces = state.workspaces,
-                selectedWorkspaceId = state.selectedWorkspaceId,
-                onSelectWorkspace = viewModel::selectWorkspace
-            )
+            if (!cleanInboxEmpty) {
+                WorkspaceSwitcherRow(
+                    workspaces = state.workspaces,
+                    selectedWorkspaceId = state.selectedWorkspaceId,
+                    onSelectWorkspace = viewModel::selectWorkspace
+                )
+            }
             if (state.view == TaskView.ALL) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -382,23 +411,29 @@ fun TasksScreen(
                     onOpen = { detailTask = it }
                 )
             } else if (state.tasks.isEmpty()) {
+                val (titleRes, bodyRes) = when {
+                    state.searchQuery.isNotBlank() ->
+                        R.string.tasks_empty_search to R.string.tasks_empty_search_body
+                    state.view == TaskView.INBOX ->
+                        R.string.tasks_inbox_empty_title to R.string.tasks_inbox_empty_body
+                    state.view == TaskView.TODAY ->
+                        R.string.tasks_empty_today to R.string.tasks_empty_today_body
+                    state.view == TaskView.UPCOMING ->
+                        R.string.tasks_empty_upcoming to R.string.tasks_empty_upcoming_body
+                    state.statusFilter == TaskStatusFilter.COMPLETED ->
+                        R.string.tasks_empty_completed to R.string.tasks_empty_completed_body
+                    else ->
+                        R.string.tasks_empty_all_title to R.string.tasks_empty
+                }
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = stringResource(
-                            when {
-                                state.searchQuery.isNotBlank() -> R.string.tasks_empty_search
-                                state.view == TaskView.TODAY -> R.string.tasks_empty_today
-                                state.view == TaskView.UPCOMING -> R.string.tasks_empty_upcoming
-                                state.statusFilter == TaskStatusFilter.COMPLETED ->
-                                    R.string.tasks_empty_completed
-                                else -> R.string.tasks_empty
-                            }
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    NeoEmptyState(
+                        title = stringResource(titleRes),
+                        body = stringResource(bodyRes)
                     )
                 }
             } else {

@@ -3,6 +3,7 @@ package io.alexis900.neolists.feature.habits
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Card
@@ -30,11 +32,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.alexis900.neolists.core.designsystem.components.NeoEmptyState
 import io.alexis900.neolists.core.designsystem.components.SyncStatusPill
 import io.alexis900.neolists.core.model.GoalScope
 import io.alexis900.neolists.core.model.Habit
@@ -185,23 +189,23 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
                 }
             }
             if (visible.isEmpty()) {
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.Center
+                        .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = stringResource(
-                            if (state.mode == HabitScreenMode.TODAY) {
-                                R.string.habits_today_empty
-                            } else {
-                                R.string.habits_empty
-                            }
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (state.mode == HabitScreenMode.TODAY) {
+                        NeoEmptyState(
+                            title = stringResource(R.string.habits_today_empty),
+                            body = stringResource(R.string.habits_today_empty_body)
+                        )
+                    } else {
+                        NeoEmptyState(
+                            title = stringResource(R.string.habits_empty_title),
+                            body = stringResource(R.string.habits_empty_body)
+                        )
+                    }
                 }
             } else {
                 LazyColumn(
