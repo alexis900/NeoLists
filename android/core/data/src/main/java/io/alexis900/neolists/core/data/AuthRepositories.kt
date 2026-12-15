@@ -1,11 +1,14 @@
 package io.alexis900.neolists.core.data
 
+import android.app.NotificationManager
+import android.content.Context
 import android.net.Uri
 import android.os.Build
 import androidx.room.withTransaction
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.alexis900.neolists.core.auth.SessionStore
 import io.alexis900.neolists.core.auth.StoredSession
@@ -82,7 +85,7 @@ import kotlinx.serialization.json.put
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.URI
+import java.io.File
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -98,6 +101,7 @@ class AuthRepositoryImpl @Inject constructor(
     private val dynamicBaseUrl: DynamicBaseUrlInterceptor,
     private val avatarClient: AvatarClient,
     private val httpCache: HttpCache,
+    @ApplicationContext private val context: Context,
     private val db: NeoListDatabase,
     private val syncEngine: SyncEngine,
     private val syncScheduler: SyncScheduler
@@ -224,13 +228,15 @@ class AuthRepositoryImpl @Inject constructor(
             ?: error("NeoID redirect URI is not configured")
         val scopes = config.scopes?.takeIf { it.isNotBlank() } ?: "openid profile email"
 
+        val issuerUrl = Validation.normalizeNeoIdIssuer(issuer).getOrThrow()
+        val redirect = Validation.validateNeoIdRedirectUri(redirectUri).getOrThrow()
         val state = randomUrlSafe(24)
         val nonce = randomUrlSafe(24)
         val verifier = randomUrlSafe(32)
         val challenge = pkceChallenge(verifier)
 
         val authorizeUrl = buildString {
-            append(issuer.trimEnd('/')).append("/oauth2/authorize")
+            append(issuerUrl).append("/oauth2/authorize")
             append("?response_type=code")
             append("&client_id=").append(URLEncoder.encode(clientId, "UTF-8"))
             append("&redirect_uri=").append(URLEncoder.encode(redirectUri, "UTF-8"))
@@ -241,9 +247,8 @@ class AuthRepositoryImpl @Inject constructor(
             append("&code_challenge_method=S256")
         }
 
-        val redirect = URI(redirectUri)
-        val host = redirect.host ?: error("Invalid NeoID redirect URI")
-        val port = if (redirect.port > 0) redirect.port else 80
+        val host = redirect.host.removePrefix("[").removeSuffix("]")
+        val port = redirect.port
         val path = redirect.path?.ifBlank { "/" } ?: "/"
 
         val server = withContext(Dispatchers.IO) {
@@ -301,35 +306,40 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun changeServer(raw: String): Result<UserSession> = runCatching {
+    override suspend fun changeServer(raw: String): Result<Unit> = runCatching {
         val baseUrl = Validation.normalizeServerUrl(raw).getOrThrow()
-        val current = sessionStore.getStoredSession() ?: error("No active session")
-        val previous = current.serverUrl
-        dynamicBaseUrl.setBaseUrl(baseUrl)
-        try {
-            api.serverMeta()
-        } catch (error: Throwable) {
-            dynamicBaseUrl.setBaseUrl(previous)
-            throw error
+        val current = sessionStore.getStoredSession()
+        if (current?.serverUrl == baseUrl) return@runCatching
+        // Revoke the old session when it is unlocked; never send its tokens to
+        // the new host. The user signs in again on the new server.
+        if (current != null) {
+            dynamicBaseUrl.setBaseUrl(current.serverUrl)
+            runCatching { api.logout(LogoutRequestDto(current.deviceId)) }
         }
-        val updated = current.copy(serverUrl = baseUrl)
-        sessionStore.saveSession(updated)
+        wipeLocalSession()
         sessionStore.saveServerUrl(baseUrl)
-        syncEngine.syncNow()
-        updated.toDomain()
+        dynamicBaseUrl.setBaseUrl(baseUrl)
+        Unit
     }
 
     override suspend fun logout() {
         // The lock screen can sign out while the session is still encrypted, so
-        // fall back to the persisted device id and server URL to revoke it.
+        // there is no access token to revoke remotely; local data is always wiped.
         val session = sessionStore.getStoredSession()
-        val deviceId = session?.deviceId ?: sessionStore.getOrCreateDeviceId()
-        val serverUrl = session?.serverUrl ?: sessionStore.getServerUrl()
-        if (!serverUrl.isNullOrBlank()) dynamicBaseUrl.setBaseUrl(serverUrl)
-        runCatching { api.logout(LogoutRequestDto(deviceId)) }
+        if (session != null) {
+            dynamicBaseUrl.setBaseUrl(session.serverUrl)
+            runCatching { api.logout(LogoutRequestDto(session.deviceId)) }
+        }
+        wipeLocalSession()
+    }
+
+    private suspend fun wipeLocalSession() {
+        syncScheduler.cancelAll()
         sessionStore.clearSession()
-        withContext(Dispatchers.IO) { db.clearAllTables() }
+        syncEngine.clearLocalData()
         clearIdentityCaches()
+        context.getSystemService(NotificationManager::class.java)?.cancelAll()
+        File(context.cacheDir, "exports").deleteRecursively()
     }
 
     private suspend fun clearIdentityCaches() {
@@ -364,11 +374,18 @@ private suspend fun acceptNeoIdCallback(
 private fun handleNeoIdRequest(socket: Socket, path: String, expectedState: String): String? =
     socket.use { client ->
         client.soTimeout = 10_000
+        if (!client.inetAddress.isLoopbackAddress) {
+            return@use null
+        }
         val requestLine = client.getInputStream().bufferedReader().readLine()
             ?: return@use null
+        if (requestLine.length > 4096) {
+            writeNeoIdResponse(client, 400, "Invalid request.")
+            return@use null
+        }
         val target = requestLine.split(' ').getOrNull(1)
             ?: return@use null
-        val parsed = if (target.startsWith("http")) {
+        val parsed = if (target.startsWith("http://") || target.startsWith("https://")) {
             Uri.parse(target)
         } else {
             Uri.parse("http://127.0.0.1$target")
@@ -379,14 +396,16 @@ private fun handleNeoIdRequest(socket: Socket, path: String, expectedState: Stri
             return@use null
         }
 
+        // Validate state before looking at error/code so a local process cannot
+        // abort the flow by guessing a URL.
+        if (parsed.getQueryParameter("state") != expectedState) {
+            writeNeoIdResponse(client, 400, "Invalid authorization response.")
+            return@use null
+        }
         val error = parsed.getQueryParameter("error")
         if (!error.isNullOrBlank()) {
             writeNeoIdResponse(client, 400, "NeoID rejected the authorization request.")
             throw IllegalStateException("NeoID authorization failed: $error")
-        }
-        if (parsed.getQueryParameter("state") != expectedState) {
-            writeNeoIdResponse(client, 400, "Invalid authorization response.")
-            throw IllegalStateException("Invalid NeoID state")
         }
         val code = parsed.getQueryParameter("code")
         if (code.isNullOrBlank()) {

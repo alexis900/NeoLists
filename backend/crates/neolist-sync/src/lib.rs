@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 pub mod compaction;
 pub mod pull;
 pub mod push;

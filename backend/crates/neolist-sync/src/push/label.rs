@@ -13,6 +13,17 @@ struct LabelPayload {
     color_key: Option<String>,
 }
 
+fn validate_color_key(value: &str) -> Result<String, &'static str> {
+    let value = value.trim();
+    if value.is_empty()
+        || value.chars().count() > 40
+        || value.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err("color_key is invalid");
+    }
+    Ok(value.to_string())
+}
+
 pub(super) async fn apply_label_op(
     tx: &mut Transaction<'_, Postgres>,
     _user_id: Uuid,
@@ -29,12 +40,13 @@ pub(super) async fn apply_label_op(
                 Ok(n) => n,
                 Err(e) => return Ok(rejected(op.operation_id, "VALIDATION_ERROR", e.to_string())),
             };
-            let color_key = payload
-                .color_key
-                .as_deref()
-                .unwrap_or("emerald")
-                .trim()
-                .to_string();
+            let color_key =
+                match validate_color_key(payload.color_key.as_deref().unwrap_or("emerald")) {
+                    Ok(value) => value,
+                    Err(message) => {
+                        return Ok(rejected(op.operation_id, "VALIDATION_ERROR", message))
+                    }
+                };
             if label_name_taken(tx, op.workspace_id, &name, None).await? {
                 return Ok(rejected(
                     op.operation_id,
@@ -105,9 +117,15 @@ pub(super) async fn apply_label_op(
                     "a label with that name already exists in this workspace",
                 ));
             }
-            let new_color = payload
-                .color_key
-                .unwrap_or_else(|| current.color_key.clone());
+            let new_color = match validate_color_key(
+                payload
+                    .color_key
+                    .as_deref()
+                    .unwrap_or(current.color_key.as_str()),
+            ) {
+                Ok(value) => value,
+                Err(message) => return Ok(rejected(op.operation_id, "VALIDATION_ERROR", message)),
+            };
             let row = sqlx::query_as::<_, LabelRow>(
                 r#"
                 UPDATE labels

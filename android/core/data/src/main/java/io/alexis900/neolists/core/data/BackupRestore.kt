@@ -25,8 +25,137 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
 
 private val backupJson = Json { ignoreUnknownKeys = true }
+
+private const val MAX_BACKUP_ITEMS = 50_000
+
+private fun isUuid(value: String): Boolean =
+    runCatching { UUID.fromString(value) }.isSuccess
+
+private fun requireId(value: String, field: String) {
+    require(isUuid(value)) { "Invalid $field" }
+}
+
+private fun requireOptionalId(value: String?, field: String) {
+    if (value != null) requireId(value, field)
+}
+
+private fun requireText(value: String, field: String, max: Int, allowEmpty: Boolean = false) {
+    require(allowEmpty || value.isNotBlank()) { "Invalid $field" }
+    require(value.length <= max) { "$field is too long" }
+    require(value.none { it.isISOControl() && it != '\n' && it != '\r' && it != '\t' }) {
+        "$field has control characters"
+    }
+}
+
+private fun requireKey(value: String, field: String) {
+    require(value.isNotBlank() && value.length <= 40 && value.none { it.isWhitespace() || it.isISOControl() }) {
+        "Invalid $field"
+    }
+}
+
+private fun requireDate(value: String?, field: String) {
+    if (value != null) {
+        require(runCatching { LocalDate.parse(value) }.isSuccess) { "Invalid $field" }
+    }
+}
+
+internal fun validateBackup(backup: BackupFile) {
+    require(backup.schema == 1) { "Unsupported backup version" }
+    val total = backup.labels.size + backup.tasks.size + backup.lists.size + backup.listItems.size +
+        backup.habitCategories.size + backup.habits.size + backup.habitCompletions.size
+    require(total <= MAX_BACKUP_ITEMS) { "Backup has too many entries" }
+
+    backup.labels.forEach { label ->
+        requireId(label.id, "label.id"); requireId(label.workspaceId, "label.workspace_id")
+        requireText(label.name, "label.name", 120)
+        requireKey(label.colorKey, "label.color_key")
+    }
+    backup.lists.forEach { list ->
+        requireId(list.id, "list.id"); requireId(list.workspaceId, "list.workspace_id")
+        requireText(list.title, "list.title", 120)
+        require(list.kind in setOf("checklist", "shopping")) { "Invalid list.kind" }
+        requireKey(list.colorKey, "list.color_key")
+    }
+    backup.tasks.forEach { task ->
+        requireId(task.id, "task.id"); requireId(task.workspaceId, "task.workspace_id")
+        requireOptionalId(task.parentTaskId, "task.parent_task_id")
+        requireOptionalId(task.assignedToUserId, "task.assigned_to_user_id")
+        requireText(task.title, "task.title", 300)
+        requireText(task.notes, "task.notes", 10_000, allowEmpty = true)
+        require(task.status in setOf("open", "completed")) { "Invalid task.status" }
+        require(task.priority in setOf("none", "low", "medium", "high")) { "Invalid task.priority" }
+        require(task.dueAt == null || runCatching { Instant.parse(task.dueAt) }.isSuccess) {
+            "Invalid task.due_at"
+        }
+        require(task.recurrence == null ||
+            task.recurrence in setOf("daily", "weekdays", "weekly", "monthly", "yearly")) {
+            "Invalid task.recurrence"
+        }
+        task.labelIds.forEach { requireId(it, "task.label_ids") }
+    }
+    backup.listItems.forEach { item ->
+        requireId(item.id, "list_item.id"); requireId(item.listId, "list_item.list_id")
+        requireId(item.workspaceId, "list_item.workspace_id")
+        requireText(item.label, "list_item.label", 240)
+        if (item.quantity != null) requireText(item.quantity, "list_item.quantity", 40)
+        if (item.category != null) requireText(item.category, "list_item.category", 60)
+        require(item.checkedAt == null ||
+            runCatching { Instant.parse(item.checkedAt) }.isSuccess) {
+            "Invalid list_item.checked_at"
+        }
+    }
+    backup.habitCategories.forEach { category ->
+        requireId(category.id, "habit_category.id")
+        requireOptionalId(category.workspaceId, "habit_category.workspace_id")
+        requireText(category.name, "habit_category.name", 40)
+        requireKey(category.colorKey, "habit_category.color_key")
+    }
+    backup.habits.forEach { habit ->
+        requireId(habit.id, "habit.id")
+        requireOptionalId(habit.workspaceId, "habit.workspace_id")
+        requireOptionalId(habit.categoryId, "habit.category_id")
+        requireText(habit.name, "habit.name", 120)
+        requireText(habit.description, "habit.description", 280, allowEmpty = true)
+        requireKey(habit.iconKey, "habit.icon_key"); requireKey(habit.colorKey, "habit.color_key")
+        require(habit.kind in setOf("build", "quit")) { "Invalid habit.kind" }
+        if (habit.unit != null) requireText(habit.unit, "habit.unit", 24)
+        if (habit.target != null) require(habit.target in 1..100_000) { "Invalid habit.target" }
+        require(habit.goalScope in setOf("individual", "collective")) { "Invalid habit.goal_scope" }
+        require(habit.frequency in setOf("daily", "weekly", "monthly", "custom")) {
+            "Invalid habit.frequency"
+        }
+        require(habit.daysOfWeek.all { it in 1..7 }) { "Invalid habit.days_of_week" }
+        if (habit.timesPerPeriod != null) require(habit.timesPerPeriod in 1..31) {
+            "Invalid habit.times_per_period"
+        }
+        if (habit.intervalDays != null) require(habit.intervalDays in 1..365) {
+            "Invalid habit.interval_days"
+        }
+        requireDate(habit.startsOn, "habit.starts_on"); requireDate(habit.endsOn, "habit.ends_on")
+        if (habit.startsOn != null && habit.endsOn != null) {
+            require(LocalDate.parse(habit.endsOn) >= LocalDate.parse(habit.startsOn)) {
+                "habit.ends_on is before starts_on"
+            }
+        }
+        require(habit.status in setOf("active", "paused", "archived")) { "Invalid habit.status" }
+        require(habit.visibility in setOf("shared", "private")) { "Invalid habit.visibility" }
+    }
+    backup.habitCompletions.forEach { completion ->
+        requireId(completion.id, "habit_completion.id")
+        requireId(completion.habitId, "habit_completion.habit_id")
+        requireOptionalId(completion.workspaceId, "habit_completion.workspace_id")
+        require(runCatching { LocalDate.parse(completion.completedOn) }.isSuccess) {
+            "Invalid habit_completion.completed_on"
+        }
+        requireText(completion.timezone, "habit_completion.timezone", 64)
+        require(completion.amount in 1..100_000) { "Invalid habit_completion.amount" }
+        if (completion.note != null) requireText(completion.note, "habit_completion.note", 280)
+    }
+}
 
 @Serializable
 internal data class BackupFile(
@@ -68,7 +197,7 @@ internal data class BackupList(
     val id: String,
     @SerialName("workspace_id") val workspaceId: String,
     val title: String = "List",
-    val kind: String = "generic",
+    val kind: String = "checklist",
     @SerialName("color_key") val colorKey: String = "emerald"
 )
 
@@ -136,7 +265,7 @@ internal suspend fun restoreBackup(
 ): BackupRestore {
     val backup = runCatching { backupJson.decodeFromString<BackupFile>(json) }
         .getOrElse { throw IllegalArgumentException("Invalid backup file") }
-    require(backup.schema <= 1) { "Unsupported backup version" }
+    validateBackup(backup)
 
     val now = System.currentTimeMillis()
     val localWorkspaces = db.exportDao().workspaces().map { it.id }.toSet()
@@ -307,6 +436,10 @@ internal suspend fun restoreBackup(
 
         for (item in backup.listItems) {
             if (!workspaceAllowed(item.workspaceId)) continue
+            if (item.listId !in importedIds && db.listDao().getListById(item.listId) == null) {
+                skipped++
+                continue
+            }
             if (db.listDao().getListItemById(item.id) != null) {
                 skipped++
                 continue
@@ -389,13 +522,16 @@ internal suspend fun restoreBackup(
                 skipped++
                 continue
             }
+            val categoryId = habit.categoryId?.takeIf {
+                it in importedIds || db.habitTrackerDao().getCategory(it) != null
+            }
             val startsOn = habit.startsOn ?: java.time.LocalDate.now().toString()
             db.habitTrackerDao().upsertHabit(
                 HabitEntity(
                     id = habit.id,
                     workspaceId = habit.workspaceId,
                     ownerUserId = userId,
-                    categoryId = habit.categoryId,
+                    categoryId = categoryId,
                     name = habit.name,
                     description = habit.description,
                     iconKey = habit.iconKey,
@@ -440,7 +576,7 @@ internal suspend fun restoreBackup(
                     put("ends_on", habit.endsOn?.let(::JsonPrimitive) ?: JsonNull)
                     put("status", habit.status)
                     put("visibility", habit.visibility)
-                    put("category_id", habit.categoryId?.let(::JsonPrimitive) ?: JsonNull)
+                    put("category_id", categoryId?.let(::JsonPrimitive) ?: JsonNull)
                 }
             )
             importedIds += habit.id
@@ -449,6 +585,11 @@ internal suspend fun restoreBackup(
 
         for (completion in backup.habitCompletions) {
             if (!workspaceAllowed(completion.workspaceId)) continue
+            if (completion.habitId !in importedIds &&
+                db.habitTrackerDao().getHabit(completion.habitId) == null) {
+                skipped++
+                continue
+            }
             if (db.habitTrackerDao().getCompletion(completion.id) != null) {
                 skipped++
                 continue

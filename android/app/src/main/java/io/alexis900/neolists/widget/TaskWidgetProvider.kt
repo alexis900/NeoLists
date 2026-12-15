@@ -14,6 +14,7 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import io.alexis900.neolists.MainActivity
 import io.alexis900.neolists.R
+import io.alexis900.neolists.core.auth.SessionStore
 import io.alexis900.neolists.core.domain.TaskRepository
 import io.alexis900.neolists.core.model.Task
 import io.alexis900.neolists.core.model.TaskStatus
@@ -64,24 +65,29 @@ class TaskWidgetProvider : AppWidgetProvider() {
             manager: AppWidgetManager,
             widgetId: Int
         ) {
-            val repository = EntryPointAccessors.fromApplication(
+            val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext,
                 TaskWidgetEntryPoint::class.java
-            ).taskRepository()
+            )
+            val session = entryPoint.sessionStore().getStoredSession()
             val zone = ZoneId.systemDefault()
             val endOfToday = LocalDate.now(zone)
                 .plusDays(1)
                 .atStartOfDay(zone)
                 .toInstant()
                 .toEpochMilli()
-            val tasks = repository.observeOpenTasks(null).first()
-                .filter { task: Task ->
-                    task.parentTaskId == null &&
-                        task.status == TaskStatus.OPEN &&
-                        task.dueAtMillis?.let { it < endOfToday } == true
-                }
-                .sortedBy { it.dueAtMillis }
-                .take(4)
+            val tasks = if (session == null || session.isExpired) {
+                emptyList()
+            } else {
+                entryPoint.taskRepository().observeOpenTasks(null).first()
+                    .filter { task: Task ->
+                        task.parentTaskId == null &&
+                            task.status == TaskStatus.OPEN &&
+                            task.dueAtMillis?.let { it < endOfToday } == true
+                    }
+                    .sortedBy { it.dueAtMillis }
+                    .take(4)
+            }
 
             val views = RemoteViews(context.packageName, R.layout.widget_tasks)
             val rows = intArrayOf(
@@ -139,4 +145,5 @@ class TaskWidgetProvider : AppWidgetProvider() {
 @InstallIn(SingletonComponent::class)
 interface TaskWidgetEntryPoint {
     fun taskRepository(): TaskRepository
+    fun sessionStore(): SessionStore
 }

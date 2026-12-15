@@ -4,7 +4,7 @@
 
 | Elemento | Valor |
 |---|---|
-| Backend | `0.26.0`, binario `neolist-server` |
+| Backend | `0.27.0`, binario `neolist-server` |
 | Base de datos | PostgreSQL 16+; migraciones embebidas y aplicadas al arrancar |
 | Proxy | Caddy global del homelab; TLS con CA interna |
 | Host | `neolist.home.arpa` (fallback `https://10.0.1.10/neolist`) |
@@ -29,12 +29,21 @@ Requisitos: Docker con Compose (PostgreSQL 16 lo levanta el propio compose) y un
    NEOLIST_CA_CERT_FILE=/run/secrets/homelab_ca
    NEOLIST_CA_CERT_PATH=/home/amartinper/cert_generator/myCA/ca.crt
    NEOLIST_ADMIN_TOKEN=<32+ bytes aleatorios>   # habilita /admin
+   POSTGRES_PASSWORD=<contraseña aleatoria de la BD>
+   NEOLIST_BIND_IP=10.0.1.10                    # 127.0.0.1 si no hay proxy en otro contenedor
+   NEOLIST_TRUSTED_PROXIES=172.19.0.0/16,127.0.0.1/32
+   NEOLIST_METRICS_TOKEN=<opcional; sin él /metrics da 404>
    ```
 
    Genera los secretos con `openssl rand -base64 48` y `openssl rand -hex 32`. El servidor **no
-   arranca** sin el JWT; sin `NEOLIST_ADMIN_TOKEN` el panel `/admin` responde `404`. El panel se
-   sirve en `/admin` (por ejemplo `https://10.0.1.10/neolist/admin`) y usa una cookie de sesión
-   `HttpOnly`/`SameSite=Strict` de 12 horas; el token se valida en `/admin/api/login`.
+   arranca** sin el JWT, sin `[admin] token`/`NEOLIST_ADMIN_TOKEN` de 32+ caracteres o con un
+   `NEOLIST_AUTH_MODE`/`NEOLIST_REGISTRATION_MODE` desconocido. Sin `NEOLIST_ADMIN_TOKEN` el panel
+   `/admin` responde `404`. El panel se sirve en `/admin` (por ejemplo
+   `https://10.0.1.10/neolist/admin`) y usa una cookie `HttpOnly`/`Secure`/`SameSite=Strict` de 12 h.
+   `NEOLIST_TRUSTED_PROXIES` debe contener solo la red del proxy (Caddy); si se deja vacío se ignora
+   `X-Forwarded-For` y todos los clientes comparten la IP del proxy. El contenedor de la app corre
+   como usuario no root y el de PostgreSQL aplica `NOSUPERUSER`/`NOCREATEROLE` al rol `neolist`
+   (en volúmenes existentes: `ALTER ROLE neolist NOSUPERUSER NOCREATEROLE;`).
 
 2. Arrancar; las migraciones se aplican solas al inicio:
 
@@ -81,7 +90,11 @@ Variables de operación:
 | Variable | Por defecto | Efecto |
 |---|---|---|
 | `NEOLIST_TOMBSTONE_RETENTION_DAYS` | 90 | Días que se conservan los borrados antes de compactar |
+| `POSTGRES_PASSWORD` | — | Obligatoria en `backend/.env`; contraseña del rol `neolist` |
+| `NEOLIST_BIND_IP` | `127.0.0.1` | Interfaz del host donde se publica el puerto; usar la LAN solo detrás de Caddy/firewall |
+| `NEOLIST_TRUSTED_PROXIES` | vacío | Redes CIDR cuyo `X-Forwarded-For` se acepta (p. ej. red de Caddy) |
 | `NEOLIST_ADMIN_TOKEN` (o `_FILE`) | vacío | Secreto del panel web `/admin`; vacío lo desactiva |
+| `NEOLIST_METRICS_TOKEN` | vacío | Bearer de `/metrics`; vacío desactiva el endpoint (`404`) |
 | `NEOLIST_COMPACTION_INTERVAL_HOURS` | 6 | Frecuencia del barrido de tombstones |
 | `NEOLIST_ALLOW_INSECURE_JWT_SECRET` | — | Acepta el secreto de desarrollo; solo para pruebas locales |
 
@@ -212,9 +225,8 @@ y auditoría. Si falla, la invitación sigue válida y la app muestra el código
 | Versión y proveedores | `GET /v1/meta` |
 | Estado de sync | Píldora de la barra superior y **Spaces → About** |
 | Logs | `tracing` del binario; sin tokens ni PII |
-| Métricas | No hay `/metrics`; pendiente en M4 junto con la auditoría |
-| Límites | `429 RATE_LIMITED` con `Retry-After` en login, registro, exchange, refresh, invitaciones y push |
-| Métricas | `GET /metrics` en formato Prometheus (peticiones, push, caché de avatares, tareas abiertas/completadas, secuencia de sync) |
+| Límites | `429 RATE_LIMITED` con `Retry-After` en login, registro, exchange, refresh, invitaciones, push/pull, SSE y avatares |
+| Métricas | `GET /metrics` (Prometheus) solo con `NEOLIST_METRICS_TOKEN`; sin él responde `404` |
 | Salud del contenedor | `healthcheck` de Compose contra `/readyz` cada 30 s |
 
 ## Pendiente

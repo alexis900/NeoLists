@@ -8,10 +8,11 @@ use neolist_auth::{generate_opaque_token, sha256_hex};
 use neolist_domain::{normalize_email, validate_display_name, UserProfile};
 use neolist_persistence::auth_repo::{
     create_login_session, find_local_login_by_email, list_identity_providers, list_user_devices,
-    login_oidc_user, register_local_user, revoke_device, revoke_device_sessions,
-    rotate_refresh_session, DeviceInfo, NewDeviceInput,
+    login_oidc_user, register_local_user, revoke_device, rotate_refresh_session, DeviceInfo,
+    NewDeviceInput,
 };
 use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
 use uuid::Uuid;
 
 use crate::{
@@ -39,23 +40,34 @@ fn default_app_version() -> String {
 impl DevicePayload {
     fn validate(self) -> Result<NewDeviceInput, ApiError> {
         let name = self.name.trim().to_string();
-        if name.is_empty() || name.chars().count() > 100 {
+        if name.is_empty() || name.chars().count() > 100 || name.chars().any(char::is_control) {
             return Err(ApiError::validation(
-                "device name must be between 1 and 100 characters",
+                "device name must be between 1 and 100 printable characters",
             ));
         }
         let platform = match self.platform.as_str() {
             "android" | "web" | "cli" => self.platform,
             _ => return Err(ApiError::validation("invalid device platform")),
         };
+        let app_version = self.app_version.trim().to_string();
+        if app_version.is_empty()
+            || app_version.chars().count() > 40
+            || app_version.chars().any(char::is_control)
+        {
+            return Err(ApiError::validation(
+                "app_version must be between 1 and 40 printable characters",
+            ));
+        }
         Ok(NewDeviceInput {
             id: self.id,
             name,
             platform,
-            app_version: self.app_version,
+            app_version,
         })
     }
 }
+
+static DUMMY_PASSWORD_HASH: OnceLock<Option<String>> = OnceLock::new();
 
 #[derive(Debug, Deserialize)]
 pub struct RegisterRequest {
@@ -224,6 +236,31 @@ pub async fn neoid_exchange(
         .and_then(|value| normalize_email(value).ok());
     let subject = format!("{}|{}", neoid.config().issuer, identity.subject);
 
+    if state.config.registration_mode == RegistrationMode::InviteOnly {
+        let subject = format!("{}|{}", neoid.config().issuer, identity.subject);
+        let existing = sqlx::query_scalar::<_, i64>(
+            r#"
+            SELECT 1::bigint
+            FROM auth_identities
+            WHERE provider = 'oidc_neoid' AND provider_subject = $1
+            UNION ALL
+            SELECT 1::bigint FROM users
+            WHERE lower(email) = lower($2) AND status = 'active'
+            LIMIT 1
+            "#,
+        )
+        .bind(&subject)
+        .bind(email.as_deref())
+        .fetch_optional(&state.pool)
+        .await?;
+        if existing.is_none() {
+            return Err(ApiError::forbidden(
+                "REGISTRATION_DISABLED",
+                "public registration is disabled on this server",
+            ));
+        }
+    }
+
     let refresh_token = generate_opaque_token("nlt_rt_");
     let refresh_hash = sha256_hex(&refresh_token);
 
@@ -359,6 +396,16 @@ pub async fn login(
     let device = req.device.validate()?;
 
     let Some(record) = find_local_login_by_email(&state.pool, &email).await? else {
+        // Burn a comparable Argon2 verification so the response time does not
+        // reveal whether the email exists.
+        let dummy = DUMMY_PASSWORD_HASH.get_or_init(|| {
+            neolist_auth::LocalPasswordProvider
+                .hash_password("neolist-dummy-password-12")
+                .ok()
+        });
+        if let Some(hash) = dummy.as_deref() {
+            let _ = state.password_provider.verify_password(&req.password, hash);
+        }
         return Err(ApiError::unauthorized(
             "INVALID_CREDENTIALS",
             "invalid email or password",
@@ -476,7 +523,7 @@ pub async fn logout(
         .bind(req.device_id)
         .execute(&state.pool)
         .await?;
-    revoke_device_sessions(&state.pool, auth.user_id, req.device_id).await?;
+    revoke_device(&state.pool, auth.user_id, req.device_id).await?;
     audit::record_simple(
         &state.pool,
         Some(auth.user_id),

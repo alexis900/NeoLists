@@ -649,7 +649,7 @@ async fn upsert_device(
     user_id: Uuid,
     device: &NewDeviceInput,
 ) -> Result<(), PersistenceError> {
-    sqlx::query(
+    let owned = sqlx::query_scalar::<_, Uuid>(
         r#"
         INSERT INTO devices (id, user_id, name, platform, app_version, last_seen_at, revoked_at)
         VALUES ($1, $2, $3, $4, $5, now(), NULL)
@@ -660,6 +660,7 @@ async fn upsert_device(
             last_seen_at = now(),
             revoked_at = NULL
         WHERE devices.user_id = $2
+        RETURNING id
         "#,
     )
     .bind(device.id)
@@ -667,8 +668,12 @@ async fn upsert_device(
     .bind(&device.name)
     .bind(&device.platform)
     .bind(&device.app_version)
-    .execute(&mut **tx)
+    .fetch_optional(&mut **tx)
     .await?;
+    if owned.is_none() {
+        // A client-supplied device id already belongs to another account.
+        return Err(PersistenceError::InvalidCredentials);
+    }
     Ok(())
 }
 

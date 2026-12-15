@@ -8,8 +8,9 @@ use std::time::{Duration, Instant};
 
 use axum::{
     body::Body,
-    extract::{Path, Query, State},
-    http::{header, HeaderMap, HeaderValue, StatusCode},
+    extract::{Path, Query, Request, State},
+    http::{header, HeaderMap, HeaderValue, Method, StatusCode},
+    middleware::Next,
     response::{IntoResponse, Response},
     Json,
 };
@@ -50,13 +51,14 @@ fn asset(content_type: &'static str, body: &'static str) -> Response {
 
 /// Sends `/admin` to `/admin/` so relative asset links also work when the
 /// service is mounted under a subpath through a reverse proxy.
-pub async fn page_redirect() -> Response {
+pub async fn page_redirect(State(state): State<AppState>) -> Result<Response, ApiError> {
+    ensure_configured(&state)?;
     let mut response = Response::new(Body::empty());
     *response.status_mut() = StatusCode::PERMANENT_REDIRECT;
     response
         .headers_mut()
         .insert(header::LOCATION, HeaderValue::from_static("admin/"));
-    response
+    Ok(response)
 }
 
 pub async fn page(State(state): State<AppState>) -> Result<Response, ApiError> {
@@ -95,6 +97,58 @@ fn ensure_configured(state: &AppState) -> Result<(), ApiError> {
     }
 }
 
+/// Rejects cross-origin state changes on the admin API even though the session
+/// cookie is already SameSite=Strict and the router no longer enables CORS.
+pub async fn guard_request(request: Request, next: Next) -> Response {
+    let method = request.method().clone();
+    if method != Method::GET && method != Method::HEAD && method != Method::OPTIONS {
+        let headers = request.headers();
+        let cross_site = headers
+            .get("sec-fetch-site")
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value.eq_ignore_ascii_case("cross-site"))
+            .unwrap_or(false);
+        let origin_mismatch = headers
+            .get(header::ORIGIN)
+            .and_then(|value| value.to_str().ok())
+            .map(|origin| {
+                let host = headers
+                    .get(header::HOST)
+                    .and_then(|value| value.to_str().ok())
+                    .unwrap_or_default();
+                !origin_matches_host(origin, host)
+            })
+            .unwrap_or(false);
+        if cross_site || origin_mismatch {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({
+                    "error": {
+                        "code": "CROSS_ORIGIN_REQUEST",
+                        "message": "cross-origin admin requests are not allowed"
+                    }
+                })),
+            )
+                .into_response();
+        }
+    }
+    next.run(request).await
+}
+
+fn origin_matches_host(origin: &str, host: &str) -> bool {
+    if host.is_empty() {
+        return false;
+    }
+    let authority = origin
+        .strip_prefix("https://")
+        .or_else(|| origin.strip_prefix("http://"))
+        .unwrap_or("")
+        .split('/')
+        .next()
+        .unwrap_or("");
+    authority.eq_ignore_ascii_case(host)
+}
+
 fn session_token(headers: &HeaderMap) -> Option<String> {
     headers
         .get_all(header::COOKIE)
@@ -131,19 +185,6 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
         diff |= left ^ right;
     }
     diff == 0
-}
-
-fn wants_secure_cookie(headers: &HeaderMap) -> bool {
-    headers
-        .get("x-forwarded-proto")
-        .and_then(|value| value.to_str().ok())
-        .map(|proto| proto.eq_ignore_ascii_case("https"))
-        .unwrap_or(false)
-        || headers
-            .get("origin")
-            .and_then(|value| value.to_str().ok())
-            .map(|origin| origin.starts_with("https://"))
-            .unwrap_or(false)
 }
 
 fn session_cookie(value: &str, max_age: u64, secure: bool) -> String {
@@ -195,11 +236,7 @@ pub async fn login(
     .await;
 
     let mut response = Json(json!({ "ok": true })).into_response();
-    let cookie = session_cookie(
-        &session,
-        SESSION_TTL.as_secs(),
-        wants_secure_cookie(&headers),
-    );
+    let cookie = session_cookie(&session, SESSION_TTL.as_secs(), true);
     if let Ok(value) = HeaderValue::from_str(&cookie) {
         response.headers_mut().insert(header::SET_COOKIE, value);
     }
@@ -214,7 +251,7 @@ pub async fn logout(
         state.admin_sessions.revoke(&token);
     }
     let mut response = Json(json!({ "ok": true })).into_response();
-    let cookie = session_cookie("", 0, wants_secure_cookie(&headers));
+    let cookie = session_cookie("", 0, true);
     if let Ok(value) = HeaderValue::from_str(&cookie) {
         response.headers_mut().insert(header::SET_COOKIE, value);
     }
@@ -361,7 +398,18 @@ pub async fn users(
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<Value>, ApiError> {
     require_admin(&state, &headers)?;
-    let term = format!("%{}%", query.q.trim().to_lowercase());
+    let escaped = query
+        .q
+        .trim()
+        .to_lowercase()
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    let term = if query.q.trim().is_empty() {
+        String::new()
+    } else {
+        format!("%{escaped}%")
+    };
     let rows = sqlx::query_as::<_, UserRow>(
         r#"
         SELECT u.id, u.email, u.display_name, u.status, u.created_at,
@@ -374,8 +422,8 @@ pub async fn users(
                COALESCE((SELECT string_agg(DISTINCT ai.provider, ', ')
                            FROM auth_identities ai WHERE ai.user_id = u.id), '') AS providers
         FROM users u
-        WHERE $1 = '' OR lower(COALESCE(u.email, '')) LIKE $1
-              OR lower(u.display_name) LIKE $1 OR u.id::text LIKE $1
+        WHERE $1 = '' OR lower(COALESCE(u.email, '')) LIKE $1 ESCAPE '\'
+              OR lower(u.display_name) LIKE $1 ESCAPE '\' OR u.id::text LIKE $1 ESCAPE '\'
         ORDER BY u.created_at DESC
         LIMIT 200
         "#,
@@ -666,6 +714,7 @@ pub async fn purge(
                 WHERE h.id = c.habit_id
                   AND h.workspace_id = $1
                   AND h.owner_user_id = $2
+                  AND c.user_id = $2
                   AND c.deleted_at IS NULL
                 "#,
             )
@@ -682,6 +731,7 @@ pub async fn purge(
                 WHERE h.id = r.habit_id
                   AND h.workspace_id = $1
                   AND h.owner_user_id = $2
+                  AND r.user_id = $2
                   AND r.deleted_at IS NULL
                 "#,
             )

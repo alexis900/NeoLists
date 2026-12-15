@@ -298,21 +298,27 @@ pub async fn serve(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Response, crate::error::ApiError> {
-    if let Some(expected) = state.config.metrics_token.as_deref() {
-        let presented = headers
-            .get(header::AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.strip_prefix("Bearer "))
-            .unwrap_or_default();
-        let expected = sha256_hex(expected);
-        let presented = sha256_hex(presented);
-        if expected != presented {
-            return Err(crate::error::ApiError::new(
-                StatusCode::UNAUTHORIZED,
-                "INVALID_TOKEN",
-                "metrics require a bearer token",
-            ));
-        }
+    let Some(expected) = state.config.metrics_token.as_deref() else {
+        return Err(crate::error::ApiError::new(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "metrics are disabled",
+        ));
+    };
+    let presented = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .unwrap_or_default();
+    if !constant_time_eq(
+        sha256_hex(expected).as_bytes(),
+        sha256_hex(presented).as_bytes(),
+    ) {
+        return Err(crate::error::ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            "INVALID_TOKEN",
+            "metrics require a bearer token",
+        ));
     }
 
     let body = state.metrics.render(&state.pool).await;
@@ -324,6 +330,17 @@ pub async fn serve(
         body,
     )
         .into_response())
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (left, right) in a.iter().zip(b.iter()) {
+        diff |= left ^ right;
+    }
+    diff == 0
 }
 
 fn escape(value: &str) -> String {

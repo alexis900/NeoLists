@@ -18,6 +18,17 @@ struct ListPayload {
     archived_at: Option<Option<DateTime<Utc>>>,
 }
 
+fn validate_color_key(value: &str) -> Result<String, &'static str> {
+    let value = value.trim();
+    if value.is_empty()
+        || value.chars().count() > 40
+        || value.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err("color_key is invalid");
+    }
+    Ok(value.to_string())
+}
+
 pub(super) async fn apply_list_op(
     tx: &mut Transaction<'_, Postgres>,
     user_id: Uuid,
@@ -38,12 +49,13 @@ pub(super) async fn apply_list_op(
                 Ok(k) => k,
                 Err(e) => return Ok(rejected(op.operation_id, "VALIDATION_ERROR", e.to_string())),
             };
-            let color_key = payload
-                .color_key
-                .as_deref()
-                .unwrap_or("emerald")
-                .trim()
-                .to_string();
+            let color_key =
+                match validate_color_key(payload.color_key.as_deref().unwrap_or("emerald")) {
+                    Ok(value) => value,
+                    Err(message) => {
+                        return Ok(rejected(op.operation_id, "VALIDATION_ERROR", message))
+                    }
+                };
 
             let inserted = sqlx::query_as::<_, (i64, i64)>(
                 r#"
@@ -113,9 +125,15 @@ pub(super) async fn apply_list_op(
                 },
                 None => current.kind.clone(),
             };
-            let new_color = payload
-                .color_key
-                .unwrap_or_else(|| current.color_key.clone());
+            let new_color = match validate_color_key(
+                payload
+                    .color_key
+                    .as_deref()
+                    .unwrap_or(current.color_key.as_str()),
+            ) {
+                Ok(value) => value,
+                Err(message) => return Ok(rejected(op.operation_id, "VALIDATION_ERROR", message)),
+            };
             let new_archived = payload.archived_at.unwrap_or(current.archived_at);
 
             let updated = fetch_updated_list(

@@ -442,7 +442,14 @@ class SessionStore @Inject constructor(
 
     suspend fun markSessionExpired() {
         val existing = getStoredSession() ?: return
-        saveSession(existing.copy(isExpired = true))
+        // The refresh token is no longer usable; do not keep stale credentials.
+        saveSession(
+            existing.copy(
+                accessToken = "",
+                refreshToken = "",
+                isExpired = true
+            )
+        )
     }
 
     /** Migrates a Tink-encrypted session to the biometric-bound format. */

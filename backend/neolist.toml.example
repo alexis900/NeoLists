@@ -4,6 +4,9 @@
 bind_addr = "0.0.0.0:8080"
 max_sync_batch_size = 100
 tombstone_retention_days = 90
+# Networks whose X-Forwarded-For is trusted, e.g. "172.19.0.0/16,127.0.0.1/32".
+# Leave empty when clients connect without a reverse proxy.
+# trusted_proxies = "172.19.0.0/16,127.0.0.1/32"
 
 [database]
 url = "postgres://neolist:neolist_dev_change_me@localhost:5432/neolist"

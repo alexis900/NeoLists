@@ -21,6 +21,17 @@ struct ListItemPayload {
     position: Option<f64>,
 }
 
+fn validate_optional_text(value: Option<&str>, max: usize, field: &str) -> Result<(), String> {
+    if let Some(value) = value {
+        if value.chars().count() > max || value.chars().any(char::is_control) {
+            return Err(format!(
+                "{field} must be at most {max} printable characters"
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(super) async fn apply_list_item_op(
     tx: &mut Transaction<'_, Postgres>,
     user_id: Uuid,
@@ -72,8 +83,23 @@ pub(super) async fn apply_list_item_op(
                 (None, None)
             };
             let quantity_text = payload.quantity_text.flatten();
+            if let Err(message) =
+                validate_optional_text(quantity_text.as_deref(), 40, "quantity_text")
+            {
+                return Ok(rejected(op.operation_id, "VALIDATION_ERROR", message));
+            }
             let category = payload.category.flatten();
+            if let Err(message) = validate_optional_text(category.as_deref(), 60, "category") {
+                return Ok(rejected(op.operation_id, "VALIDATION_ERROR", message));
+            }
             let position = payload.position.unwrap_or(0.0);
+            if !position.is_finite() {
+                return Ok(rejected(
+                    op.operation_id,
+                    "VALIDATION_ERROR",
+                    "position must be finite",
+                ));
+            }
 
             let inserted = sqlx::query_as::<_, (i64, i64)>(
                 r#"
@@ -151,9 +177,22 @@ pub(super) async fn apply_list_item_op(
             let new_qty = payload
                 .quantity_text
                 .unwrap_or(current.quantity_text.clone());
+            if let Err(message) = validate_optional_text(new_qty.as_deref(), 40, "quantity_text") {
+                return Ok(rejected(op.operation_id, "VALIDATION_ERROR", message));
+            }
             let new_cat = payload.category.unwrap_or(current.category.clone());
+            if let Err(message) = validate_optional_text(new_cat.as_deref(), 60, "category") {
+                return Ok(rejected(op.operation_id, "VALIDATION_ERROR", message));
+            }
             let new_checked = payload.is_checked.unwrap_or(current.is_checked);
             let new_pos = payload.position.unwrap_or(current.position);
+            if !new_pos.is_finite() {
+                return Ok(rejected(
+                    op.operation_id,
+                    "VALIDATION_ERROR",
+                    "position must be finite",
+                ));
+            }
             let (checked_at, checked_by) = if new_checked {
                 (
                     current.checked_at.or_else(|| Some(Utc::now())),

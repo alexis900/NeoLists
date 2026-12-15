@@ -16,6 +16,8 @@
         android:name=".NeoListApp"
         android:theme="@style/Theme.NeoList"
         android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="NeoList"
         android:localeConfig="@xml/locales_config"
@@ -48,6 +50,7 @@
 
         <receiver
             android:name=".widget.TaskWidgetProvider"
+            android:permission="android.permission.BIND_APPWIDGET"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

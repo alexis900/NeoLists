@@ -17,4 +17,6 @@
     <string name="notification_channel_habits_desc">Avisos para registrar tus hábitos</string>
 
     <string name="notification_habit_text">Es hora de registrar tu progreso</string>
+    <string name="notification_private_title">NeoList</string>
+    <string name="notification_private_text">Tienes un recordatorio</string>
 </resources>

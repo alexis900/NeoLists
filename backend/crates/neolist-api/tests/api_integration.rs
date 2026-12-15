@@ -26,10 +26,18 @@ async fn lock_database() -> tokio::sync::MutexGuard<'static, ()> {
 }
 
 async fn setup_app_with_mode(auth_mode: AuthMode) -> Option<Router> {
-    setup_app_with_admin(auth_mode, None).await
+    setup_app_with_tokens(auth_mode, None, None).await
 }
 
 async fn setup_app_with_admin(auth_mode: AuthMode, admin_token: Option<&str>) -> Option<Router> {
+    setup_app_with_tokens(auth_mode, admin_token, None).await
+}
+
+async fn setup_app_with_tokens(
+    auth_mode: AuthMode,
+    admin_token: Option<&str>,
+    metrics_token: Option<&str>,
+) -> Option<Router> {
     let _ = tracing_subscriber::fmt()
         .with_env_filter("neolist_api=debug,neolist_sync=debug,sqlx=info")
         .try_init();
@@ -74,8 +82,10 @@ async fn setup_app_with_admin(auth_mode: AuthMode, admin_token: Option<&str>) ->
             auth_mode,
             refresh_token_ttl_days: 30,
             max_sync_batch_size: 100,
-            metrics_token: None,
+            metrics_token: metrics_token.map(str::to_string),
             admin_token: admin_token.map(str::to_string),
+            trusted_proxies: neolist_api::state::TrustedProxies::parse("172.19.0.0/16")
+                .expect("trusted proxies"),
         },
         neoid: None,
         mail_gateway: None,
@@ -1386,8 +1396,10 @@ async fn repeated_login_attempts_are_rate_limited() {
         return;
     };
 
+    // Invalid email fails validation immediately, keeping the test focused on
+    // the IP bucket rather than on Argon2 timing/refill.
     let body = json!({
-        "email": "nadie@example.test",
+        "email": "not-an-email",
         "password": "wrong-password",
         "device": {
             "id": Uuid::now_v7(),
@@ -1397,17 +1409,19 @@ async fn repeated_login_attempts_are_rate_limited() {
         }
     });
 
-    // The budget is ten attempts per minute; the eleventh is refused.
+    // The budget is ten attempts per minute; the eleventh is refused. A
+    // forged bearer header must not move the attempt to another bucket.
     for attempt in 1..=10 {
+        let forged = format!("forged-token-{attempt}");
         let (status, _) = json_req(
             &app,
             Method::POST,
             "/v1/auth/login",
-            None,
+            Some(&forged),
             Some(body.clone()),
         )
         .await;
-        assert_eq!(status, StatusCode::UNAUTHORIZED, "attempt {attempt}");
+        assert_eq!(status, StatusCode::BAD_REQUEST, "attempt {attempt}");
     }
 
     let request = Request::builder()
@@ -1867,7 +1881,8 @@ async fn pull_pagination_covers_every_change_once() {
 #[tokio::test]
 async fn metrics_expose_counters_and_database_gauges() {
     let _database = lock_database().await;
-    let Some(app) = setup_app().await else {
+    let Some(app) = setup_app_with_tokens(AuthMode::Both, None, Some("metrics-test-token")).await
+    else {
         return;
     };
 
@@ -1902,9 +1917,22 @@ async fn metrics_expose_counters_and_database_gauges() {
     .await;
     assert_eq!(status, StatusCode::OK, "push: {body}");
 
+    let unauthenticated = Request::builder()
+        .method(Method::GET)
+        .uri("/metrics")
+        .body(Body::empty())
+        .expect("request");
+    let response = app
+        .clone()
+        .oneshot(unauthenticated)
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
     let request = Request::builder()
         .method(Method::GET)
         .uri("/metrics")
+        .header(header::AUTHORIZATION, "Bearer metrics-test-token")
         .body(Body::empty())
         .expect("request");
     let response = app.clone().oneshot(request).await.expect("response");
@@ -3602,6 +3630,147 @@ async fn cookie_req(
 }
 
 #[tokio::test]
+async fn logout_revokes_the_access_token_and_device() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+    let (_user_id, device_id, token, refresh) =
+        register_user(&app, "logout@example.test", "Logout").await;
+
+    let (status, body) = json_req(
+        &app,
+        Method::POST,
+        "/v1/auth/logout",
+        Some(&token),
+        Some(json!({ "device_id": device_id })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "logout: {body}");
+
+    let (status, body) = json_req(&app, Method::GET, "/v1/workspaces", Some(&token), None).await;
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "access after logout: {body}"
+    );
+
+    let (status, body) = json_req(
+        &app,
+        Method::POST,
+        "/v1/auth/refresh",
+        None,
+        Some(json!({ "refresh_token": refresh, "device_id": device_id })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "refresh after logout: {body}"
+    );
+}
+
+#[tokio::test]
+async fn pull_pagination_does_not_skip_changes_when_membership_was_revoked() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+    let (_alex_id, alex_dev, alex_tok, _) =
+        register_user(&app, "paging-a@example.test", "Paging A").await;
+    let (sam_id, _sam_dev, sam_tok, _) =
+        register_user(&app, "paging-b@example.test", "Paging B").await;
+
+    let (_, alex_ws) = json_req(&app, Method::GET, "/v1/workspaces", Some(&alex_tok), None).await;
+    let personal_id = alex_ws["workspaces"][0]["id"].as_str().unwrap().to_string();
+
+    let first_task = Uuid::now_v7();
+    let second_task = Uuid::now_v7();
+    for (task_id, title) in [(first_task, "Primera"), (second_task, "Segunda")] {
+        let (status, body) = json_req(
+            &app,
+            Method::POST,
+            "/v1/sync/push",
+            Some(&alex_tok),
+            Some(json!({
+                "device_id": alex_dev,
+                "operations": [{
+                    "operation_id": Uuid::now_v7(),
+                    "workspace_id": personal_id,
+                    "entity_type": "task",
+                    "entity_id": task_id,
+                    "op_type": "create",
+                    "base_version": 0,
+                    "payload": { "title": title }
+                }]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "task: {body}");
+    }
+
+    // Sam owns another workspace where Alex previously had a membership that is
+    // now revoked; its sequence is higher than Alex's pending task deltas.
+    let (status, other_ws) = json_req(
+        &app,
+        Method::POST,
+        "/v1/workspaces",
+        Some(&sam_tok),
+        Some(json!({ "name": "Ajeno", "icon_key": "home" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "workspace: {other_ws}");
+    let other_ws_id = Uuid::parse_str(other_ws["id"].as_str().unwrap()).unwrap();
+    let db_url = std::env::var("NEOLIST_TEST_DATABASE_URL").expect("test database url");
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&db_url)
+        .await
+        .expect("connect");
+    sqlx::query(
+        "INSERT INTO workspace_members
+            (id, workspace_id, user_id, role, status, server_seq, deleted_at)
+         VALUES ($1, $2, $3, 'member', 'removed', nextval('sync_global_seq'), now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(other_ws_id)
+    .bind(_alex_id)
+    .execute(&pool)
+    .await
+    .expect("revoked membership");
+
+    let mut cursor = 0i64;
+    let mut seen = Vec::new();
+    for _ in 0..12 {
+        let (status, page) = json_req(
+            &app,
+            Method::GET,
+            &format!("/v1/sync/pull?cursor={cursor}&limit=1"),
+            Some(&alex_tok),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "pull: {page}");
+        for task in page["changes"]["tasks"].as_array().unwrap() {
+            seen.push(task["id"].as_str().unwrap().to_string());
+        }
+        cursor = page["next_cursor"].as_i64().unwrap();
+        if !page["has_more"].as_bool().unwrap() {
+            break;
+        }
+    }
+    assert!(
+        seen.contains(&first_task.to_string()),
+        "missing first task: {seen:?}"
+    );
+    assert!(
+        seen.contains(&second_task.to_string()),
+        "missing second task: {seen:?}"
+    );
+    let _ = sam_id;
+}
+
+#[tokio::test]
 async fn admin_panel_requires_token_and_manages_profiles() {
     let _database = lock_database().await;
     let Some(app) = setup_app_with_admin(AuthMode::Both, Some("admin-secret-token")).await else {
@@ -3610,7 +3779,7 @@ async fn admin_panel_requires_token_and_manages_profiles() {
 
     let (_alex_id, alex_dev, alex_tok, _) =
         register_user(&app, "admin-a@example.test", "Admin A").await;
-    let (sam_id, sam_dev, sam_tok, _) =
+    let (sam_id, _initial_sam_dev, mut sam_tok, _) =
         register_user(&app, "admin-b@example.test", "Admin B").await;
 
     // Panel assets load, but APIs reject missing or wrong credentials.
@@ -3694,6 +3863,10 @@ async fn admin_panel_requires_token_and_manages_profiles() {
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "disabled login: {login}");
 
+    // The existing access token of the disabled account is revoked too.
+    let (status, body) = json_req(&app, Method::GET, "/v1/workspaces", Some(&sam_tok), None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "disabled token: {body}");
+
     let (status, _, _) = cookie_req(
         &app,
         Method::POST,
@@ -3703,6 +3876,26 @@ async fn admin_panel_requires_token_and_manages_profiles() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+
+    // A fresh device/session works again after reactivation.
+    let sam_dev = Uuid::now_v7();
+    let (status, relogin) = json_req(
+        &app,
+        Method::POST,
+        "/v1/auth/login",
+        None,
+        Some(json!({
+            "email": "admin-b@example.test",
+            "password": "super-secret-password",
+            "device": { "id": sam_dev, "name": "Phone 2", "platform": "android" }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "reactivated login: {relogin}");
+    sam_tok = relogin["tokens"]["access_token"]
+        .as_str()
+        .unwrap()
+        .to_string();
 
     // Pending invitations can be listed and revoked.
     let (status, shared) = json_req(
@@ -3835,6 +4028,25 @@ async fn admin_panel_requires_token_and_manages_profiles() {
             .is_null(),
         "{pull}"
     );
+
+    // Cross-origin state changes are rejected even with a valid cookie.
+    let cross_origin = Request::builder()
+        .method(Method::POST)
+        .uri("/admin/api/purge")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::COOKIE, &cookie)
+        .header(header::ORIGIN, "https://evil.example")
+        .body(Body::from(
+            json!({
+                "user_id": sam_id,
+                "workspace_id": workspace_id,
+                "entity": "tasks"
+            })
+            .to_string(),
+        ))
+        .expect("request");
+    let response = app.clone().oneshot(cross_origin).await.expect("response");
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
 
     // Audit trail records the admin actions.
     let (status, audit, _) =

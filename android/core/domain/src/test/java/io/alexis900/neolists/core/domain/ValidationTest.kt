@@ -45,6 +45,33 @@ class ValidationTest {
     fun `malformed server url fails validation`() {
         assertTrue(Validation.normalizeServerUrl("   ").isFailure)
         assertTrue(Validation.normalizeServerUrl("http://").isFailure)
+        assertTrue(Validation.normalizeServerUrl("ftp://example.org").isFailure)
+        assertTrue(Validation.normalizeServerUrl("https://example.org/path?x=1").isFailure)
+        assertTrue(Validation.normalizeServerUrl("https://user:pass@example.org").isFailure)
+    }
+
+    @Test
+    fun `plain http is only accepted for local servers`() {
+        assertTrue(Validation.normalizeServerUrl("http://lists.example.org/").isFailure)
+        assertTrue(Validation.normalizeServerUrl("http://10.0.1.10/").isSuccess)
+    }
+
+    @Test
+    fun `neoid issuer must be https and redirect must be loopback`() {
+        assertEquals(
+            "https://neoid.home.arpa",
+            Validation.normalizeNeoIdIssuer("https://neoid.home.arpa/").getOrThrow()
+        )
+        assertTrue(Validation.normalizeNeoIdIssuer("http://neoid.home.arpa").isFailure)
+        assertTrue(Validation.normalizeNeoIdIssuer("intent://neoid").isFailure)
+        assertEquals(
+            "127.0.0.1",
+            Validation.validateNeoIdRedirectUri("http://127.0.0.1:53682/callback")
+                .getOrThrow().host
+        )
+        assertTrue(Validation.validateNeoIdRedirectUri("http://0.0.0.0:53682/callback").isFailure)
+        assertTrue(Validation.validateNeoIdRedirectUri("https://127.0.0.1:53682/callback").isFailure)
+        assertTrue(Validation.validateNeoIdRedirectUri("http://127.0.0.1/callback").isFailure)
     }
 
     @Test

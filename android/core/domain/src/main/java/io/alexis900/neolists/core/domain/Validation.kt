@@ -5,10 +5,14 @@ import java.net.URI
 object Validation {
     fun normalizeServerUrl(raw: String): Result<String> {
         val trimmed = raw.trim()
-        if (trimmed.isEmpty()) {
-            return Result.failure(IllegalArgumentException("Server URL is required"))
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() || it.isISOControl() }) {
+            return Result.failure(IllegalArgumentException("Enter a valid server URL"))
         }
-        val withScheme = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+        val lower = trimmed.lowercase()
+        if (lower.contains("://") && !lower.startsWith("http://") && !lower.startsWith("https://")) {
+            return Result.failure(IllegalArgumentException("Only http and https URLs are supported"))
+        }
+        val withScheme = if (lower.startsWith("http://") || lower.startsWith("https://")) {
             trimmed
         } else {
             val host = trimmed.substringBefore('/').substringBefore(':')
@@ -21,11 +25,58 @@ object Validation {
             .removeSuffix("/v1")
             .removeSuffix("/api/v1")
         val normalized = "${base.trimEnd('/')}/"
-        val host = runCatching { URI(normalized).host }.getOrNull()
-        if (host.isNullOrBlank()) {
+        val uri = runCatching { java.net.URI(normalized) }.getOrNull()
+            ?: return Result.failure(IllegalArgumentException("Enter a valid server URL"))
+        val scheme = uri.scheme?.lowercase()
+        val host = uri.host
+        if ((scheme != "http" && scheme != "https") ||
+            host.isNullOrBlank() ||
+            !uri.userInfo.isNullOrEmpty() ||
+            uri.rawQuery != null ||
+            uri.rawFragment != null
+        ) {
             return Result.failure(IllegalArgumentException("Enter a valid server URL"))
         }
+        if (scheme == "http" && !isLocalHost(host)) {
+            return Result.failure(IllegalArgumentException("HTTPS is required for non-local servers"))
+        }
         return Result.success(normalized)
+    }
+
+    /** NeoID issuer must be an absolute HTTPS URL without credentials or query tricks. */
+    fun normalizeNeoIdIssuer(raw: String): Result<String> {
+        val trimmed = raw.trim()
+        val uri = runCatching { java.net.URI(trimmed) }.getOrNull()
+            ?: return Result.failure(IllegalArgumentException("Invalid NeoID issuer"))
+        if (uri.scheme?.lowercase() != "https" ||
+            uri.host.isNullOrBlank() ||
+            !uri.userInfo.isNullOrEmpty() ||
+            uri.rawQuery != null ||
+            uri.rawFragment != null
+        ) {
+            return Result.failure(IllegalArgumentException("Invalid NeoID issuer"))
+        }
+        return Result.success(trimmed.trimEnd('/'))
+    }
+
+    /** The Android OIDC callback must be a loopback HTTP URI that we can bind locally. */
+    fun validateNeoIdRedirectUri(raw: String): Result<java.net.URI> {
+        val uri = runCatching { java.net.URI(raw.trim()) }.getOrNull()
+            ?: return Result.failure(IllegalArgumentException("Invalid NeoID redirect URI"))
+        val host = uri.host?.removePrefix("[")?.removeSuffix("]")
+        val loopback = host == "127.0.0.1" || host == "localhost" || host == "::1"
+        if (uri.scheme?.lowercase() != "http" ||
+            !loopback ||
+            !uri.userInfo.isNullOrEmpty() ||
+            uri.rawQuery != null ||
+            uri.rawFragment != null ||
+            uri.port <= 0 ||
+            uri.path.isNullOrBlank() ||
+            !uri.path.startsWith("/")
+        ) {
+            return Result.failure(IllegalArgumentException("Invalid NeoID redirect URI"))
+        }
+        return Result.success(uri)
     }
 
     /** Self-hosted LAN addresses default to http://; anything else requires https://. */

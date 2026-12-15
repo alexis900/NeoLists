@@ -12,6 +12,8 @@ import java.io.File
  */
 internal fun shareExport(context: Context, document: ExportDocument) {
     val directory = File(context.cacheDir, EXPORT_DIRECTORY).apply { mkdirs() }
+    // Drop previous exports; they hold a full copy of personal data.
+    directory.listFiles()?.forEach { it.delete() }
     val file = File(directory, document.fileName)
     file.writeText(document.content)
 
