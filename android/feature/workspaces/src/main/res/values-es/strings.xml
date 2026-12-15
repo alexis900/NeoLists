@@ -218,4 +218,6 @@
     <string name="spaces_empty_body">Crea un espacio compartido o únete con un código.</string>
     <string name="settings_section_personalization">Personalización</string>
     <string name="settings_section_system">Sistema</string>
+    <string name="settings_oled_title">Negro OLED</string>
+    <string name="settings_oled_body">Fondo negro puro con el tema oscuro para ahorrar batería en pantallas OLED.</string>
 </resources>

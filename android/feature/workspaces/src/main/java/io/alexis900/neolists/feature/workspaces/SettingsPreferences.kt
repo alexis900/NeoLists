@@ -74,6 +74,8 @@ internal fun PreferencesSection(
     onWifiOnlySyncChange: (Boolean) -> Unit,
     textScale: String,
     onTextScaleChange: (String) -> Unit,
+    oledBlack: Boolean,
+    onOledBlackChange: (Boolean) -> Unit,
     relativeDates: Boolean,
     onRelativeDatesChange: (Boolean) -> Unit,
     dayStartHour: Int,
@@ -137,6 +139,24 @@ internal fun PreferencesSection(
                             }
                         }
                     }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_oled_title),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_oled_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = oledBlack, onCheckedChange = onOledBlackChange)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

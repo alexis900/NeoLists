@@ -41,6 +41,7 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override val wifiOnlySyncFlow: Flow<Boolean> = sessionStore.wifiOnlySyncFlow
     override val textScaleFlow: Flow<String> = sessionStore.textScaleFlow
+    override val oledBlackFlow: Flow<Boolean> = sessionStore.oledBlackFlow
     override val dayStartHourFlow: Flow<Int> = sessionStore.dayStartHourFlow
 
     override suspend fun setDefaultDueHour(hour: Int) {
@@ -94,6 +95,10 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setTextScale(scale: String) {
         sessionStore.setTextScale(scale)
+    }
+
+    override suspend fun setOledBlack(enabled: Boolean) {
+        sessionStore.setOledBlack(enabled)
     }
 
     override suspend fun setDayStartHour(hour: Int) {

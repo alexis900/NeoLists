@@ -216,6 +216,9 @@ class MainViewModel @Inject constructor(
     val textScale: StateFlow<String> = settingsRepository.textScaleFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "normal")
 
+    val oledBlack: StateFlow<Boolean> = settingsRepository.oledBlackFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     val relativeDates: StateFlow<Boolean> = preferencesRepository.relativeDatesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
@@ -235,6 +238,10 @@ class MainViewModel @Inject constructor(
 
     fun setTextScale(scale: String) {
         viewModelScope.launch { settingsRepository.setTextScale(scale) }
+    }
+
+    fun setOledBlack(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setOledBlack(enabled) }
     }
 
     fun setRelativeDates(enabled: Boolean) {
@@ -388,6 +395,7 @@ class MainActivity : AppCompatActivity() {
             val theme by viewModel.theme.collectAsStateWithLifecycle()
             val accent by viewModel.accentColor.collectAsStateWithLifecycle()
             val textScale by viewModel.textScale.collectAsStateWithLifecycle()
+            val oledBlack by viewModel.oledBlack.collectAsStateWithLifecycle()
             val relativeDates by viewModel.relativeDates.collectAsStateWithLifecycle()
             val dayStartHour by viewModel.dayStartHour.collectAsStateWithLifecycle()
             val timeFormat by viewModel.timeFormat.collectAsStateWithLifecycle()
@@ -411,7 +419,12 @@ class MainActivity : AppCompatActivity() {
             CompositionLocalProvider(
                 LocalUserFormats provides UserFormats(timeFormat, dateFormat, relativeDates, dayStartHour)
             ) {
-                NeoListTheme(darkTheme = darkTheme, accent = accent, textScale = textScale) {
+                NeoListTheme(
+                    darkTheme = darkTheme,
+                    accent = accent,
+                    textScale = textScale,
+                    oledBlack = oledBlack
+                ) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background
@@ -498,6 +511,7 @@ private fun NeoListRoot(
     val accent by viewModel.accentColor.collectAsStateWithLifecycle()
     val wifiOnlySync by viewModel.wifiOnlySync.collectAsStateWithLifecycle()
     val textScale by viewModel.textScale.collectAsStateWithLifecycle()
+    val oledBlack by viewModel.oledBlack.collectAsStateWithLifecycle()
     val relativeDates by viewModel.relativeDates.collectAsStateWithLifecycle()
     val dayStartHour by viewModel.dayStartHour.collectAsStateWithLifecycle()
     val trustUserCa by viewModel.trustUserCa.collectAsStateWithLifecycle()
@@ -621,6 +635,8 @@ private fun NeoListRoot(
                 onWifiOnlySyncChange = viewModel::setWifiOnlySync,
                 textScale = textScale,
                 onTextScaleChange = viewModel::setTextScale,
+                oledBlack = oledBlack,
+                onOledBlackChange = viewModel::setOledBlack,
                 relativeDates = relativeDates,
                 onRelativeDatesChange = viewModel::setRelativeDates,
                 dayStartHour = dayStartHour,
@@ -697,6 +713,8 @@ private fun HomeScaffold(
     onWifiOnlySyncChange: (Boolean) -> Unit,
     textScale: String,
     onTextScaleChange: (String) -> Unit,
+    oledBlack: Boolean,
+    onOledBlackChange: (Boolean) -> Unit,
     relativeDates: Boolean,
     onRelativeDatesChange: (Boolean) -> Unit,
     dayStartHour: Int,
@@ -822,6 +840,8 @@ private fun HomeScaffold(
                     onWifiOnlySyncChange = onWifiOnlySyncChange,
                     textScale = textScale,
                     onTextScaleChange = onTextScaleChange,
+                    oledBlack = oledBlack,
+                    onOledBlackChange = onOledBlackChange,
                     relativeDates = relativeDates,
                     onRelativeDatesChange = onRelativeDatesChange,
                     dayStartHour = dayStartHour,

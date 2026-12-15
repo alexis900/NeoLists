@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.39.0
+
+### Added
+
+- **Negro OLED**: opción en Ajustes → Preferencias para usar fondo negro puro y superficies casi
+  negras cuando el tema oscuro está activo; se guarda localmente en el dispositivo.
+
 ## 0.38.1
 
 ### Changed

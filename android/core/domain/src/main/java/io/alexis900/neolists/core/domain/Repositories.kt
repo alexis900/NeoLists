@@ -115,6 +115,7 @@ interface SettingsRepository {
     val languageFlow: Flow<AppLanguage>
     val wifiOnlySyncFlow: Flow<Boolean>
     val textScaleFlow: Flow<String>
+    val oledBlackFlow: Flow<Boolean>
     val dayStartHourFlow: Flow<Int>
 
     suspend fun setDefaultDueHour(hour: Int)
@@ -129,6 +130,7 @@ interface SettingsRepository {
     suspend fun setLanguage(value: AppLanguage)
     suspend fun setWifiOnlySync(enabled: Boolean)
     suspend fun setTextScale(scale: String)
+    suspend fun setOledBlack(enabled: Boolean)
     suspend fun setDayStartHour(hour: Int)
 
     /** Pulls the server preferences into the local cache. */

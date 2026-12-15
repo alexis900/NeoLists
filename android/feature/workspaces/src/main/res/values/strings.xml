@@ -218,4 +218,6 @@
     <string name="spaces_empty_body">Create a shared space or join with a code.</string>
     <string name="settings_section_personalization">Personalización</string>
     <string name="settings_section_system">Sistema</string>
+    <string name="settings_oled_title">OLED black</string>
+    <string name="settings_oled_body">Pure black background with the dark theme to save battery on OLED screens.</string>
 </resources>
