@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.alexis900.neolists.core.designsystem.components.NeoEmptyState
+import io.alexis900.neolists.core.designsystem.components.neoFabPosition
 import io.alexis900.neolists.core.designsystem.components.SyncStatusPill
 import io.alexis900.neolists.core.model.GoalScope
 import io.alexis900.neolists.core.model.Habit
@@ -48,7 +49,10 @@ import io.alexis900.neolists.core.model.HabitVisibility
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
+fun HabitsScreen(
+    fabPosition: String = "right",
+    viewModel: HabitsViewModel = hiltViewModel()
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
@@ -99,6 +103,7 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
     }
 
     Scaffold(
+        floatingActionButtonPosition = neoFabPosition(fabPosition),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.habits_title)) },

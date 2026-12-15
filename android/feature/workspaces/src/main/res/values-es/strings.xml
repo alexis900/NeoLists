@@ -233,4 +233,10 @@
     <string name="settings_nav_tab_lists">Listas</string>
     <string name="settings_nav_tab_spaces">Espacios</string>
     <string name="settings_nav_move">Mover elemento</string>
+    <string name="settings_nav_fab_title">Ubicación del botón +</string>
+    <string name="settings_nav_fab_body">Elige dónde aparece el botón para añadir tareas en las pantallas con acciones.</string>
+    <string name="settings_nav_fab_left">Izquierda</string>
+    <string name="settings_nav_fab_center">Centro</string>
+    <string name="settings_nav_fab_right">Derecha</string>
+    <string name="settings_nav_reset">Restaurar valores predeterminados</string>
 </resources>

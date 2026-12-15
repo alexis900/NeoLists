@@ -86,6 +86,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.alexis900.neolists.core.designsystem.components.NeoEmptyState
+import io.alexis900.neolists.core.designsystem.components.neoFabPosition
 import io.alexis900.neolists.core.designsystem.components.SpaceKindBadge
 import io.alexis900.neolists.core.designsystem.components.SyncStatusPill
 import io.alexis900.neolists.core.designsystem.components.WorkspaceSwitcherRow
@@ -142,6 +143,7 @@ private fun priorityFilterLabel(priority: TaskPriority?): String = when (priorit
 @Composable
 fun TasksScreen(
     quickAddRequest: Int = 0,
+    fabPosition: String = "right",
     viewModel: TasksViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -191,6 +193,7 @@ fun TasksScreen(
         state.labelFilter == null
 
     Scaffold(
+        floatingActionButtonPosition = neoFabPosition(fabPosition),
         topBar = {
             TopAppBar(
                 title = {

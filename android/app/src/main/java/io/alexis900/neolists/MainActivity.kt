@@ -239,6 +239,9 @@ class MainViewModel @Inject constructor(
             listOf("tasks", "habits", "lists", "spaces")
         )
 
+    val fabPosition: StateFlow<String> = settingsRepository.fabPositionFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "right")
+
     val openTaskCount: StateFlow<Int> = taskRepository.observeOpenTasks(null)
         .map { tasks -> tasks.count { it.status == TaskStatus.OPEN && it.parentTaskId == null } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -286,6 +289,14 @@ class MainViewModel @Inject constructor(
 
     fun setNavTabOrder(order: List<String>) {
         viewModelScope.launch { settingsRepository.setNavTabOrder(order) }
+    }
+
+    fun setFabPosition(position: String) {
+        viewModelScope.launch { settingsRepository.setFabPosition(position) }
+    }
+
+    fun resetNavigationPreferences() {
+        viewModelScope.launch { settingsRepository.resetNavigationPreferences() }
     }
 
     fun setRelativeDates(enabled: Boolean) {
@@ -559,6 +570,7 @@ private fun NeoListRoot(
     val hiddenNavTabs by viewModel.hiddenNavTabs.collectAsStateWithLifecycle()
     val navTaskBadge by viewModel.navTaskBadge.collectAsStateWithLifecycle()
     val navTabOrder by viewModel.navTabOrder.collectAsStateWithLifecycle()
+    val fabPosition by viewModel.fabPosition.collectAsStateWithLifecycle()
     val openTaskCount by viewModel.openTaskCount.collectAsStateWithLifecycle()
     val relativeDates by viewModel.relativeDates.collectAsStateWithLifecycle()
     val dayStartHour by viewModel.dayStartHour.collectAsStateWithLifecycle()
@@ -692,6 +704,9 @@ private fun NeoListRoot(
                 onNavTaskBadgeChange = viewModel::setNavTaskBadge,
                 navTabOrder = navTabOrder,
                 onNavTabOrderChange = viewModel::setNavTabOrder,
+                fabPosition = fabPosition,
+                onFabPositionChange = viewModel::setFabPosition,
+                onResetNavigation = viewModel::resetNavigationPreferences,
                 openTaskCount = openTaskCount,
                 relativeDates = relativeDates,
                 onRelativeDatesChange = viewModel::setRelativeDates,
@@ -790,6 +805,9 @@ private fun HomeScaffold(
     onNavTaskBadgeChange: (Boolean) -> Unit,
     navTabOrder: List<String>,
     onNavTabOrderChange: (List<String>) -> Unit,
+    fabPosition: String,
+    onFabPositionChange: (String) -> Unit,
+    onResetNavigation: () -> Unit,
     openTaskCount: Int,
     relativeDates: Boolean,
     onRelativeDatesChange: (Boolean) -> Unit,
@@ -872,9 +890,14 @@ private fun HomeScaffold(
                 .padding(innerPadding)
         ) {
             when (selectedTab) {
-                HomeTab.TASKS -> TasksScreen(quickAddRequest = quickAddRequest)
-                HomeTab.HABITS -> io.alexis900.neolists.feature.habits.HabitsScreen()
-                HomeTab.LISTS -> ListsScreen()
+                HomeTab.TASKS -> TasksScreen(
+                    quickAddRequest = quickAddRequest,
+                    fabPosition = fabPosition
+                )
+                HomeTab.HABITS -> io.alexis900.neolists.feature.habits.HabitsScreen(
+                    fabPosition = fabPosition
+                )
+                HomeTab.LISTS -> ListsScreen(fabPosition = fabPosition)
                 HomeTab.SPACES -> WorkspacesScreen()
                 HomeTab.SETTINGS -> SettingsScreen(
                     appVersion = BuildConfig.VERSION_NAME,
@@ -913,6 +936,9 @@ private fun HomeScaffold(
                     onNavTaskBadgeChange = onNavTaskBadgeChange,
                     navTabOrder = navTabOrder,
                     onNavTabOrderChange = onNavTabOrderChange,
+                    fabPosition = fabPosition,
+                    onFabPositionChange = onFabPositionChange,
+                    onResetNavigation = onResetNavigation,
                     relativeDates = relativeDates,
                     onRelativeDatesChange = onRelativeDatesChange,
                     dayStartHour = dayStartHour,

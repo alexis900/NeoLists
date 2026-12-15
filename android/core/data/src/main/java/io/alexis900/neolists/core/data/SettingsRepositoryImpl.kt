@@ -45,6 +45,7 @@ class SettingsRepositoryImpl @Inject constructor(
     override val hiddenNavTabsFlow: Flow<Set<String>> = sessionStore.hiddenNavTabsFlow
     override val navTaskBadgeFlow: Flow<Boolean> = sessionStore.navTaskBadgeFlow
     override val navTabOrderFlow: Flow<List<String>> = sessionStore.navTabOrderFlow
+    override val fabPositionFlow: Flow<String> = sessionStore.fabPositionFlow
     override val dayStartHourFlow: Flow<Int> = sessionStore.dayStartHourFlow
 
     override suspend fun setDefaultDueHour(hour: Int) {
@@ -124,6 +125,19 @@ class SettingsRepositoryImpl @Inject constructor(
         pushBestEffort()
     }
 
+    override suspend fun setFabPosition(position: String) {
+        sessionStore.setFabPosition(position)
+        pushBestEffort()
+    }
+
+    override suspend fun resetNavigationPreferences() {
+        sessionStore.setNavTabOrder(listOf("tasks", "habits", "lists", "spaces"))
+        sessionStore.setHiddenNavTabs(emptySet())
+        sessionStore.setNavTaskBadge(true)
+        sessionStore.setFabPosition("right")
+        pushBestEffort()
+    }
+
     override suspend fun setDayStartHour(hour: Int) {
         sessionStore.setDayStartHour(hour)
         pushBestEffort()
@@ -149,6 +163,7 @@ class SettingsRepositoryImpl @Inject constructor(
         sessionStore.setNavTabOrder(remote.navTabOrder.split(',').map { it.trim() })
         sessionStore.setHiddenNavTabs(remote.hiddenNavTabs.split(',').map { it.trim() }.toSet())
         sessionStore.setNavTaskBadge(remote.navTaskBadge)
+        sessionStore.setFabPosition(remote.fabPosition)
     }
 
     private suspend fun pushBestEffort() {
@@ -172,7 +187,8 @@ class SettingsRepositoryImpl @Inject constructor(
                     dayStartHour = sessionStore.getDayStartHour(),
                     navTabOrder = sessionStore.getNavTabOrder().joinToString(","),
                     hiddenNavTabs = sessionStore.getHiddenNavTabs().joinToString(","),
-                    navTaskBadge = sessionStore.getNavTaskBadge()
+                    navTaskBadge = sessionStore.getNavTaskBadge(),
+                    fabPosition = sessionStore.getFabPosition()
                 )
             )
         }

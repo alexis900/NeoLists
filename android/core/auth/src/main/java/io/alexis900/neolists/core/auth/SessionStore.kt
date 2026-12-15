@@ -93,6 +93,7 @@ class SessionStore @Inject constructor(
     private val keyHiddenNavTabs = stringPreferencesKey("hidden_nav_tabs_v1")
     private val keyNavTaskBadge = booleanPreferencesKey("nav_task_badge_v1")
     private val keyNavTabOrder = stringPreferencesKey("nav_tab_order_v1")
+    private val keyFabPosition = stringPreferencesKey("fab_position_v1")
 
     /** Session decrypted after BiometricPrompt.CryptoObject in this process. */
     private val unlockedSession = MutableStateFlow<StoredSession?>(null)
@@ -339,6 +340,22 @@ class SessionStore @Inject constructor(
     val navTabOrderFlow: Flow<List<String>> = context.authDataStore.data.map { prefs ->
         normalizeNavOrder(prefs[keyNavTabOrder])
     }
+
+    val fabPositionFlow: Flow<String> = context.authDataStore.data.map { prefs ->
+        normalizeFabPosition(prefs[keyFabPosition])
+    }
+
+    suspend fun getFabPosition(): String =
+        normalizeFabPosition(context.authDataStore.data.first()[keyFabPosition])
+
+    suspend fun setFabPosition(position: String) {
+        context.authDataStore.edit { prefs ->
+            prefs[keyFabPosition] = normalizeFabPosition(position)
+        }
+    }
+
+    private fun normalizeFabPosition(raw: String?): String =
+        if (raw == "left" || raw == "center") raw else "right"
 
     suspend fun setNavTabOrder(order: List<String>) {
         context.authDataStore.edit { prefs ->

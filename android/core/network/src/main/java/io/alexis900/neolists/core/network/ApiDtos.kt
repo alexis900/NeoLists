@@ -37,7 +37,8 @@ data class PreferencesDto(
     @SerialName("day_start_hour") val dayStartHour: Int = 0,
     @SerialName("nav_tab_order") val navTabOrder: String = "tasks,habits,lists,spaces",
     @SerialName("hidden_nav_tabs") val hiddenNavTabs: String = "",
-    @SerialName("nav_task_badge") val navTaskBadge: Boolean = true
+    @SerialName("nav_task_badge") val navTaskBadge: Boolean = true,
+    @SerialName("fab_position") val fabPosition: String = "right"
 )
 
 @Serializable
@@ -65,7 +66,8 @@ data class UpdatePreferencesRequestDto(
     @SerialName("day_start_hour") val dayStartHour: Int? = null,
     @SerialName("nav_tab_order") val navTabOrder: String? = null,
     @SerialName("hidden_nav_tabs") val hiddenNavTabs: String? = null,
-    @SerialName("nav_task_badge") val navTaskBadge: Boolean? = null
+    @SerialName("nav_task_badge") val navTaskBadge: Boolean? = null,
+    @SerialName("fab_position") val fabPosition: String? = null
 )
 
 @Serializable
