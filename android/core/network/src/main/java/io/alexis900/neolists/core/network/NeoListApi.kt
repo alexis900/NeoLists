@@ -40,6 +40,12 @@ interface NeoListApi {
     @DELETE("v1/workspaces/{workspaceId}")
     suspend fun deleteWorkspace(@Path("workspaceId") workspaceId: String)
 
+    @POST("v1/workspaces/{workspaceId}/purge")
+    suspend fun purgeWorkspace(
+        @Path("workspaceId") workspaceId: String,
+        @Body body: PurgeWorkspaceRequestDto
+    ): PurgeWorkspaceResponseDto
+
     @PATCH("v1/workspaces/{workspaceId}")
     suspend fun updateWorkspace(
         @Path("workspaceId") workspaceId: String,

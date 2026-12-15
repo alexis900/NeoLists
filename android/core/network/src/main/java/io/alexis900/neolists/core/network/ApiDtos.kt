@@ -38,6 +38,12 @@ data class PreferencesDto(
 )
 
 @Serializable
+data class PurgeWorkspaceRequestDto(val entity: String)
+
+@Serializable
+data class PurgeWorkspaceResponseDto(val deleted: Long)
+
+@Serializable
 data class UpdatePreferencesRequestDto(
     val theme: String,
     @SerialName("default_due_hour") val defaultDueHour: Int? = null,

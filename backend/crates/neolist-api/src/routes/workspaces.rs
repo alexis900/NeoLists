@@ -377,3 +377,165 @@ pub async fn delete_member(
     .await;
     Ok(StatusCode::NO_CONTENT)
 }
+
+#[derive(Debug, serde::Deserialize)]
+pub struct PurgeWorkspaceRequest {
+    pub entity: String,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct PurgeWorkspaceResponse {
+    pub deleted: i64,
+}
+
+/// Bulk soft-delete of the caller's own data in a workspace. It never touches
+/// other members: only tasks and lists they created and habits they own (with
+/// their records and reminder).
+pub async fn purge_workspace(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(workspace_id): Path<Uuid>,
+    headers: HeaderMap,
+    Json(req): Json<PurgeWorkspaceRequest>,
+) -> Result<Json<PurgeWorkspaceResponse>, ApiError> {
+    let member = sqlx::query_scalar::<_, i64>(
+        r#"
+        SELECT 1::bigint
+        FROM workspace_members
+        WHERE workspace_id = $1
+          AND user_id = $2
+          AND status = 'active'
+          AND deleted_at IS NULL
+        "#,
+    )
+    .bind(workspace_id)
+    .bind(auth.user_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    if member.is_none() {
+        return Err(ApiError::forbidden(
+            "FORBIDDEN",
+            "not a member of that workspace",
+        ));
+    }
+
+    let mut tx = state.pool.begin().await?;
+    let deleted = match req.entity.as_str() {
+        "tasks" => sqlx::query(
+            r#"
+            UPDATE tasks
+            SET deleted_at = now(), updated_at = now(), server_seq = nextval('sync_global_seq')
+            WHERE workspace_id = $1
+              AND created_by_user_id = $2
+              AND deleted_at IS NULL
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(auth.user_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected(),
+        "habits" => {
+            let habits = sqlx::query(
+                r#"
+                UPDATE habits
+                SET deleted_at = now(), updated_at = now(), server_seq = nextval('sync_global_seq')
+                WHERE workspace_id = $1
+                  AND owner_user_id = $2
+                  AND deleted_at IS NULL
+                "#,
+            )
+            .bind(workspace_id)
+            .bind(auth.user_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            let completions = sqlx::query(
+                r#"
+                UPDATE habit_completions c
+                SET deleted_at = now(), updated_at = now(), server_seq = nextval('sync_global_seq')
+                FROM habits h
+                WHERE h.id = c.habit_id
+                  AND h.workspace_id = $1
+                  AND h.owner_user_id = $2
+                  AND c.deleted_at IS NULL
+                "#,
+            )
+            .bind(workspace_id)
+            .bind(auth.user_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            let reminders = sqlx::query(
+                r#"
+                UPDATE habit_reminders r
+                SET deleted_at = now(), updated_at = now(), server_seq = nextval('sync_global_seq')
+                FROM habits h
+                WHERE h.id = r.habit_id
+                  AND h.workspace_id = $1
+                  AND h.owner_user_id = $2
+                  AND r.deleted_at IS NULL
+                "#,
+            )
+            .bind(workspace_id)
+            .bind(auth.user_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            habits + completions + reminders
+        }
+        "lists" => {
+            let lists = sqlx::query(
+                r#"
+                UPDATE lists
+                SET deleted_at = now(), updated_at = now(), server_seq = nextval('sync_global_seq')
+                WHERE workspace_id = $1
+                  AND created_by_user_id = $2
+                  AND deleted_at IS NULL
+                "#,
+            )
+            .bind(workspace_id)
+            .bind(auth.user_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            let items = sqlx::query(
+                r#"
+                UPDATE list_items i
+                SET deleted_at = now(), updated_at = now(), server_seq = nextval('sync_global_seq')
+                FROM lists l
+                WHERE l.id = i.list_id
+                  AND l.workspace_id = $1
+                  AND l.created_by_user_id = $2
+                  AND i.deleted_at IS NULL
+                "#,
+            )
+            .bind(workspace_id)
+            .bind(auth.user_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            lists + items
+        }
+        _ => {
+            return Err(ApiError::validation(
+                "entity must be tasks, habits or lists",
+            ))
+        }
+    };
+    tx.commit().await?;
+
+    audit::record_simple(
+        &state.pool,
+        Some(auth.user_id),
+        "profile.purged",
+        Some("workspace"),
+        Some(workspace_id),
+        Some(&headers),
+    )
+    .await;
+
+    Ok(Json(PurgeWorkspaceResponse {
+        deleted: deleted as i64,
+    }))
+}

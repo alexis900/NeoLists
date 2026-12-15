@@ -3400,6 +3400,171 @@ async fn private_habits_stay_with_their_owner() {
     );
 }
 
+#[tokio::test]
+async fn purge_only_touches_the_callers_own_data() {
+    let _database = lock_database().await;
+    let Some(app) = setup_app().await else {
+        return;
+    };
+
+    let (_alex, alex_dev, alex_tok, _r1) =
+        register_user(&app, "purge-a@example.test", "Purge A").await;
+    let (sam_id, sam_dev, sam_tok, _r2) =
+        register_user(&app, "purge-b@example.test", "Purge B").await;
+
+    let (status, shared) = json_req(
+        &app,
+        Method::POST,
+        "/v1/workspaces",
+        Some(&alex_tok),
+        Some(json!({ "name": "Hogar", "icon_key": "home" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "workspace: {shared}");
+    let workspace_id = Uuid::parse_str(shared["id"].as_str().unwrap()).unwrap();
+    add_workspace_member(workspace_id, sam_id).await;
+
+    let alex_task = Uuid::now_v7();
+    let sam_task = Uuid::now_v7();
+    for (device, token, task_id, title) in [
+        (alex_dev, &alex_tok, alex_task, "Tarea de Alex"),
+        (sam_dev, &sam_tok, sam_task, "Tarea de Sam"),
+    ] {
+        let (status, body) = json_req(
+            &app,
+            Method::POST,
+            "/v1/sync/push",
+            Some(token),
+            Some(json!({
+                "device_id": device,
+                "operations": [{
+                    "operation_id": Uuid::now_v7(),
+                    "workspace_id": workspace_id,
+                    "entity_type": "task",
+                    "entity_id": task_id,
+                    "op_type": "create",
+                    "base_version": 0,
+                    "payload": { "title": title }
+                }]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "task: {body}");
+        assert_eq!(body["results"][0]["status"], "applied", "{body}");
+    }
+
+    let alex_habit = Uuid::now_v7();
+    let sam_habit = Uuid::now_v7();
+    for (device, token, habit_id, name) in [
+        (alex_dev, &alex_tok, alex_habit, "Hábito de Alex"),
+        (sam_dev, &sam_tok, sam_habit, "Hábito de Sam"),
+    ] {
+        let (status, body) = json_req(
+            &app,
+            Method::POST,
+            "/v1/sync/push",
+            Some(token),
+            Some(json!({
+                "device_id": device,
+                "operations": [{
+                    "operation_id": Uuid::now_v7(),
+                    "workspace_id": workspace_id,
+                    "entity_type": "habit",
+                    "entity_id": habit_id,
+                    "op_type": "create",
+                    "base_version": 0,
+                    "payload": { "name": name, "target": 5 }
+                }]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "habit: {body}");
+        assert_eq!(body["results"][0]["status"], "applied", "{body}");
+    }
+
+    // Each member only wipes what they created.
+    let (status, purged) = json_req(
+        &app,
+        Method::POST,
+        &format!("/v1/workspaces/{workspace_id}/purge"),
+        Some(&sam_tok),
+        Some(json!({ "entity": "tasks" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "purge tasks: {purged}");
+    assert_eq!(purged["deleted"], 1, "{purged}");
+
+    let (status, pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let sam_row = pull["changes"]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == json!(sam_task.to_string()))
+        .unwrap();
+    assert!(!sam_row["deleted_at"].is_null(), "{pull}");
+    let alex_row = pull["changes"]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == json!(alex_task.to_string()))
+        .unwrap();
+    assert!(alex_row["deleted_at"].is_null(), "{pull}");
+
+    let (status, purged) = json_req(
+        &app,
+        Method::POST,
+        &format!("/v1/workspaces/{workspace_id}/purge"),
+        Some(&sam_tok),
+        Some(json!({ "entity": "habits" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "purge habits: {purged}");
+    assert_eq!(purged["deleted"], 1, "{purged}");
+
+    let (status, pull) = json_req(
+        &app,
+        Method::GET,
+        "/v1/sync/pull?cursor=0",
+        Some(&alex_tok),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let sam_habit_row = pull["changes"]["habits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h["id"] == json!(sam_habit.to_string()))
+        .unwrap();
+    assert!(!sam_habit_row["deleted_at"].is_null(), "{pull}");
+    let alex_habit_row = pull["changes"]["habits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h["id"] == json!(alex_habit.to_string()))
+        .unwrap();
+    assert!(alex_habit_row["deleted_at"].is_null(), "{pull}");
+
+    // Unknown scopes are rejected.
+    let (status, _) = json_req(
+        &app,
+        Method::POST,
+        &format!("/v1/workspaces/{workspace_id}/purge"),
+        Some(&alex_tok),
+        Some(json!({ "entity": "everything" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
 async fn add_workspace_member(workspace_id: Uuid, user_id: Uuid) {
     let db_url = std::env::var("NEOLIST_TEST_DATABASE_URL").expect("test database url");
     let pool = PgPoolOptions::new()

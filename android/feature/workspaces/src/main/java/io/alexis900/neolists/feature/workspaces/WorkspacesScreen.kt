@@ -103,7 +103,8 @@ data class WorkspacesUiState(
     val lastSyncedAtMillis: Long? = null,
     val completion: TaskCompletionSummary = TaskCompletionSummary(),
     val exportDocument: ExportDocument? = null,
-    val restoreMessage: String? = null
+    val restoreMessage: String? = null,
+    val purgeMessage: String? = null
 )
 
 @HiltViewModel
@@ -126,6 +127,7 @@ class WorkspacesViewModel @Inject constructor(
         MutableStateFlow<Map<String, List<PendingInvitation>>>(emptyMap())
     private val exportDocument = MutableStateFlow<ExportDocument?>(null)
     private val restoreMessage = MutableStateFlow<String?>(null)
+    private val purgeMessage = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<WorkspacesUiState> = combine(
         authRepository.sessionFlow,
@@ -144,7 +146,8 @@ class WorkspacesViewModel @Inject constructor(
         syncRepository.observeLastSyncedAtMillis(),
         taskRepository.observeCompletionSummary(),
         exportDocument,
-        restoreMessage
+        restoreMessage,
+        purgeMessage
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         WorkspacesUiState(
@@ -164,7 +167,8 @@ class WorkspacesViewModel @Inject constructor(
             lastSyncedAtMillis = values[13] as Long?,
             completion = values[14] as TaskCompletionSummary,
             exportDocument = values[15] as ExportDocument?,
-            restoreMessage = values[16] as String?
+            restoreMessage = values[16] as String?,
+            purgeMessage = values[17] as String?
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkspacesUiState())
 
@@ -384,6 +388,23 @@ class WorkspacesViewModel @Inject constructor(
 
     fun resyncFromScratch() {
         viewModelScope.launch { syncRepository.resyncFromScratch() }
+    }
+
+    fun purge(workspaceId: String, scope: io.alexis900.neolists.core.model.PurgeScope) {
+        viewModelScope.launch {
+            workspaceRepository.purge(workspaceId, scope)
+                .onSuccess { deleted ->
+                    purgeMessage.value = context.getString(R.string.settings_admin_done, deleted)
+                }
+                .onFailure {
+                    purgeMessage.value = it.message
+                        ?: context.getString(R.string.settings_admin_failed)
+                }
+        }
+    }
+
+    fun clearPurgeMessage() {
+        purgeMessage.value = null
     }
 
     fun dismissConflict(conflictId: String) {

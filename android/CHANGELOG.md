@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.34.0
+
+### Added
+
+- **Administración** en Ajustes: borrar todas **mis** tareas, hábitos (con sus registros y
+  recordatorios) o listas de un espacio. Solo afecta a lo creado por el usuario actual; lo de otros
+  miembros no se toca. Se aplica en el servidor con borrado lógico y se sincroniza con el resto de
+  dispositivos.
+
 ## 0.33.0
 
 ### Changed

@@ -198,4 +198,18 @@
     <string name="settings_relative_dates">Fechas relativas</string>
     <string name="settings_relative_dates_summary">Muestra Hoy, Ayer y Mañana en lugar de la fecha</string>
     <string name="settings_day_start">El día empieza a las</string>
+    <string name="settings_admin">Administración</string>
+    <string name="settings_admin_summary">Borrar tus propias tareas, hábitos y listas</string>
+    <string name="settings_admin_intro">Estas acciones solo afectan a tu perfil: borran lo que has creado en cada espacio. Nunca tocan lo de otros miembros y el cambio se sincroniza con tus otros dispositivos.</string>
+    <string name="settings_admin_tasks">Borrar mis tareas</string>
+    <string name="settings_admin_habits">Borrar mis hábitos</string>
+    <string name="settings_admin_lists">Borrar mis listas</string>
+    <string name="settings_admin_tasks_lower">tareas</string>
+    <string name="settings_admin_habits_lower">hábitos, sus registros y recordatorios</string>
+    <string name="settings_admin_lists_lower">listas y sus elementos</string>
+    <string name="settings_admin_confirm_title">Borrar mis datos</string>
+    <string name="settings_admin_confirm_body">¿Borrar todas tus %1$s de «%2$s»? Otros miembros no se ven afectados. Esta acción no se puede deshacer.</string>
+    <string name="settings_admin_confirm_action">Borrar</string>
+    <string name="settings_admin_done">Borrados %1$d elementos</string>
+    <string name="settings_admin_failed">No se pudieron borrar tus datos</string>
 </resources>
