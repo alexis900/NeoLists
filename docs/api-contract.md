@@ -132,6 +132,7 @@ El resto, incluidas las lecturas y `/v1/auth/avatar`, no tiene límite propio.
 | `PATCH /v1/workspaces/{id}` | `owner` o `admin` | Nombre e icono; incrementa `server_seq` |
 | `DELETE /v1/workspaces/{id}` | `owner` de `shared` | Soft delete, revoca membresías e invitaciones |
 | `POST /v1/workspaces/{id}/transfer` | `owner` | Transfiere la propiedad a un miembro activo |
+| `POST /v1/workspaces/{id}/purge` | Miembro | `{ "entity": "tasks"\|"habits"\|"lists" }`; soft delete solo de lo creado por el llamante (`deleted` en la respuesta) |
 | `GET /v1/workspaces/{id}/members` | Miembro | Incluye `has_avatar` |
 | `GET /v1/workspaces/{id}/members/{user_id}/avatar` | Miembro | Proxy de la imagen de NeoID con `ETag` y caché; `404 AVATAR_NOT_FOUND` o `NEODID_DISABLED` |
 | `GET /v1/workspaces/{id}/invitations` | `owner` o `admin` | Solo pendientes; el código nunca se vuelve a mostrar |

@@ -108,6 +108,10 @@ pub fn build_router(state: AppState) -> Router {
             delete(routes::workspaces::revoke_workspace_invitation),
         )
         .route(
+            "/workspaces/{workspace_id}/purge",
+            post(routes::workspaces::purge_workspace),
+        )
+        .route(
             "/workspaces/{workspace_id}/transfer",
             post(routes::workspaces::transfer_ownership),
         )

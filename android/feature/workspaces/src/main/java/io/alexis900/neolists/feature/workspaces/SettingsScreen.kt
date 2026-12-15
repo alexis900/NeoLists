@@ -49,7 +49,8 @@ internal enum class SettingsSection(@StringRes val titleRes: Int) {
     PREFERENCES(R.string.settings_preferences),
     REMINDERS(R.string.settings_reminders),
     SECURITY(R.string.settings_security),
-    ABOUT(R.string.settings_about)
+    ABOUT(R.string.settings_about),
+    ADMIN(R.string.settings_admin)
 }
 
 @Composable
@@ -121,6 +122,13 @@ fun SettingsScreen(
         state.exportDocument?.let { document ->
             shareExport(context, document)
             viewModel.clearExport()
+        }
+    }
+
+    LaunchedEffect(state.purgeMessage) {
+        state.purgeMessage?.let { message ->
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+            viewModel.clearPurgeMessage()
         }
     }
 
@@ -227,6 +235,11 @@ fun SettingsScreen(
                 onLockNow = onLockNow,
                 modifier = modifier
             )
+            SettingsSection.ADMIN -> AdminSection(
+                workspaces = state.workspaces,
+                onPurge = viewModel::purge,
+                modifier = modifier
+            )
             SettingsSection.ABOUT -> AboutSection(
                 appVersion = appVersion,
                 appCommit = appCommit,
@@ -307,6 +320,13 @@ private fun SettingsMenu(
                     }
                 ),
                 onClick = { onOpen(SettingsSection.SECURITY) }
+            )
+        }
+        item {
+            SettingsRow(
+                title = stringResource(R.string.settings_admin),
+                subtitle = stringResource(R.string.settings_admin_summary),
+                onClick = { onOpen(SettingsSection.ADMIN) }
             )
         }
         item {

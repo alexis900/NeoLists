@@ -238,6 +238,18 @@ class WorkspaceRepositoryImpl @Inject constructor(
             syncEngine.syncNow()
         }
 
+    override suspend fun purge(
+        workspaceId: String,
+        scope: io.alexis900.neolists.core.model.PurgeScope
+    ): Result<Int> = runCatching {
+        val deleted = api.purgeWorkspace(
+            workspaceId,
+            io.alexis900.neolists.core.network.PurgeWorkspaceRequestDto(scope.wire)
+        ).deleted
+        runCatching { syncEngine.syncNow() }
+        deleted.toInt()
+    }
+
     override suspend fun refreshWorkspacesFromServer(): Result<Unit> = runCatching {
         val dtos = api.listWorkspaces().workspaces
         workspaceDao.upsertWorkspaces(dtos.map { it.toEntity() })

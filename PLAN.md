@@ -7,8 +7,8 @@ Documento de estado, riesgos y decisiones. El detalle de hitos vive en
 
 | Área | Estado |
 |---|---|
-| Backend | `0.24.0`; auth local, espacios, invitaciones, tareas, listas, hábitos, sync y SSE |
-| Android | `0.33.0`; offline-first, etiquetas, subtareas, recurrencia, avatares y hábitos |
+| Backend | `0.25.0`; auth local, espacios, invitaciones, tareas, listas, hábitos, sync y SSE |
+| Android | `0.34.0`; offline-first, etiquetas, subtareas, recurrencia, avatares y hábitos |
 | NeoID | Opcional; Authorization Code + PKCE con intercambio en backend |
 | CI | Backend (fmt, clippy, tests, integración con PostgreSQL) y Android (build + tests) |
 | Endurecimiento (M4) | Completado: rate limiting, auditoría, compactación, revisión de seguridad y diagnóstico |

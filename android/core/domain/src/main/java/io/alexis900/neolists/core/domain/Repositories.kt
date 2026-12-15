@@ -158,6 +158,9 @@ interface WorkspaceRepository {
     suspend fun deleteWorkspace(workspaceId: String): Result<Unit>
     suspend fun removeMember(workspaceId: String, targetUserId: String): Result<Unit>
     suspend fun refreshWorkspacesFromServer(): Result<Unit>
+
+    /** Wipes a whole data category of a space; owners and admins only. */
+    suspend fun purge(workspaceId: String, scope: io.alexis900.neolists.core.model.PurgeScope): Result<Int>
 }
 
 interface TaskRepository {

@@ -198,4 +198,18 @@
     <string name="settings_relative_dates">Relative dates</string>
     <string name="settings_relative_dates_summary">Show Today, Yesterday and Tomorrow instead of the date</string>
     <string name="settings_day_start">Day starts at</string>
+    <string name="settings_admin">Administration</string>
+    <string name="settings_admin_summary">Delete your own tasks, habits and lists</string>
+    <string name="settings_admin_intro">These actions only affect your profile: they delete what you created in each space. Items created by other members are never touched, and changes sync to your other devices.</string>
+    <string name="settings_admin_tasks">Delete my tasks</string>
+    <string name="settings_admin_habits">Delete my habits</string>
+    <string name="settings_admin_lists">Delete my lists</string>
+    <string name="settings_admin_tasks_lower">tasks</string>
+    <string name="settings_admin_habits_lower">habits, their records and reminders</string>
+    <string name="settings_admin_lists_lower">lists and their items</string>
+    <string name="settings_admin_confirm_title">Delete my data</string>
+    <string name="settings_admin_confirm_body">Delete all your %1$s in “%2$s”? Other members are not affected. This cannot be undone.</string>
+    <string name="settings_admin_confirm_action">Delete</string>
+    <string name="settings_admin_done">Deleted %1$d items</string>
+    <string name="settings_admin_failed">Could not delete your data</string>
 </resources>
