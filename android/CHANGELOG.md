@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.41.0
+
+### Changed
+
+- La configuración del **Menú de navegación** (orden, pestañas ocultas y contador de tareas) se
+  guarda por usuario y se sincroniza con la cuenta (`nav_tab_order`, `hidden_nav_tabs`,
+  `nav_task_badge`), igual que el tema o el inicio del día.
+
 ## 0.40.1
 
 ### Added

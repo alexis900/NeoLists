@@ -302,6 +302,16 @@ class SessionStore @Inject constructor(
             ?: emptySet()
     }
 
+    suspend fun getHiddenNavTabs(): Set<String> =
+        context.authDataStore.data.first()[keyHiddenNavTabs]
+            ?.split(',')
+            ?.filter { it in NAV_TABS }
+            ?.toSet()
+            ?: emptySet()
+
+    suspend fun getNavTabOrder(): List<String> =
+        normalizeNavOrder(context.authDataStore.data.first()[keyNavTabOrder])
+
     suspend fun setHiddenNavTabs(tabs: Set<String>) {
         context.authDataStore.edit { prefs ->
             prefs[keyHiddenNavTabs] = tabs.filter { it in NAV_TABS }.toSet().joinToString(",")

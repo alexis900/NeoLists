@@ -106,18 +106,22 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setHiddenNavTab(tab: String, hidden: Boolean) {
         sessionStore.setHiddenNavTab(tab, hidden)
+        pushBestEffort()
     }
 
     override suspend fun setHiddenNavTabs(tabs: Set<String>) {
         sessionStore.setHiddenNavTabs(tabs)
+        pushBestEffort()
     }
 
     override suspend fun setNavTaskBadge(enabled: Boolean) {
         sessionStore.setNavTaskBadge(enabled)
+        pushBestEffort()
     }
 
     override suspend fun setNavTabOrder(order: List<String>) {
         sessionStore.setNavTabOrder(order)
+        pushBestEffort()
     }
 
     override suspend fun setDayStartHour(hour: Int) {
@@ -142,6 +146,9 @@ class SettingsRepositoryImpl @Inject constructor(
         sessionStore.setTimeFormat(remote.timeFormat)
         sessionStore.setDateFormat(remote.dateFormat)
         sessionStore.setLanguage(remote.language)
+        sessionStore.setNavTabOrder(remote.navTabOrder.split(',').map { it.trim() })
+        sessionStore.setHiddenNavTabs(remote.hiddenNavTabs.split(',').map { it.trim() }.toSet())
+        sessionStore.setNavTaskBadge(remote.navTaskBadge)
     }
 
     private suspend fun pushBestEffort() {
@@ -162,7 +169,10 @@ class SettingsRepositoryImpl @Inject constructor(
                     language = sessionStore.getLanguage(),
                     accentColor = sessionStore.getAccentColor(),
                     relativeDates = sessionStore.getRelativeDates(),
-                    dayStartHour = sessionStore.getDayStartHour()
+                    dayStartHour = sessionStore.getDayStartHour(),
+                    navTabOrder = sessionStore.getNavTabOrder().joinToString(","),
+                    hiddenNavTabs = sessionStore.getHiddenNavTabs().joinToString(","),
+                    navTaskBadge = sessionStore.getNavTaskBadge()
                 )
             )
         }

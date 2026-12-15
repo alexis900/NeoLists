@@ -475,6 +475,9 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert_eq!(prefs["accent_color"], "coral");
     assert_eq!(prefs["relative_dates"], true);
     assert_eq!(prefs["day_start_hour"], 0);
+    assert_eq!(prefs["nav_tab_order"], "tasks,habits,lists,spaces");
+    assert_eq!(prefs["hidden_nav_tabs"], "");
+    assert_eq!(prefs["nav_task_badge"], true);
 
     let (s, prefs) = json_req(
         &app,
@@ -496,7 +499,10 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
             "language": "es",
             "accent_color": "blue",
             "relative_dates": false,
-            "day_start_hour": 4
+            "day_start_hour": 4,
+            "nav_tab_order": "spaces,lists,habits,tasks",
+            "hidden_nav_tabs": "lists,tasks",
+            "nav_task_badge": false
         })),
     )
     .await;
@@ -515,6 +521,9 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     assert_eq!(prefs["accent_color"], "blue");
     assert_eq!(prefs["relative_dates"], false);
     assert_eq!(prefs["day_start_hour"], 4);
+    assert_eq!(prefs["nav_tab_order"], "spaces,lists,habits,tasks");
+    assert_eq!(prefs["hidden_nav_tabs"], "tasks,lists");
+    assert_eq!(prefs["nav_task_badge"], false);
 
     let (s, _) = json_req(
         &app,
@@ -577,9 +586,32 @@ async fn full_couple_sync_isolation_and_conflict_flow() {
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 
+    let (s, _) = json_req(
+        &app,
+        Method::PUT,
+        "/v1/preferences",
+        Some(&alex_tok),
+        Some(json!({ "theme": "dark", "nav_tab_order": "tasks,tasks,lists,spaces" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let (s, _) = json_req(
+        &app,
+        Method::PUT,
+        "/v1/preferences",
+        Some(&alex_tok),
+        Some(json!({ "theme": "dark", "hidden_nav_tabs": "tasks,unknown" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
     let (s, sam_prefs) = json_req(&app, Method::GET, "/v1/preferences", Some(&sam_tok), None).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(sam_prefs["theme"], "system");
+    assert_eq!(sam_prefs["nav_tab_order"], "tasks,habits,lists,spaces");
+    assert_eq!(sam_prefs["hidden_nav_tabs"], "");
+    assert_eq!(sam_prefs["nav_task_badge"], true);
 
     let (s, _) = json_req(
         &app,
