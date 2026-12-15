@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Search
@@ -62,18 +64,26 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -427,6 +437,7 @@ internal fun TaskDetailSheet(
     onAddSubtask: (title: String) -> Unit,
     onToggleSubtask: (subtaskId: String) -> Unit,
     onDeleteSubtask: (subtaskId: String) -> Unit,
+    onReorderSubtasks: (List<String>) -> Unit,
     onDelete: () -> Unit
 ) {
     var title by remember(task.id) { mutableStateOf(task.title) }
@@ -447,6 +458,14 @@ internal fun TaskDetailSheet(
                 .toSet()
         )
     }
+    val subtaskItems = remember(task.id) { mutableStateListOf<Task>() }
+    LaunchedEffect(subtasks) {
+        subtaskItems.clear()
+        subtaskItems.addAll(subtasks)
+    }
+    val subtaskHeights = remember(task.id) { mutableStateMapOf<String, Int>() }
+    var draggingSubtaskId by remember(task.id) { mutableStateOf<String?>(null) }
+    var subtaskDragOffset by remember(task.id) { mutableFloatStateOf(0f) }
     val locationValid = Validation.validateTaskLocation(locationName).isSuccess
     val attachmentValid = Validation.validateTaskAttachment(attachmentUrl).isSuccess
 
@@ -588,38 +607,113 @@ internal fun TaskDetailSheet(
                 text = stringResource(R.string.task_subtasks_label),
                 style = MaterialTheme.typography.titleSmall
             )
-            if (subtasks.isEmpty()) {
+            if (subtaskItems.isEmpty()) {
                 Text(
                     text = stringResource(R.string.task_subtasks_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                subtasks.forEach { subtask ->
+                subtaskItems.forEach { subtask ->
                     val done = subtask.status == TaskStatus.COMPLETED
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                    val isDragging = draggingSubtaskId == subtask.id
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { subtaskHeights[subtask.id] = it.height }
+                            .graphicsLayer {
+                                translationY = if (isDragging) subtaskDragOffset else 0f
+                            }
+                            .zIndex(if (isDragging) 1f else 0f)
                     ) {
-                        Checkbox(
-                            checked = done,
-                            onCheckedChange = { onToggleSubtask(subtask.id) }
-                        )
-                        Text(
-                            text = subtask.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            textDecoration = if (done) {
-                                TextDecoration.LineThrough
-                            } else {
-                                TextDecoration.None
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = { pendingSubtaskDelete = subtask }) {
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = stringResource(R.string.task_subtask_delete_cd)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = done,
+                                onCheckedChange = { onToggleSubtask(subtask.id) }
                             )
+                            Text(
+                                text = subtask.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                textDecoration = if (done) {
+                                    TextDecoration.LineThrough
+                                } else {
+                                    TextDecoration.None
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (subtaskItems.size > 1) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .pointerInput(subtask.id, subtaskItems.size) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = {
+                                                    draggingSubtaskId = subtask.id
+                                                    subtaskDragOffset = 0f
+                                                },
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    subtaskDragOffset += amount.y
+                                                    val currentIndex = subtaskItems
+                                                        .indexOfFirst { it.id == subtask.id }
+                                                    if (currentIndex != -1) {
+                                                        val height = (subtaskHeights[subtask.id] ?: 1)
+                                                            .toFloat()
+                                                            .coerceAtLeast(1f)
+                                                        if (
+                                                            subtaskDragOffset > height / 2 &&
+                                                            currentIndex < subtaskItems.lastIndex
+                                                        ) {
+                                                            val moved = subtaskItems
+                                                                .removeAt(currentIndex)
+                                                            subtaskItems.add(currentIndex + 1, moved)
+                                                            subtaskDragOffset -= height
+                                                        } else if (
+                                                            subtaskDragOffset < -height / 2 &&
+                                                            currentIndex > 0
+                                                        ) {
+                                                            val moved = subtaskItems
+                                                                .removeAt(currentIndex)
+                                                            subtaskItems.add(currentIndex - 1, moved)
+                                                            subtaskDragOffset += height
+                                                        }
+                                                    }
+                                                },
+                                                onDragEnd = {
+                                                    draggingSubtaskId = null
+                                                    subtaskDragOffset = 0f
+                                                    onReorderSubtasks(
+                                                        subtaskItems.map { it.id }
+                                                    )
+                                                },
+                                                onDragCancel = {
+                                                    draggingSubtaskId = null
+                                                    subtaskDragOffset = 0f
+                                                }
+                                            )
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DragHandle,
+                                        contentDescription = stringResource(
+                                            R.string.task_subtask_reorder_cd
+                                        ),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { pendingSubtaskDelete = subtask }) {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = stringResource(
+                                        R.string.task_subtask_delete_cd
+                                    )
+                                )
+                            }
                         }
                     }
                 }

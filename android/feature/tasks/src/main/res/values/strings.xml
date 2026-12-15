@@ -83,6 +83,7 @@
     <string name="task_subtasks_progress">%1$d of %2$d subtasks</string>
     <string name="task_subtask_placeholder">New subtask</string>
     <string name="task_subtask_add">Add subtask</string>
+    <string name="task_subtask_reorder_cd">Hold to reorder subtask</string>
     <string name="task_subtask_delete_cd">Delete subtask</string>
     <string name="task_subtask_delete_title">Delete subtask?</string>
     <string name="task_subtask_delete_body">“%1$s” will be removed.</string>
