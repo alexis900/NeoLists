@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.39.1
+
+### Fixed
+
+- Al reiniciar o actualizar la app se perdía el estado del interruptor **Aceptar CAs instaladas por
+  el usuario** hasta volver a tocarlo, provocando errores de sincronización TLS con la CA interna.
+  La preferencia persistida se aplica ahora en cada petición.
+
 ## 0.39.0
 
 ### Added
