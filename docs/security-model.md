@@ -76,8 +76,9 @@ PostgreSQL; protege la BD, no la aplicación). Ver riesgos residuales.
 
 ## Base de datos y despliegue
 
-- Rol de aplicación `neolist` sin `SUPERUSER` ni `CREATEROLE` (script de init en `backend/init/` y
-  `ALTER ROLE` manual en volúmenes existentes); contraseña por `POSTGRES_PASSWORD`, no hardcodeada.
+- Rol de aplicación `neolist_app` (`LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE`) dueño de la base y
+  del esquema, creado por `backend/init/01-app-role.sh`; el bootstrap `neolist` no lo usa la app.
+  Contraseñas por `POSTGRES_PASSWORD`/`NEOLIST_APP_PASSWORD`, no hardcodeadas.
 - El contenedor de la app corre como UID 10001 sin capacidades y con `no-new-privileges`; el proceso
   de build usa `cargo build --release --locked`.
 - El puerto del compose se publica en `NEOLIST_BIND_IP` (por defecto `127.0.0.1`); en el homelab se

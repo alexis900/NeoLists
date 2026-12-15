@@ -6,6 +6,7 @@ services:
       POSTGRES_DB: neolist
       POSTGRES_USER: neolist
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in backend/.env}
+      NEOLIST_APP_PASSWORD: ${NEOLIST_APP_PASSWORD:?set NEOLIST_APP_PASSWORD in backend/.env}
     volumes:
       - neolist_pg_data:/var/lib/postgresql/data
       - ./init:/docker-entrypoint-initdb.d:ro
@@ -35,7 +36,7 @@ services:
       - ALL
     environment:
       NEOLIST_BIND_ADDR: 0.0.0.0:8080
-      NEOLIST_DATABASE_URL: postgres://neolist:${POSTGRES_PASSWORD}@postgres:5432/neolist
+      NEOLIST_DATABASE_URL: postgres://neolist_app:${NEOLIST_APP_PASSWORD}@postgres:5432/neolist
       NEOLIST_JWT_SECRET: ${NEOLIST_JWT_SECRET:-}
       NEOLIST_TRUSTED_PROXIES: ${NEOLIST_TRUSTED_PROXIES:-}
       NEOLIST_REGISTRATION_MODE: ${NEOLIST_REGISTRATION_MODE:-open}

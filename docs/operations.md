@@ -29,7 +29,8 @@ Requisitos: Docker con Compose (PostgreSQL 16 lo levanta el propio compose) y un
    NEOLIST_CA_CERT_FILE=/run/secrets/homelab_ca
    NEOLIST_CA_CERT_PATH=/home/amartinper/cert_generator/myCA/ca.crt
    NEOLIST_ADMIN_TOKEN=<32+ bytes aleatorios>   # habilita /admin
-   POSTGRES_PASSWORD=<contraseña aleatoria de la BD>
+   POSTGRES_PASSWORD=<contraseña aleatoria del admin de la BD>
+   NEOLIST_APP_PASSWORD=<contraseña aleatoria del rol de la app>
    NEOLIST_BIND_IP=10.0.1.10                    # 127.0.0.1 si no hay proxy en otro contenedor
    NEOLIST_TRUSTED_PROXIES=172.19.0.0/16,127.0.0.1/32
    NEOLIST_METRICS_TOKEN=<opcional; sin él /metrics da 404>
@@ -42,8 +43,11 @@ Requisitos: Docker con Compose (PostgreSQL 16 lo levanta el propio compose) y un
    `https://10.0.1.10/neolist/admin`) y usa una cookie `HttpOnly`/`Secure`/`SameSite=Strict` de 12 h.
    `NEOLIST_TRUSTED_PROXIES` debe contener solo la red del proxy (Caddy); si se deja vacío se ignora
    `X-Forwarded-For` y todos los clientes comparten la IP del proxy. El contenedor de la app corre
-   como usuario no root y el de PostgreSQL aplica `NOSUPERUSER`/`NOCREATEROLE` al rol `neolist`
-   (en volúmenes existentes: `ALTER ROLE neolist NOSUPERUSER NOCREATEROLE;`).
+   como usuario no root y PostgreSQL crea `neolist_app` (`LOGIN NOSUPERUSER NOCREATEDB
+   NOCREATEROLE`) dueño de la base y del esquema; solo `neolist` (bootstrap del contenedor, sin
+   uso por la app) conserva el rol de administración. En volúmenes existentes hay que crear
+   `neolist_app`, transferirle la base/esquema/tablas/secuencias y cambiar la URL de la app a
+   `postgres://neolist_app:<NEOLIST_APP_PASSWORD>@postgres:5432/neolist`.
 
 2. Arrancar; las migraciones se aplican solas al inicio:
 
@@ -90,7 +94,8 @@ Variables de operación:
 | Variable | Por defecto | Efecto |
 |---|---|---|
 | `NEOLIST_TOMBSTONE_RETENTION_DAYS` | 90 | Días que se conservan los borrados antes de compactar |
-| `POSTGRES_PASSWORD` | — | Obligatoria en `backend/.env`; contraseña del rol `neolist` |
+| `POSTGRES_PASSWORD` | — | Obligatoria en `backend/.env`; contraseña del rol bootstrap `neolist` |
+| `NEOLIST_APP_PASSWORD` | — | Obligatoria en `backend/.env`; contraseña del rol de aplicación `neolist_app` |
 | `NEOLIST_BIND_IP` | `127.0.0.1` | Interfaz del host donde se publica el puerto; usar la LAN solo detrás de Caddy/firewall |
 | `NEOLIST_TRUSTED_PROXIES` | vacío | Redes CIDR cuyo `X-Forwarded-For` se acepta (p. ej. red de Caddy) |
 | `NEOLIST_ADMIN_TOKEN` (o `_FILE`) | vacío | Secreto del panel web `/admin`; vacío lo desactiva |
