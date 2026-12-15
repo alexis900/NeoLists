@@ -6,9 +6,9 @@ la fuente de verdad del diseño y del contrato: cuando cambia la API se actualiz
 del backend, `docs/api-contract.md` y los DTOs de red de Android.
 
 Repositorio: <https://github.com/alexis900/NeoLists> (privado). La app muestra la versión, el commit
-de build y la versión del servidor desde `/v1/meta` en **Spaces → About**. La inyección del commit
-usa `GIT_COMMIT`/`-PgitCommit`; al compilar desde una copia sin `.git` (por ejemplo el homelab), pasa
-`GIT_COMMIT=$(git rev-parse --short=12 HEAD)`.
+de build y la versión del servidor desde `/v1/meta` en **Spaces → About**. El commit se resuelve
+automáticamente desde la metadata de `.git` (también en worktrees); `GIT_COMMIT` o `-PgitCommit`
+solo son overrides para copias sin `.git` (por ejemplo el homelab).
 
 ## Estructura
 

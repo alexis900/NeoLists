@@ -8,14 +8,79 @@ plugins {
 }
 
 /**
- * Commit shown in the About card. Priority: GIT_COMMIT env, -PgitCommit,
- * then the local git checkout. Falls back to "unknown" outside a repository.
+ * Commit shown in the About card. Priority: -PgitCommit/GIT_COMMIT override,
+ * local .git metadata (including worktrees), then the git CLI.
+ * Falls back to "unknown" outside a repository.
  */
+fun gitDirOf(dotGit: File): File {
+    if (dotGit.isDirectory) return dotGit
+    val path = dotGit.readText().lineSequence()
+        .firstOrNull { it.startsWith("gitdir:") }
+        ?.substringAfter("gitdir:")
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?: return dotGit
+    val target = File(path)
+    return if (target.isAbsolute) target else File(dotGit.parentFile, path)
+}
+
+fun commitFromGitMetadata(): String? {
+    var dir: File? = rootProject.projectDir
+    var dotGit: File? = null
+    while (dir != null && dotGit == null) {
+        val candidate = File(dir, ".git")
+        if (candidate.exists()) dotGit = candidate
+        dir = dir.parentFile
+    }
+    if (dotGit == null) return null
+    val gitDir = gitDirOf(dotGit)
+    val commonDir = runCatching {
+        val common = File(gitDir, "commondir")
+        if (!common.isFile) {
+            gitDir
+        } else {
+            val path = common.readText().trim()
+            val target = File(path)
+            if (target.isAbsolute) target else File(gitDir, path)
+        }
+    }.getOrDefault(gitDir)
+    val head = runCatching { File(gitDir, "HEAD").readText().trim() }.getOrNull()
+        ?: return null
+    val rawHash = if (head.startsWith("ref:")) {
+        val ref = head.substringAfter("ref:").trim()
+        val loose = File(commonDir, ref)
+        if (loose.isFile) {
+            loose.readText().trim()
+        } else {
+            val packed = File(commonDir, "packed-refs")
+            if (!packed.isFile) {
+                null
+            } else {
+                packed.readLines()
+                    .firstOrNull { line ->
+                        !line.startsWith("#") &&
+                            !line.startsWith("^") &&
+                            line.substringAfter(' ', "").trim() == ref
+                    }
+                    ?.substringBefore(' ')
+                    ?.trim()
+            }
+        }
+    } else {
+        head
+    }
+    return rawHash
+        ?.takeIf { hash -> hash.length >= 7 && hash.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' } }
+        ?.take(12)
+}
+
 fun resolveGitCommit(): String {
     listOf(
-        providers.environmentVariable("GIT_COMMIT").orNull,
-        providers.gradleProperty("gitCommit").orNull
+        providers.gradleProperty("gitCommit").orNull,
+        providers.environmentVariable("GIT_COMMIT").orNull
     ).firstOrNull { !it.isNullOrBlank() }?.let { return it.trim().take(12) }
+
+    commitFromGitMetadata()?.let { return it }
 
     return runCatching {
         val process = ProcessBuilder("git", "rev-parse", "--short=12", "HEAD")
@@ -47,8 +112,8 @@ android {
         applicationId = "io.alexis900.neolists"
         minSdk = 26
         targetSdk = 37
-        versionCode = 78
-        versionName = "0.44.0"
+        versionCode = 79
+        versionName = "0.45.0"
         buildConfigField("String", "GIT_COMMIT", "\"${resolveGitCommit()}\"")
     }
 
