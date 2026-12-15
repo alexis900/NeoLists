@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.os.LocaleListCompat
 import androidx.compose.ui.res.stringResource
@@ -65,9 +68,11 @@ import io.alexis900.neolists.core.domain.AuthRepository
 import io.alexis900.neolists.core.domain.PreferencesRepository
 import io.alexis900.neolists.core.domain.SettingsRepository
 import io.alexis900.neolists.core.domain.SyncRepository
+import io.alexis900.neolists.core.domain.TaskRepository
 import io.alexis900.neolists.core.model.AppLanguage
 import io.alexis900.neolists.core.model.DateFormat
 import io.alexis900.neolists.core.model.DefaultTaskView
+import io.alexis900.neolists.core.model.TaskStatus
 import io.alexis900.neolists.core.model.TimeFormat
 import io.alexis900.neolists.core.model.UserSession
 import io.alexis900.neolists.core.model.WeekStart
@@ -84,6 +89,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -107,6 +113,7 @@ class MainViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     private val settingsRepository: SettingsRepository,
     private val syncRepository: SyncRepository,
+    private val taskRepository: TaskRepository,
     private val syncEvents: SyncEventsClient
 ) : ViewModel() {
     val rootState: StateFlow<AppRootState> = combine(
@@ -219,6 +226,16 @@ class MainViewModel @Inject constructor(
     val oledBlack: StateFlow<Boolean> = settingsRepository.oledBlackFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val hiddenNavTabs: StateFlow<Set<String>> = settingsRepository.hiddenNavTabsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    val navTaskBadge: StateFlow<Boolean> = settingsRepository.navTaskBadgeFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val openTaskCount: StateFlow<Int> = taskRepository.observeOpenTasks(null)
+        .map { tasks -> tasks.count { it.status == TaskStatus.OPEN && it.parentTaskId == null } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     val relativeDates: StateFlow<Boolean> = preferencesRepository.relativeDatesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
@@ -242,6 +259,22 @@ class MainViewModel @Inject constructor(
 
     fun setOledBlack(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setOledBlack(enabled) }
+    }
+
+    fun setHiddenNavTab(tab: String, hidden: Boolean) {
+        viewModelScope.launch { settingsRepository.setHiddenNavTab(tab, hidden) }
+    }
+
+    fun setAllNavTabsHidden(hidden: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setHiddenNavTabs(
+                if (hidden) setOf("tasks", "habits", "lists", "spaces") else emptySet()
+            )
+        }
+    }
+
+    fun setNavTaskBadge(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setNavTaskBadge(enabled) }
     }
 
     fun setRelativeDates(enabled: Boolean) {
@@ -512,6 +545,9 @@ private fun NeoListRoot(
     val wifiOnlySync by viewModel.wifiOnlySync.collectAsStateWithLifecycle()
     val textScale by viewModel.textScale.collectAsStateWithLifecycle()
     val oledBlack by viewModel.oledBlack.collectAsStateWithLifecycle()
+    val hiddenNavTabs by viewModel.hiddenNavTabs.collectAsStateWithLifecycle()
+    val navTaskBadge by viewModel.navTaskBadge.collectAsStateWithLifecycle()
+    val openTaskCount by viewModel.openTaskCount.collectAsStateWithLifecycle()
     val relativeDates by viewModel.relativeDates.collectAsStateWithLifecycle()
     val dayStartHour by viewModel.dayStartHour.collectAsStateWithLifecycle()
     val trustUserCa by viewModel.trustUserCa.collectAsStateWithLifecycle()
@@ -637,6 +673,12 @@ private fun NeoListRoot(
                 onTextScaleChange = viewModel::setTextScale,
                 oledBlack = oledBlack,
                 onOledBlackChange = viewModel::setOledBlack,
+                hiddenNavTabs = hiddenNavTabs,
+                onNavTabHiddenChange = viewModel::setHiddenNavTab,
+                onAllNavTabsHiddenChange = viewModel::setAllNavTabsHidden,
+                navTaskBadge = navTaskBadge,
+                onNavTaskBadgeChange = viewModel::setNavTaskBadge,
+                openTaskCount = openTaskCount,
                 relativeDates = relativeDates,
                 onRelativeDatesChange = viewModel::setRelativeDates,
                 dayStartHour = dayStartHour,
@@ -685,6 +727,18 @@ private fun NeoListRoot(
     }
 }
 
+private enum class HomeTab(
+    val key: String,
+    val labelRes: Int,
+    val icon: ImageVector
+) {
+    TASKS("tasks", R.string.tab_tasks, Icons.Rounded.Checklist),
+    HABITS("habits", R.string.tab_habits, Icons.Rounded.Repeat),
+    LISTS("lists", R.string.tab_lists, Icons.Rounded.FormatListBulleted),
+    SPACES("spaces", R.string.tab_spaces, Icons.Rounded.GroupWork),
+    SETTINGS("settings", R.string.tab_settings, Icons.Rounded.Settings)
+}
+
 @Composable
 private fun HomeScaffold(
     quickAddRequest: Int,
@@ -715,6 +769,12 @@ private fun HomeScaffold(
     onTextScaleChange: (String) -> Unit,
     oledBlack: Boolean,
     onOledBlackChange: (Boolean) -> Unit,
+    hiddenNavTabs: Set<String>,
+    onNavTabHiddenChange: (String, Boolean) -> Unit,
+    onAllNavTabsHiddenChange: (Boolean) -> Unit,
+    navTaskBadge: Boolean,
+    onNavTaskBadgeChange: (Boolean) -> Unit,
+    openTaskCount: Int,
     relativeDates: Boolean,
     onRelativeDatesChange: (Boolean) -> Unit,
     dayStartHour: Int,
@@ -735,70 +795,51 @@ private fun HomeScaffold(
     onDisableBiometric: () -> Unit,
     onLockNow: () -> Unit,
 ) {
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var selectedTabKey by rememberSaveable { mutableStateOf(HomeTab.TASKS.key) }
+    val visibleTabs = HomeTab.entries.filter {
+        it == HomeTab.SETTINGS || it.key !in hiddenNavTabs
+    }
+    val selectedTab = visibleTabs.firstOrNull { it.key == selectedTabKey } ?: visibleTabs.first()
 
     LaunchedEffect(quickAddRequest) {
-        if (quickAddRequest > 0) selectedTab = 0
+        if (quickAddRequest > 0 && HomeTab.TASKS.key !in hiddenNavTabs) {
+            selectedTabKey = HomeTab.TASKS.key
+        }
     }
 
     Scaffold(
         bottomBar = {
             NavigationBar {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = {
-                        Icon(
-                            Icons.Rounded.Checklist,
-                            contentDescription = stringResource(R.string.tab_tasks)
-                        )
-                    },
-                    label = { Text(stringResource(R.string.tab_tasks)) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = {
-                        Icon(
-                            Icons.Rounded.Repeat,
-                            contentDescription = stringResource(R.string.tab_habits)
-                        )
-                    },
-                    label = { Text(stringResource(R.string.tab_habits)) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = {
-                        Icon(
-                            Icons.Rounded.FormatListBulleted,
-                            contentDescription = stringResource(R.string.tab_lists)
-                        )
-                    },
-                    label = { Text(stringResource(R.string.tab_lists)) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
-                    icon = {
-                        Icon(
-                            Icons.Rounded.GroupWork,
-                            contentDescription = stringResource(R.string.tab_spaces)
-                        )
-                    },
-                    label = { Text(stringResource(R.string.tab_spaces)) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 4,
-                    onClick = { selectedTab = 4 },
-                    icon = {
-                        Icon(
-                            Icons.Rounded.Settings,
-                            contentDescription = stringResource(R.string.tab_settings)
-                        )
-                    },
-                    label = { Text(stringResource(R.string.tab_settings)) }
-                )
+                visibleTabs.forEach { tab ->
+                    NavigationBarItem(
+                        selected = selectedTab == tab,
+                        onClick = { selectedTabKey = tab.key },
+                        icon = {
+                            if (tab == HomeTab.TASKS && navTaskBadge && openTaskCount > 0) {
+                                BadgedBox(
+                                    badge = {
+                                        Badge {
+                                            Text(
+                                                if (openTaskCount > 99) "99+" else openTaskCount.toString()
+                                            )
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        tab.icon,
+                                        contentDescription = stringResource(tab.labelRes)
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    tab.icon,
+                                    contentDescription = stringResource(tab.labelRes)
+                                )
+                            }
+                        },
+                        label = { Text(stringResource(tab.labelRes)) }
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -808,11 +849,11 @@ private fun HomeScaffold(
                 .padding(innerPadding)
         ) {
             when (selectedTab) {
-                0 -> TasksScreen(quickAddRequest = quickAddRequest)
-                1 -> io.alexis900.neolists.feature.habits.HabitsScreen()
-                2 -> ListsScreen()
-                3 -> WorkspacesScreen()
-                else -> SettingsScreen(
+                HomeTab.TASKS -> TasksScreen(quickAddRequest = quickAddRequest)
+                HomeTab.HABITS -> io.alexis900.neolists.feature.habits.HabitsScreen()
+                HomeTab.LISTS -> ListsScreen()
+                HomeTab.SPACES -> WorkspacesScreen()
+                HomeTab.SETTINGS -> SettingsScreen(
                     appVersion = BuildConfig.VERSION_NAME,
                     appCommit = BuildConfig.GIT_COMMIT,
                     biometricEnabled = biometricEnabled,
@@ -842,6 +883,11 @@ private fun HomeScaffold(
                     onTextScaleChange = onTextScaleChange,
                     oledBlack = oledBlack,
                     onOledBlackChange = onOledBlackChange,
+                    hiddenNavTabs = hiddenNavTabs,
+                    onNavTabHiddenChange = onNavTabHiddenChange,
+                    onAllNavTabsHiddenChange = onAllNavTabsHiddenChange,
+                    navTaskBadge = navTaskBadge,
+                    onNavTaskBadgeChange = onNavTaskBadgeChange,
                     relativeDates = relativeDates,
                     onRelativeDatesChange = onRelativeDatesChange,
                     dayStartHour = dayStartHour,

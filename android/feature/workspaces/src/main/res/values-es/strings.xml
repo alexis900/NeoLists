@@ -220,4 +220,16 @@
     <string name="settings_section_system">Sistema</string>
     <string name="settings_oled_title">Negro OLED</string>
     <string name="settings_oled_body">Fondo negro puro con el tema oscuro para ahorrar batería en pantallas OLED.</string>
+    <string name="settings_navigation">Menú de navegación</string>
+    <string name="settings_navigation_summary">Contador de tareas y pestañas visibles</string>
+    <string name="settings_nav_badge_title">Mostrar contador de tareas</string>
+    <string name="settings_nav_badge_body">Visible en el menú de navegación</string>
+    <string name="settings_nav_items">Elementos del menú</string>
+    <string name="settings_nav_hide_all">Ocultar todos</string>
+    <string name="settings_nav_show_all">Mostrar todos</string>
+    <string name="settings_nav_note">Ajustes permanece siempre visible en la barra de navegación. Los elementos desactivados se ocultan de la barra.</string>
+    <string name="settings_nav_tab_tasks">Buzón</string>
+    <string name="settings_nav_tab_habits">Hábitos</string>
+    <string name="settings_nav_tab_lists">Listas</string>
+    <string name="settings_nav_tab_spaces">Espacios</string>
 </resources>

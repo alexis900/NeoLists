@@ -90,6 +90,8 @@ class SessionStore @Inject constructor(
     private val keyDayStartHour = intPreferencesKey("day_start_hour_v1")
     private val keyTrustUserCas = booleanPreferencesKey("trust_user_cas_v1")
     private val keyOledBlack = booleanPreferencesKey("oled_black_v1")
+    private val keyHiddenNavTabs = stringPreferencesKey("hidden_nav_tabs_v1")
+    private val keyNavTaskBadge = booleanPreferencesKey("nav_task_badge_v1")
 
     /** Session decrypted after BiometricPrompt.CryptoObject in this process. */
     private val unlockedSession = MutableStateFlow<StoredSession?>(null)
@@ -288,6 +290,45 @@ class SessionStore @Inject constructor(
 
     suspend fun setWifiOnlySync(enabled: Boolean) {
         context.authDataStore.edit { prefs -> prefs[keyWifiOnlySync] = enabled }
+    }
+
+    /** Device-local hidden bottom navigation tabs ("tasks", "habits", "lists", "spaces"). */
+    val hiddenNavTabsFlow: Flow<Set<String>> = context.authDataStore.data.map { prefs ->
+        prefs[keyHiddenNavTabs]
+            ?.split(',')
+            ?.filter { it in NAV_TABS }
+            ?.toSet()
+            ?: emptySet()
+    }
+
+    suspend fun setHiddenNavTabs(tabs: Set<String>) {
+        context.authDataStore.edit { prefs ->
+            prefs[keyHiddenNavTabs] = tabs.filter { it in NAV_TABS }.toSet().joinToString(",")
+        }
+    }
+
+    suspend fun setHiddenNavTab(tab: String, hidden: Boolean) {
+        if (tab !in NAV_TABS) return
+        context.authDataStore.edit { prefs ->
+            val current = prefs[keyHiddenNavTabs]
+                ?.split(',')
+                ?.filter { it in NAV_TABS }
+                ?.toSet()
+                ?: emptySet()
+            val updated = if (hidden) current + tab else current - tab
+            prefs[keyHiddenNavTabs] = updated.joinToString(",")
+        }
+    }
+
+    val navTaskBadgeFlow: Flow<Boolean> = context.authDataStore.data.map { prefs ->
+        prefs[keyNavTaskBadge] ?: true
+    }
+
+    suspend fun getNavTaskBadge(): Boolean =
+        context.authDataStore.data.first()[keyNavTaskBadge] ?: true
+
+    suspend fun setNavTaskBadge(enabled: Boolean) {
+        context.authDataStore.edit { prefs -> prefs[keyNavTaskBadge] = enabled }
     }
 
     /** Device-local pure black background when using the dark theme. */
@@ -558,6 +599,7 @@ class SessionStore @Inject constructor(
         val REMINDER_REPEAT_OPTIONS = listOf(0, 30, 60, 120, 240, 480)
 
         private val AAD = "neolist-session-v1".toByteArray(Charsets.UTF_8)
+        private val NAV_TABS = setOf("tasks", "habits", "lists", "spaces")
     }
 }
 
