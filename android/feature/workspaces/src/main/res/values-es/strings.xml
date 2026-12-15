@@ -212,4 +212,6 @@
     <string name="settings_admin_confirm_action">Borrar</string>
     <string name="settings_admin_done">Borrados %1$d elementos</string>
     <string name="settings_admin_failed">No se pudieron borrar tus datos</string>
+    <string name="settings_trust_user_ca">Aceptar CAs instaladas por el usuario</string>
+    <string name="settings_trust_user_ca_body">Permite la CA interna de un servidor local (homelab). Desactívalo si el servidor usa un certificado público.</string>
 </resources>

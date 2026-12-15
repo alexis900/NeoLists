@@ -18,6 +18,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +42,8 @@ import io.alexis900.neolists.core.designsystem.components.ProfileAvatar
 @Composable
 internal fun AccountSection(
     state: WorkspacesUiState,
+    trustUserCa: Boolean,
+    onTrustUserCaChange: (Boolean) -> Unit,
     onChangeServer: (String, (String?) -> Unit) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
@@ -115,6 +118,24 @@ internal fun AccountSection(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_trust_user_ca),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_trust_user_ca_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = trustUserCa, onCheckedChange = onTrustUserCaChange)
+                    }
                 }
             }
         }
