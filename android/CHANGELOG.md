@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.32.1
+
+### Fixed
+
+- Cambiar el inicio del día (o el acento y las fechas relativas desde otras pantallas) ya se envía
+  en el PUT de preferencias; antes el servidor conservaba el valor anterior y podía revertirlo en el
+  siguiente refresco.
+
 ## 0.32.0
 
 ### Added
