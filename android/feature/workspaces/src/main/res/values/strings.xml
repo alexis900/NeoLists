@@ -197,4 +197,5 @@
     <string name="settings_text_size_large">Large</string>
     <string name="settings_relative_dates">Relative dates</string>
     <string name="settings_relative_dates_summary">Show Today, Yesterday and Tomorrow instead of the date</string>
+    <string name="settings_day_start">Day starts at</string>
 </resources>

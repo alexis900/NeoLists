@@ -358,7 +358,12 @@ internal fun DueDateControls(
 private fun DueDateLabel(dueAtMillis: Long) {
     val zone = remember { ZoneId.systemDefault() }
     val formats = LocalUserFormats.current
-    val status = DueDates.status(dueAtMillis, System.currentTimeMillis(), zone)
+    val status = DueDates.status(
+        dueAtMillis,
+        System.currentTimeMillis(),
+        zone,
+        formats.dayStartHour
+    )
     val dateText = remember(dueAtMillis, zone, formats.dateFormat) {
         val pattern = if (formats.dateFormat == DateFormat.DMY) "d MMM" else "MMM d"
         Instant.ofEpochMilli(dueAtMillis)

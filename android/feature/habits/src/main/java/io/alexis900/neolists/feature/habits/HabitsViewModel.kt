@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.alexis900.neolists.core.domain.AuthRepository
 import io.alexis900.neolists.core.domain.HabitTrackerRepository
+import io.alexis900.neolists.core.domain.SettingsRepository
 import io.alexis900.neolists.core.domain.SyncRepository
 import io.alexis900.neolists.core.domain.WorkspaceRepository
 import io.alexis900.neolists.core.model.Habit
@@ -14,6 +15,7 @@ import io.alexis900.neolists.core.model.HabitDraft
 import io.alexis900.neolists.core.model.HabitKind
 import io.alexis900.neolists.core.model.HabitReminder
 import io.alexis900.neolists.core.model.HabitStatus
+import io.alexis900.neolists.core.model.DayBoundary
 import io.alexis900.neolists.core.model.HabitSchedule
 import io.alexis900.neolists.core.model.SyncSummary
 import io.alexis900.neolists.core.model.Workspace
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 import javax.inject.Inject
 
 /** Which window the cards are showing. */
@@ -85,7 +88,8 @@ data class HabitDetailState(
     val memberNames: Map<String, String>,
     val canManage: Boolean,
     val reminder: HabitReminder?,
-    val stats: HabitStats
+    val stats: HabitStats,
+    val today: LocalDate
 )
 
 data class HabitsUiState(
@@ -100,6 +104,7 @@ data class HabitsUiState(
     val myUserId: String? = null,
     val selected: HabitDetailState? = null,
     val showArchived: Boolean = false,
+    val today: LocalDate = LocalDate.now(),
     val loading: Boolean = true
 )
 
@@ -109,13 +114,24 @@ class HabitsViewModel @Inject constructor(
     private val habitRepository: HabitTrackerRepository,
     private val workspaceRepository: WorkspaceRepository,
     private val syncRepository: SyncRepository,
+    private val settingsRepository: SettingsRepository,
     authRepository: AuthRepository
 ) : ViewModel() {
     private val period = MutableStateFlow(HabitPeriod.DAY)
     private val showArchived = MutableStateFlow(false)
     private val mode = MutableStateFlow(HabitScreenMode.TODAY)
-    private val viewSettings = combine(period, showArchived, mode) { period, archived, mode ->
-        Triple(period, archived, mode)
+    private val dayStartHour = MutableStateFlow(0)
+    private val viewSettings = combine(
+        period,
+        showArchived,
+        mode,
+        dayStartHour
+    ) { period, archived, mode, dayStart -> ViewSettings(period, archived, mode, dayStart) }
+
+    init {
+        viewModelScope.launch {
+            settingsRepository.dayStartHourFlow.collect { hour -> dayStartHour.value = hour }
+        }
     }
     private val selectedHabitId = MutableStateFlow<String?>(null)
     /** The selection plus the reminder of the open habit, if any. */
@@ -126,15 +142,20 @@ class HabitsViewModel @Inject constructor(
             habitRepository.observeReminder(id).map { reminder -> id to reminder }
         }
     }
-    private val today = LocalDate.now()
+    /** Physical day used only to size the pull window. */
+    private val historyEnd: LocalDate = LocalDate.now()
+
     /** Enough history for the streak without loading everything ever recorded. */
-    private val historyStart = today.minusDays(365)
+    private val historyStart = historyEnd.minusDays(365)
+
+    private fun logicalToday(): LocalDate =
+        DayBoundary.today(LocalDateTime.now(), dayStartHour.value)
 
     val uiState: StateFlow<HabitsUiState> = combine(
         combine(
             habitRepository.observeAllHabits(),
             habitRepository.observeAllCategories(),
-            habitRepository.observeCompletionsBetween(historyStart, today)
+            habitRepository.observeCompletionsBetween(historyStart, historyEnd)
         ) { habits, categories, completions -> Triple(habits, categories, completions) },
         combine(
             workspaceRepository.observeWorkspaces(),
@@ -146,13 +167,14 @@ class HabitsViewModel @Inject constructor(
         authRepository.sessionFlow
     ) { habitsData, spaceData, settings, selected, session ->
         val (selectedPeriod, archivedVisible, selectedMode) = settings
+        val today = DayBoundary.today(LocalDateTime.now(), settings.dayStartHour)
         val (habits, categories, completions) = habitsData
         val (workspaces, members, syncSummary) = spaceData
         val myId = session?.userId
         val (selectedId, selectedReminder) = selected
         val rows = habits
             .map { habit ->
-                rowOf(habit, categories, completions, myId, selectedPeriod)
+                rowOf(habit, categories, completions, myId, selectedPeriod, today)
             }
             .sortedWith(compareBy({ it.categoryName ?: "" }, { it.habit.name.lowercase() }))
         HabitsUiState(
@@ -162,6 +184,7 @@ class HabitsViewModel @Inject constructor(
             syncSummary = syncSummary,
             period = selectedPeriod,
             mode = selectedMode,
+            today = today,
             todayDone = rows.count { it.dueToday && it.doneToday },
             todayTotal = rows.count { it.dueToday },
             showArchived = archivedVisible,
@@ -175,7 +198,8 @@ class HabitsViewModel @Inject constructor(
                         workspaces,
                         myId,
                         selectedReminder,
-                        selectedPeriod
+                        selectedPeriod,
+                        today
                     )
                 }
             },
@@ -203,7 +227,7 @@ class HabitsViewModel @Inject constructor(
                 (HabitSchedule.dailyTarget(row.habit) - row.myToday).coerceAtLeast(1)
             else -> 1
         }
-        record(row.habit, amount, LocalDate.now())
+        record(row.habit, amount, logicalToday())
     }
 
     fun openHabit(habitId: String) {
@@ -293,7 +317,8 @@ class HabitsViewModel @Inject constructor(
         categories: List<HabitCategory>,
         completions: List<HabitCompletion>,
         myId: String?,
-        period: HabitPeriod
+        period: HabitPeriod,
+        today: LocalDate
     ): HabitRow {
         val from = today.minusDays(period.days - 1)
         val mine = completions.filter { it.habitId == habit.id && it.userId == myId }
@@ -324,7 +349,8 @@ class HabitsViewModel @Inject constructor(
         habit: Habit,
         completions: List<HabitCompletion>,
         myId: String?,
-        period: HabitPeriod
+        period: HabitPeriod,
+        today: LocalDate
     ): HabitStats {
         val mine = completions.filter { it.habitId == habit.id && it.userId == myId }
         val from = today.minusDays(period.days - 1)
@@ -362,7 +388,8 @@ class HabitsViewModel @Inject constructor(
         workspaces: List<Workspace>,
         myId: String?,
         reminder: HabitReminder?,
-        period: HabitPeriod
+        period: HabitPeriod,
+        today: LocalDate
     ): HabitDetailState {
         val habit = row.habit
         val workspaceMembers = members.filter { it.workspaceId == habit.workspaceId }
@@ -397,7 +424,8 @@ class HabitsViewModel @Inject constructor(
             memberNames = names,
             canManage = habit.ownerUserId == myId || role == "owner" || role == "admin",
             reminder = reminder,
-            stats = statsOf(habit, completions, myId, period)
+            stats = statsOf(habit, completions, myId, period, today),
+            today = today
         )
     }
 }
@@ -422,4 +450,11 @@ private fun Habit.toDraft(): HabitDraft = HabitDraft(
     categoryId = categoryId,
     status = status,
     visibility = visibility
+)
+
+private data class ViewSettings(
+    val period: HabitPeriod,
+    val showArchived: Boolean,
+    val mode: HabitScreenMode,
+    val dayStartHour: Int
 )

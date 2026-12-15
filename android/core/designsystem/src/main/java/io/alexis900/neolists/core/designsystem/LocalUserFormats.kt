@@ -8,7 +8,8 @@ import io.alexis900.neolists.core.model.TimeFormat
 data class UserFormats(
     val timeFormat: TimeFormat = TimeFormat.H24,
     val dateFormat: DateFormat = DateFormat.DMY,
-    val relativeDates: Boolean = true
+    val relativeDates: Boolean = true,
+    val dayStartHour: Int = 0
 )
 
 val LocalUserFormats = staticCompositionLocalOf { UserFormats() }

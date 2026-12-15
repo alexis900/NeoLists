@@ -127,7 +127,21 @@ class PreferencesRepositoryImpl @Inject constructor(
             UpdatePreferencesRequestDto(
                 sessionStore.getTheme(),
                 accentColor = sessionStore.getAccentColor(),
-                relativeDates = enabled
+                relativeDates = enabled,
+                dayStartHour = sessionStore.getDayStartHour()
+            )
+        )
+        Unit
+    }
+
+    override suspend fun setDayStartHour(hour: Int): Result<Unit> = runCatching {
+        sessionStore.setDayStartHour(hour)
+        api.updatePreferences(
+            UpdatePreferencesRequestDto(
+                sessionStore.getTheme(),
+                accentColor = sessionStore.getAccentColor(),
+                relativeDates = sessionStore.getRelativeDates(),
+                dayStartHour = hour
             )
         )
         Unit
@@ -138,6 +152,7 @@ class PreferencesRepositoryImpl @Inject constructor(
         sessionStore.setTheme(remote.theme)
         sessionStore.setAccentColor(remote.accentColor)
         sessionStore.setRelativeDates(remote.relativeDates)
+        sessionStore.setDayStartHour(remote.dayStartHour)
         Unit
     }
 }

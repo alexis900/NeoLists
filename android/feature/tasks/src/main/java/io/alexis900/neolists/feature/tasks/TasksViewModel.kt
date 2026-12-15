@@ -242,7 +242,8 @@ class TasksViewModel @Inject constructor(
         visibleMonth,
         settingsRepository.defaultDueHourFlow,
         settingsRepository.weekStartFlow,
-        deletedTasksFlow
+        deletedTasksFlow,
+        settingsRepository.dayStartHourFlow
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val workspaces = values[0] as List<Workspace>
@@ -273,9 +274,14 @@ class TasksViewModel @Inject constructor(
         val weekStart = values[18] as WeekStart
         @Suppress("UNCHECKED_CAST")
         val deletedTasks = values[19] as List<Task>
+        val dayStartHour = values[20] as Int
 
         val zone = ZoneId.systemDefault()
-        val endOfToday = LocalDate.now(zone)
+        val logicalToday = io.alexis900.neolists.core.model.DayBoundary.today(
+            java.time.LocalDateTime.now(zone),
+            dayStartHour
+        )
+        val endOfToday = logicalToday
             .plusDays(1)
             .atStartOfDay(zone)
             .toInstant()

@@ -197,4 +197,5 @@
     <string name="settings_text_size_large">Grande</string>
     <string name="settings_relative_dates">Fechas relativas</string>
     <string name="settings_relative_dates_summary">Muestra Hoy, Ayer y Mañana en lugar de la fecha</string>
+    <string name="settings_day_start">El día empieza a las</string>
 </resources>

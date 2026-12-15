@@ -33,7 +33,8 @@ data class PreferencesDto(
     @SerialName("date_format") val dateFormat: String = "dmy",
     val language: String = "system",
     @SerialName("accent_color") val accentColor: String = "coral",
-    @SerialName("relative_dates") val relativeDates: Boolean = true
+    @SerialName("relative_dates") val relativeDates: Boolean = true,
+    @SerialName("day_start_hour") val dayStartHour: Int = 0
 )
 
 @Serializable
@@ -51,7 +52,8 @@ data class UpdatePreferencesRequestDto(
     @SerialName("date_format") val dateFormat: String? = null,
     val language: String? = null,
     @SerialName("accent_color") val accentColor: String? = null,
-    @SerialName("relative_dates") val relativeDates: Boolean? = null
+    @SerialName("relative_dates") val relativeDates: Boolean? = null,
+    @SerialName("day_start_hour") val dayStartHour: Int? = null
 )
 
 @Serializable

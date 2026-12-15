@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.32.0
+
+### Added
+
+- **Inicio del día**: en Ajustes → Preferencias se elige a qué hora empieza "Hoy" (0–23, por
+  defecto medianoche). Afecta a la vista Hoy de tareas y hábitos, a los estados "vence hoy/mañana",
+  a las rachas y al registro por defecto, pensado para turnos de noche. Se sincroniza con la cuenta
+  (`day_start_hour`).
+
 ## 0.31.0
 
 ### Added
