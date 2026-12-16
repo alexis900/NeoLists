@@ -3,6 +3,7 @@ WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY migrations ./migrations
+COPY help ./help
 RUN cargo build --release --locked --bin neolist-server --bin neolist-admin
 
 FROM docker.io/library/debian:bookworm-slim
