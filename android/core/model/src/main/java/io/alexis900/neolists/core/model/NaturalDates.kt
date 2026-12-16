@@ -33,6 +33,55 @@ object NaturalDates {
         "este", "esta", "proximo", "proxima", "proximos", "proximas"
     )
 
+    private val fuzzyWords = listOf(
+        "manana", "pasado", "lunes", "martes", "miercoles", "jueves", "viernes",
+        "sabado", "domingo", "semana", "diariamente", "semanalmente", "mensualmente",
+        "anualmente", "laborables", "mediodia", "medianoche"
+    )
+
+    private fun editDistance(a: String, b: String): Int {
+        val previous = IntArray(b.length + 1) { it }
+        val current = IntArray(b.length + 1)
+        a.forEachIndexed { i, ca ->
+            current[0] = i + 1
+            b.forEachIndexed { j, cb ->
+                val cost = if (ca == cb) 0 else 1
+                current[j + 1] = minOf(
+                    current[j] + 1,
+                    previous[j + 1] + 1,
+                    previous[j] + cost
+                )
+            }
+            previous.indices.forEach { k -> previous[k] = current[k] }
+        }
+        return previous[b.length]
+    }
+
+    /** Fixes small typos in date keywords without touching numbers or connectors. */
+    private fun canonicalize(text: String): String = text.split(' ').map { token ->
+        if (token in fuzzyWords || token.length < 4) {
+            token
+        } else {
+            val best = fuzzyWords.minByOrNull { editDistance(token, it) }
+            val maxDistance = if (token.length >= 7) 2 else 1
+            if (best != null && editDistance(token, best) <= maxDistance) best else token
+        }
+    }.joinToString(" ")
+
+    private val numberWords = mapOf(
+        "cero" to 0, "un" to 1, "uno" to 1, "una" to 1, "dos" to 2, "tres" to 3,
+        "cuatro" to 4, "cinco" to 5, "seis" to 6, "siete" to 7, "ocho" to 8,
+        "nueve" to 9, "diez" to 10, "once" to 11, "doce" to 12, "trece" to 13,
+        "catorce" to 14, "quince" to 15, "dieciseis" to 16, "diecisiete" to 17,
+        "dieciocho" to 18, "diecinueve" to 19, "veinte" to 20,
+        "veintiuno" to 21, "veintidos" to 22, "veintitres" to 23, "veinticuatro" to 24,
+        "veinticinco" to 25, "veintiseis" to 26, "veintisiete" to 27,
+        "veintiocho" to 28, "veintinueve" to 29, "treinta" to 30
+    )
+
+    private fun expandNumberWords(text: String): String =
+        text.split(' ').joinToString(" ") { token -> numberWords[token]?.toString() ?: token }
+
     private fun normalize(input: String): String {
         val decomposed = Normalizer.normalize(
             input.lowercase(Locale.ROOT).trim(),
@@ -51,7 +100,7 @@ object NaturalDates {
         dayStartHour: Int = 0,
         defaultHour: Int = 9
     ): NaturalDateResult? {
-        var text = normalize(input)
+        var text = expandNumberWords(canonicalize(normalize(input)))
         if (text.isEmpty()) return null
 
         val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
@@ -62,6 +111,7 @@ object NaturalDates {
         var recurrenceDate: LocalDate? = null
         var date: LocalDate? = null
         var time: LocalTime? = null
+        var dayPeriod: String? = null
         var invalid = false
 
         fun consume(pattern: Regex, onMatch: (MatchResult) -> Unit = {}) {
@@ -76,6 +126,11 @@ object NaturalDates {
             var days = (target - today.dayOfWeek.value + 7) % 7
             if (days == 0 && forceNextWeek) days = 7
             return today.plusDays(days.toLong())
+        }
+
+        // Remove morning/afternoon/evening qualifiers before matching dates and times.
+        consume(Regex("\\b(?:de|por)\\s+la\\s+(tarde|noche|manana)\\b")) { match ->
+            dayPeriod = match.groupValues[1]
         }
 
         // Recurrence rules first so they can also provide the first date.
@@ -116,8 +171,23 @@ object NaturalDates {
         if (date == null) consume(Regex("\\bmanana\\b")) { date = today.plusDays(1) }
         if (date == null) consume(Regex("\\bhoy\\b")) { date = today }
         if (date == null) {
-            consume(Regex("\\ben\\s+(\\d{1,3})\\s+dias?\\b")) { match ->
+            consume(Regex("\\b(?:dentro de|en)\\s+(\\d{1,3})\\s+dias?\\b")) { match ->
                 date = today.plusDays(match.groupValues[1].toLong())
+            }
+        }
+        if (date == null) {
+            consume(Regex("\\b(?:dentro de|en)\\s+(\\d{1,3})\\s+semanas?\\b")) { match ->
+                date = today.plusWeeks(match.groupValues[1].toLong())
+            }
+        }
+        if (date == null) {
+            consume(Regex("\\b(?:dentro de|en)\\s+(\\d{1,3})\\s+meses?\\b")) { match ->
+                date = today.plusMonths(match.groupValues[1].toLong())
+            }
+        }
+        if (date == null) {
+            consume(Regex("\\b(?:dentro de|en)\\s+(\\d{1,3})\\s+anos?\\b")) { match ->
+                date = today.plusYears(match.groupValues[1].toLong())
             }
         }
         if (date == null) {
@@ -199,6 +269,18 @@ object NaturalDates {
         }
 
         if (invalid) return null
+        val parsedTime = time
+        if (parsedTime != null && dayPeriod != null) {
+            var hour = parsedTime.hour
+            when (dayPeriod) {
+                "tarde", "noche" -> {
+                    if (hour in 1..11) hour += 12
+                    if (hour == 12 && dayPeriod == "noche") hour = 0
+                }
+                "manana" -> if (hour == 12) hour = 0
+            }
+            time = LocalTime.of(hour, parsedTime.minute)
+        }
         val leftover = text.split(' ')
             .filter { it.isNotBlank() && it !in connectors }
         if (leftover.isNotEmpty()) return null

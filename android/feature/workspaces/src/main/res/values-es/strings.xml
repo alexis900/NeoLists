@@ -300,7 +300,7 @@
     <string name="settings_help_summary">Fechas en lenguaje natural y guía rápida</string>
     <string name="settings_help_natural_dates_title">Fechas en lenguaje natural</string>
     <string name="settings_help_natural_dates_intro">Escribe la fecha en el campo de Fecha al añadir una tarea rápida. Se aplica al instante y puedes seguir ajustando con el calendario.</string>
-    <string name="settings_help_natural_dates_examples">Ejemplos: «mañana 18:00», «hoy 20:00», «el lunes», «pasado mañana», «en 3 días», «25/12 10:00», «a las 9».</string>
+    <string name="settings_help_natural_dates_examples">Ejemplos: «mañana 18:00», «hoy 20:00», «el lunes», «pasado mañana», «dentro de tres días a las 15», «en 3 días», «25/12 10:00», «a las 9».</string>
     <string name="settings_help_natural_dates_recurrence">Repetición: «todos los días», «entre semana», «cada viernes», «cada semana», «cada mes» o «cada año».</string>
     <string name="settings_help_quick_add_title">Añadir rápido</string>
     <string name="settings_help_quick_add_body">En Ajustes → Añadir rápido puedes activar, desactivar y reordenar las acciones de la hoja de nueva tarea, con vista previa y restauración de valores predeterminados.</string>
