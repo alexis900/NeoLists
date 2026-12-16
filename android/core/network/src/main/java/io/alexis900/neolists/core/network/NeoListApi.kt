@@ -13,6 +13,9 @@ interface NeoListApi {
     @GET("v1/meta")
     suspend fun serverMeta(): ServerMetaDto
 
+    @GET("v1/help")
+    suspend fun help(@Query("lang") lang: String): okhttp3.ResponseBody
+
     @POST("v1/auth/register")
     suspend fun register(@Body body: RegisterRequestDto): AuthResponseDto
 

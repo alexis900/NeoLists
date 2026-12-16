@@ -375,6 +375,14 @@ interface ServerInfoRepository {
     suspend fun fetchServerInfo(): Result<ServerInfo>
 }
 
+interface HelpRepository {
+    /** Last successfully downloaded help Markdown for [lang], if any. */
+    suspend fun cachedHelp(lang: String): String?
+
+    /** Downloads the current help Markdown for [lang] from `GET /v1/help` and caches it. */
+    suspend fun refreshHelp(lang: String): Result<String>
+}
+
 interface SyncRepository {
     val syncSummaryFlow: Flow<SyncSummary>
     val pendingCountFlow: Flow<Int>

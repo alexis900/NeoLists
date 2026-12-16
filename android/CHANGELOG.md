@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.47.0
+
+### Added
+
+- **Ayuda servida por el servidor** en Markdown, en español e inglés (`GET /v1/help?lang=es|en`).
+  La sección **Ajustes → Ayuda** descarga y renderiza el documento, guarda la última copia para
+  funcionar sin conexión y permite actualizar la ayuda editando `backend/help/es.md` o
+  `backend/help/en.md` sin reinstalar la app. El backend incorpora copias embebidas como respaldo.
+
 ## 0.46.1
 
 ### Fixed

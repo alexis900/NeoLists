@@ -34,6 +34,8 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    volumes:
+      - ./help:/usr/local/share/neolist/help:ro
     environment:
       NEOLIST_BIND_ADDR: 0.0.0.0:8080
       NEOLIST_DATABASE_URL: postgres://neolist_app:${NEOLIST_APP_PASSWORD}@postgres:5432/neolist
@@ -44,6 +46,7 @@ services:
       NEOLIST_METRICS_TOKEN: ${NEOLIST_METRICS_TOKEN:-}
       NEOLIST_ADMIN_TOKEN: ${NEOLIST_ADMIN_TOKEN:-}
       NEOLIST_ADMIN_TOKEN_FILE: ${NEOLIST_ADMIN_TOKEN_FILE:-}
+      NEOLIST_HELP_DIR: ${NEOLIST_HELP_DIR:-/usr/local/share/neolist/help}
       NEOLIST_NEODID_ISSUER: ${NEOLIST_NEODID_ISSUER:-}
       NEOLIST_NEODID_CLIENT_ID: ${NEOLIST_NEODID_CLIENT_ID:-}
       NEOLIST_NEODID_REDIRECT_URI: ${NEOLIST_NEODID_REDIRECT_URI:-}

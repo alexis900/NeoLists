@@ -12,6 +12,7 @@ RUN apt-get update \
     && useradd --system --uid 10001 --create-home --shell /usr/sbin/nologin neolist
 COPY --from=builder /app/target/release/neolist-server /usr/local/bin/neolist-server
 COPY --from=builder /app/target/release/neolist-admin /usr/local/bin/neolist-admin
+COPY help /usr/local/share/neolist/help
 USER 10001
 EXPOSE 8080
 ENV NEOLIST_BIND_ADDR=0.0.0.0:8080

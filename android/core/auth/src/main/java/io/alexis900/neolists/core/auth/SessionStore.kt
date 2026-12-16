@@ -95,6 +95,8 @@ class SessionStore @Inject constructor(
     private val keyNavTabOrder = stringPreferencesKey("nav_tab_order_v1")
     private val keyFabPosition = stringPreferencesKey("fab_position_v1")
     private val keyQuickAddActions = stringPreferencesKey("quick_add_actions_v1")
+    private val keyHelpMarkdownEs = stringPreferencesKey("help_markdown_es_v1")
+    private val keyHelpMarkdownEn = stringPreferencesKey("help_markdown_en_v1")
 
     /** Session decrypted after BiometricPrompt.CryptoObject in this process. */
     private val unlockedSession = MutableStateFlow<StoredSession?>(null)
@@ -358,6 +360,16 @@ class SessionStore @Inject constructor(
 
     suspend fun setQuickAddActionsRaw(raw: String) {
         context.authDataStore.edit { prefs -> prefs[keyQuickAddActions] = raw }
+    }
+
+    private fun helpKey(lang: String) =
+        if (lang == "es") keyHelpMarkdownEs else keyHelpMarkdownEn
+
+    suspend fun getHelpMarkdown(lang: String): String? =
+        context.authDataStore.data.first()[helpKey(lang)]?.takeIf { it.isNotBlank() }
+
+    suspend fun setHelpMarkdown(lang: String, markdown: String) {
+        context.authDataStore.edit { prefs -> prefs[helpKey(lang)] = markdown }
     }
 
     suspend fun getFabPosition(): String =

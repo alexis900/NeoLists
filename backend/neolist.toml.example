@@ -41,6 +41,11 @@ jwt_issuer = "neolist"
 # gateway_token = "shared-secret-at-least-32-bytes-long"
 # insecure_tls = true   # only for self-signed homelab issuers
 
+# The Markdown help served at GET /v1/help is read from NEOLIST_HELP_DIR
+# (`es.md` and `en.md`) when set (default inside Docker:
+# /usr/local/share/neolist/help). Edit those files to update the in-app help
+# without rebuilding it; the embedded copies are only a fallback.
+
 # Optional web admin panel at /admin. The token can also be supplied through
 # NEOLIST_ADMIN_TOKEN or NEOLIST_ADMIN_TOKEN_FILE (a file path, e.g. a secret).
 [admin]

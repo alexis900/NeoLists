@@ -103,6 +103,7 @@ async fn security_headers(request: Request, next: Next) -> Response {
 pub fn build_router(state: AppState) -> Router {
     let v1 = Router::new()
         .route("/meta", get(meta))
+        .route("/help", get(routes::help::get_help))
         .route("/auth/register", post(routes::auth::register))
         .route("/auth/login", post(routes::auth::login))
         .route("/auth/refresh", post(routes::auth::refresh))
@@ -232,6 +233,7 @@ mod tests {
                 max_sync_batch_size: 100,
                 metrics_token: None,
                 admin_token: None,
+                help_dir: None,
                 trusted_proxies: crate::state::TrustedProxies::default(),
             },
             neoid: neoid.map(Arc::new),
@@ -273,5 +275,49 @@ mod tests {
             !json.to_string().contains("id.example"),
             "meta leaks the issuer: {json}"
         );
+    }
+
+    #[tokio::test]
+    async fn help_serves_markdown_in_both_languages() {
+        let response = routes::help::get_help(
+            State(state(None)),
+            axum::http::HeaderMap::new(),
+            axum::extract::Query(routes::help::HelpQuery {
+                lang: Some("es".into()),
+            }),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CONTENT_TYPE).unwrap(),
+            "text/markdown; charset=utf-8"
+        );
+        assert_eq!(
+            response.headers().get(header::CONTENT_LANGUAGE).unwrap(),
+            "es"
+        );
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("help body");
+        let text = String::from_utf8(body.to_vec()).expect("utf8 help");
+        assert!(text.contains("# Ayuda de NeoList"));
+
+        let english = routes::help::get_help(
+            State(state(None)),
+            axum::http::HeaderMap::new(),
+            axum::extract::Query(routes::help::HelpQuery {
+                lang: Some("en".into()),
+            }),
+        )
+        .await;
+        assert_eq!(
+            english.headers().get(header::CONTENT_LANGUAGE).unwrap(),
+            "en"
+        );
+        let body = axum::body::to_bytes(english.into_body(), usize::MAX)
+            .await
+            .expect("english help body");
+        let text = String::from_utf8(body.to_vec()).expect("utf8 help");
+        assert!(text.contains("# NeoList help"));
     }
 }

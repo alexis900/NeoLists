@@ -298,14 +298,9 @@
     <string name="settings_stats_weekday_sunday">Sunday</string>
     <string name="settings_help">Help</string>
     <string name="settings_help_summary">Natural language dates and quick guide</string>
-    <string name="settings_help_natural_dates_title">Natural language dates</string>
-    <string name="settings_help_natural_dates_intro">Type the date in the Date field when adding a quick task. It is applied instantly and you can still fine-tune it with the calendar.</string>
-    <string name="settings_help_natural_dates_examples">Examples: “tomorrow 18:00”, “today 20:00”, “Monday”, “day after tomorrow”, “in three days at 15”, “in 3 days”, “25/12 10:00”, “at 9”.</string>
-    <string name="settings_help_natural_dates_recurrence">Recurrence: “every day”, “weekdays”, “every Friday”, “every week”, “every month” or “every year”.</string>
-    <string name="settings_help_quick_add_title">Quick add</string>
-    <string name="settings_help_quick_add_body">In Settings → Quick add you can enable, disable and reorder the actions shown in the new task sheet, with a preview and restore defaults.</string>
-    <string name="settings_help_stats_title">Statistics</string>
-    <string name="settings_help_stats_body">Statistics are computed on device: completed tasks by period, space and priority, average completion time, and habit adherence and streaks. They respect your time zone and day start.</string>
-    <string name="settings_help_sync_title">Synchronization</string>
-    <string name="settings_help_sync_body">Changes are stored on device first and synced automatically. Check the status in Settings → About or force a sync from the top bar indicator.</string>
+    <string name="settings_help_loading">Loading help…</string>
+    <string name="settings_help_error">Could not load help from the server.</string>
+    <string name="settings_help_cached_notice">Could not refresh; showing the last downloaded copy.</string>
+    <string name="settings_help_retry">Retry</string>
+    <string name="settings_help_refresh">Refresh help</string>
 </resources>
