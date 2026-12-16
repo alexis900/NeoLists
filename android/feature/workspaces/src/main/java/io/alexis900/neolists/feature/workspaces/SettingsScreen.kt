@@ -294,7 +294,7 @@ fun SettingsScreen(
                 modifier = modifier
             )
             SettingsSection.STATISTICS -> StatisticsSection(modifier = modifier)
-            SettingsSection.HELP -> HelpSection(modifier = modifier)
+            SettingsSection.HELP -> HelpSection(language = language, modifier = modifier)
             SettingsSection.ADMIN -> AdminSection(
                 workspaces = state.workspaces,
                 onPurge = viewModel::purge,

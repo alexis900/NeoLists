@@ -330,6 +330,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Err("NEOLIST_ADMIN_TOKEN must be at least 32 characters long".into());
         }
     }
+    let help_dir = env::var("NEOLIST_HELP_DIR")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .map(std::path::PathBuf::from);
+
     let trusted_proxies = neolist_api::state::TrustedProxies::parse(
         &env::var("NEOLIST_TRUSTED_PROXIES")
             .ok()
@@ -361,6 +367,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             max_sync_batch_size,
             metrics_token,
             admin_token,
+            help_dir,
             trusted_proxies,
         },
         neoid,

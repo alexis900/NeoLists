@@ -4,7 +4,7 @@
 
 | Elemento | Valor |
 |---|---|
-| Backend | `0.31.0`, binario `neolist-server` |
+| Backend | `0.32.0`, binario `neolist-server` |
 | Base de datos | PostgreSQL 16+; migraciones embebidas y aplicadas al arrancar |
 | Proxy | Caddy global del homelab; TLS con CA interna |
 | Host | `neolist.home.arpa` (fallback `https://10.0.1.10/neolist`) |
@@ -100,6 +100,7 @@ Variables de operación:
 | `NEOLIST_TRUSTED_PROXIES` | vacío | Redes CIDR cuyo `X-Forwarded-For` se acepta (p. ej. red de Caddy) |
 | `NEOLIST_ADMIN_TOKEN` (o `_FILE`) | vacío | Secreto del panel web `/admin`; vacío lo desactiva |
 | `NEOLIST_METRICS_TOKEN` | vacío | Bearer de `/metrics`; vacío desactiva el endpoint (`404`) |
+| `NEOLIST_HELP_DIR` | `/usr/local/share/neolist/help` en Docker | Directorio con `es.md` y `en.md` servidos en `GET /v1/help`; en compose se monta `backend/help/` para editar la ayuda sin reconstruir ni reinstalar la app |
 | `NEOLIST_COMPACTION_INTERVAL_HOURS` | 6 | Frecuencia del barrido de tombstones |
 | `NEOLIST_ALLOW_INSECURE_JWT_SECRET` | — | Acepta el secreto de desarrollo; solo para pruebas locales |
 

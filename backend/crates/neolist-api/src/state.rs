@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::net::IpAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Instant;
@@ -59,6 +60,8 @@ pub struct ApiConfig {
     pub metrics_token: Option<String>,
     /// Shared secret that unlocks the web admin panel; disabled when unset.
     pub admin_token: Option<String>,
+    /// Optional directory with `es.md`/`en.md` help files; falls back to embedded copies.
+    pub help_dir: Option<PathBuf>,
     /// Networks whose `X-Forwarded-For` header is trusted (the reverse proxy).
     pub trusted_proxies: TrustedProxies,
 }

@@ -298,14 +298,9 @@
     <string name="settings_stats_weekday_sunday">Domingo</string>
     <string name="settings_help">Ayuda</string>
     <string name="settings_help_summary">Fechas en lenguaje natural y guía rápida</string>
-    <string name="settings_help_natural_dates_title">Fechas en lenguaje natural</string>
-    <string name="settings_help_natural_dates_intro">Escribe la fecha en el campo de Fecha al añadir una tarea rápida. Se aplica al instante y puedes seguir ajustando con el calendario.</string>
-    <string name="settings_help_natural_dates_examples">Ejemplos: «mañana 18:00», «hoy 20:00», «el lunes», «pasado mañana», «dentro de tres días a las 15», «en 3 días», «25/12 10:00», «a las 9».</string>
-    <string name="settings_help_natural_dates_recurrence">Repetición: «todos los días», «entre semana», «cada viernes», «cada semana», «cada mes» o «cada año».</string>
-    <string name="settings_help_quick_add_title">Añadir rápido</string>
-    <string name="settings_help_quick_add_body">En Ajustes → Añadir rápido puedes activar, desactivar y reordenar las acciones de la hoja de nueva tarea, con vista previa y restauración de valores predeterminados.</string>
-    <string name="settings_help_stats_title">Estadísticas</string>
-    <string name="settings_help_stats_body">Las estadísticas se calculan en el dispositivo: tareas completadas por periodo, espacio y prioridad, tiempo medio de finalización y adherencia y rachas de hábitos. Respeta tu zona horaria e inicio del día.</string>
-    <string name="settings_help_sync_title">Sincronización</string>
-    <string name="settings_help_sync_body">Los cambios se guardan primero en el dispositivo y se sincronizan automáticamente. Puedes revisar el estado en Ajustes → Acerca de o forzar una sincronización desde el indicador de la barra superior.</string>
+    <string name="settings_help_loading">Cargando ayuda…</string>
+    <string name="settings_help_error">No se pudo cargar la ayuda del servidor.</string>
+    <string name="settings_help_cached_notice">No se pudo actualizar; mostrando la última copia descargada.</string>
+    <string name="settings_help_retry">Reintentar</string>
+    <string name="settings_help_refresh">Actualizar ayuda</string>
 </resources>

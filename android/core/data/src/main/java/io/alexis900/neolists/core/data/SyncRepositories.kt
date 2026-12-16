@@ -24,6 +24,7 @@ import io.alexis900.neolists.core.database.WorkspaceDao
 import io.alexis900.neolists.core.database.WorkspaceEntity
 import io.alexis900.neolists.core.database.encodeLabelIds
 import io.alexis900.neolists.core.domain.AuthRepository
+import io.alexis900.neolists.core.domain.HelpRepository
 import io.alexis900.neolists.core.domain.LabelRepository
 import io.alexis900.neolists.core.domain.ListRepository
 import io.alexis900.neolists.core.domain.PreferencesRepository
@@ -142,5 +143,22 @@ class ServerInfoRepositoryImpl @Inject constructor(
             authProviders = meta.authProviders,
             maxSyncBatchSize = meta.maxSyncBatchSize
         )
+    }
+}
+
+@Singleton
+class HelpRepositoryImpl @Inject constructor(
+    private val api: NeoListApi,
+    private val sessionStore: SessionStore
+) : HelpRepository {
+    override suspend fun cachedHelp(lang: String): String? =
+        sessionStore.getHelpMarkdown(if (lang == "es") "es" else "en")
+
+    override suspend fun refreshHelp(lang: String): Result<String> = runCatching {
+        val normalized = if (lang == "es") "es" else "en"
+        val body = withContext(Dispatchers.IO) { api.help(normalized).string() }
+        if (body.isBlank()) error("empty help document")
+        sessionStore.setHelpMarkdown(normalized, body)
+        body
     }
 }

@@ -84,6 +84,7 @@ async fn setup_app_with_tokens(
             max_sync_batch_size: 100,
             metrics_token: metrics_token.map(str::to_string),
             admin_token: admin_token.map(str::to_string),
+            help_dir: None,
             trusted_proxies: neolist_api::state::TrustedProxies::parse("172.19.0.0/16")
                 .expect("trusted proxies"),
         },

@@ -392,7 +392,10 @@ Las mutaciones rechazan peticiones con `Origin`/`Sec-Fetch-Site` de otro origen 
 | `GET /healthz` | Liveness `200` |
 | `GET /readyz` | Readiness con ping a PostgreSQL (`200`/`503`) |
 | `GET /v1/meta` | `service`, `version`, proveedores de auth habilitados por `auth_mode` y tamaño máximo de push |
+| `GET /v1/help?lang=es\|en` | Documento de ayuda en Markdown (`text/markdown; charset=utf-8`); por defecto inglés si no se indica `lang` ni `Accept-Language`; lee `es.md`/`en.md` de `NEOLIST_HELP_DIR` con copia embebida de respaldo |
 | `GET /metrics` | Texto Prometheus (peticiones, push, avatares, tareas, sync); requiere `Authorization: Bearer <NEOLIST_METRICS_TOKEN>` y responde `404` si no está configurado |
 
 > `GET /v1/meta` es público y no incluye la configuración OIDC: `issuer`, `client_id`, `redirect_uri`
 > y `scopes` solo viven en `GET /v1/auth/neoid/config`, que la app necesita antes de iniciar sesión.
+> `GET /v1/help` también es público y puede actualizarse editando los Markdown del servidor sin
+> publicar una nueva versión de la app; la app cachea la última copia descargada por idioma.
