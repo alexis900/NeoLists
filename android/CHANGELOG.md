@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.46.1
+
+### Fixed
+
+- **Fechas en lenguaje natural**: se toleran pequeñas erratas en las palabras clave (por ejemplo
+  «pasado malañana a las 15») sin afectar a números ni conectores.
+
 ## 0.46.0
 
 ### Added

@@ -53,6 +53,25 @@ class NaturalDatesTest {
     }
 
     @Test
+    fun `day after tomorrow at 15 and small keyword typos are accepted`() {
+        val parsed = NaturalDates.parse("pasado mañana a las 15", now, zone, 0, 9)!!
+        assertEquals(millis(2026, 12, 18, 15), parsed.dueAtMillis)
+        assertNull(parsed.recurrence)
+        val typo = NaturalDates.parse("pasado malañana a las 15", now, zone, 0, 9)!!
+        assertEquals(millis(2026, 12, 18, 15), typo.dueAtMillis)
+    }
+
+    @Test
+    fun `relative durations with number words and afternoon hours are accepted`() {
+        val threeDays = NaturalDates.parse("dentro de tres días a las 15", now, zone, 0, 9)!!
+        assertEquals(millis(2026, 12, 19, 15), threeDays.dueAtMillis)
+        val afternoon = NaturalDates.parse("en dos días a las tres de la tarde", now, zone, 0, 9)!!
+        assertEquals(millis(2026, 12, 18, 15), afternoon.dueAtMillis)
+        val week = NaturalDates.parse("dentro de una semana", now, zone, 0, 9)!!
+        assertEquals(millis(2026, 12, 23, 9), week.dueAtMillis)
+    }
+
+    @Test
     fun `logical day start moves today and tomorrow`() {
         val lateNight = LocalDateTime.of(2026, 12, 16, 1, 0)
             .atZone(zone)
