@@ -2,6 +2,8 @@
 
 La ayuda se actualiza desde el servidor sin reinstalar la aplicación.
 
+Última actualización de la ayuda: 20/12/2026.
+
 ## Fechas en lenguaje natural
 
 Al añadir una tarea rápida, escribe la fecha en el campo **Fecha en lenguaje natural** y se aplicará al instante. Después puedes ajustarla con el calendario o la hora.
