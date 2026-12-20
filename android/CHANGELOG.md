@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.47.1
+
+### Fixed
+
+- **Ayuda**: el renderizador Markdown conserva el párrafo introductorio que aparece antes de la
+  primera sección `##`, de modo que los cambios iniciales de la ayuda del servidor se ven en la app.
+
 ## 0.47.0
 
 ### Added
