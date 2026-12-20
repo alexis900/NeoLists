@@ -1,5 +1,7 @@
 # NeoList help
 
+Help is updated from the server without reinstalling the app.
+
 ## Natural language dates
 
 When adding a quick task, type the date in the **Natural language date** field and it is applied instantly. You can still fine-tune it with the calendar or time picker afterwards.
