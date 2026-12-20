@@ -105,17 +105,17 @@ class HelpViewModel @Inject constructor(
     }
 }
 
-private sealed interface HelpBlock {
+internal sealed interface HelpBlock {
     data class Heading(val text: String) : HelpBlock
     data class Paragraph(val text: String) : HelpBlock
     data class Bullet(val text: String) : HelpBlock
 }
 
-private data class HelpSectionData(val title: String, val blocks: List<HelpBlock>)
+internal data class HelpSectionData(val title: String, val blocks: List<HelpBlock>)
 
-private data class HelpDocument(val title: String?, val sections: List<HelpSectionData>)
+internal data class HelpDocument(val title: String?, val sections: List<HelpSectionData>)
 
-private fun parseHelpDocument(markdown: String): HelpDocument {
+internal fun parseHelpDocument(markdown: String): HelpDocument {
     var title: String? = null
     val sections = mutableListOf<HelpSectionData>()
     var sectionTitle: String? = null
@@ -134,6 +134,8 @@ private fun parseHelpDocument(markdown: String): HelpDocument {
         val current = sectionTitle
         if (current != null) {
             sections.add(HelpSectionData(current, blocks.toList()))
+        } else if (blocks.isNotEmpty()) {
+            sections.add(HelpSectionData("", blocks.toList()))
         }
         blocks.clear()
     }

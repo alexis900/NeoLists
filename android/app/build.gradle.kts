@@ -112,8 +112,8 @@ android {
         applicationId = "io.alexis900.neolists"
         minSdk = 26
         targetSdk = 37
-        versionCode = 82
-        versionName = "0.47.0"
+        versionCode = 83
+        versionName = "0.47.1"
         buildConfigField("String", "GIT_COMMIT", "\"${resolveGitCommit()}\"")
     }
 
